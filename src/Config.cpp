@@ -45,6 +45,10 @@ namespace OpenNFS {
             .store_into(trackTag);
         program.add_argument("--fov").help("Field of view in degrees, measured horizontally on a 4:3 screen (wider screens see more)")
             .default_value(std::to_string(DEFAULT_FOV)).action([this](std::string const &v) { fov = std::stof(v); });
+        program.add_argument("--ai-skill").help("Opponent skill: easy, normal, hard, or 0..1")
+            .default_value(std::string("normal")).action([this](std::string const &v) {
+                race.aiSkill = v == "easy" ? .3f : v == "normal" ? .65f : v == "hard" ? 1.f : std::stof(v);
+            });
         program.add_argument("--chase-distance").help("Chase camera distance multiplier (1 = original)")
             .default_value(std::to_string(DEFAULT_CHASE_DISTANCE)).action([this](std::string const &v) { chaseDistance = std::stof(v); });
         program.add_argument("--resX", "-x").help("Horizontal screen resolution").default_value(RESOLUTION_NOT_SET).store_into(resX);

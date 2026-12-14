@@ -31,6 +31,7 @@ namespace OpenNFS {
         std::uint32_t nRacers{};
         OpponentSettings opponents;
         bool automaticTransmission{true}, raceWeather{}, raceNight{};
+        float aiSkill{.65f}; // opponents: 0 = easy, .65 = normal, 1 = hard
         bool preferOriginalPhysics{true};
         PhysicsModel physicsModel{PhysicsModel::NFS3_PC};
         void ResolvePhysics(NFSVersion car, NFSVersion track) {

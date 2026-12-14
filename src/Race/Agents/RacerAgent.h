@@ -28,7 +28,7 @@ namespace OpenNFS {
         void _Drive();
 
         // AI state
-        std::unique_ptr<DriverPolicy> m_driver{std::make_unique<TrackFollowingDriver>()};
+        std::unique_ptr<DriverPolicy> m_driver{std::make_unique<TrackFollowingDriver>(Config::get().race.aiSkill)};
         RecoveryController m_recovery;
 
         // Identity and tracking

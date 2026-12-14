@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "../../src/Loaders/CarLoader.h"
 #include "../../src/Physics/NFS3/NFS3Simulation.h"
 #include "../../src/Race/Agents/RacerAgent.h"
@@ -59,10 +60,26 @@ namespace OpenNFS::Tools {
             resets += before != RacerState::RESETTING && racer->State() == RacerState::RESETTING;
             furthestBlock = std::max(furthestBlock, racer->m_nearestTrackblockID);
         });
-        for (unsigned tick = 0; tick < 64 * 60; ++tick)
+        // ONFS_AI_SECONDS lengthens the run to measure pace (rows covered, peak speed).
+        unsigned const seconds = std::getenv("ONFS_AI_SECONDS") ? std::stoul(std::getenv("ONFS_AI_SECONDS")) : 60u;
+        int progress = 0;
+        unsigned previousRow = racer->RoadRow();
+        float peak = 0;
+        int const rowsPerLap = int(track->Assets().virtualRoad.size());
+        for (unsigned tick = 0; tick < 64 * seconds; ++tick) {
             physics.StepSimulation(1.f / 64, {racer->m_nearestTrackblockID});
+            int delta = int(racer->RoadRow()) - int(previousRow);
+            if (delta > rowsPerLap / 2) delta -= rowsPerLap;
+            if (delta < -rowsPerLap / 2) delta += rowsPerLap;
+            progress += delta;
+            previousRow = racer->RoadRow();
+            peak = std::max(peak, racer->vehicle->GetSpeedKmHour());
+        }
         physics.SetNFS3ControlTick({});
         std::cout << "AI opening-minute run: furthest block " << furthestBlock << ", resets " << resets << '\n';
+        std::cout << "AI pace: " << seconds << " s, rows " << progress << " of " << rowsPerLap << " per lap ("
+                  << float(progress) / rowsPerLap << " laps), average " << progress * 6.f / seconds * 3.6f << " km/h, peak " << peak
+                  << " km/h, resets " << resets << '\n';
         if (resets || furthestBlock < 10)
             throw std::runtime_error("AI failed to advance cleanly beyond the opening section");
     }

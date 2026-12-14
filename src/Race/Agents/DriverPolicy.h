@@ -38,6 +38,8 @@ namespace OpenNFS {
     // asset data or physics implementation is needed by this driver.
     class TrackFollowingDriver final : public DriverPolicy {
       public:
+        // skill 0..1 scales cornering grip, braking and top speed (Easy ~0.3, Normal ~0.65, Hard 1).
+        explicit TrackFollowingDriver(float skill = .65f) : m_skill(std::clamp(skill, 0.f, 1.f)) {}
         DriverDecision Decide(DriverObservation const &view) override {
             DriverDecision result;
             auto &controls = result.controls;
@@ -58,8 +60,11 @@ namespace OpenNFS {
                     controls.gear = Gear::REVERSE;
                 return result;
             }
-            constexpr float LateralAcceleration = 2.5f, BrakingAcceleration = 4.f;
-            constexpr float CruiseSpeed = 20.f;
+            // Original-era cars corner at roughly 0.8-1 g and brake harder still; the old
+            // constants (2.5 / 4 m/s^2, 20 m/s cap) made opponents crawl at ~60 km/h.
+            float const LateralAcceleration = 4.5f + 5.f * m_skill;   // 4.5 .. 9.5 m/s^2
+            float const BrakingAcceleration = 6.f + 4.f * m_skill;    // 6 .. 10 m/s^2
+            float const CruiseSpeed = 90.f;                            // the car's own top speed limits first
             constexpr float MinimumLookahead = 5.f, MaximumLookahead = 24.f, LookaheadSeconds = .65f;
             constexpr float BendSampleSpacing = 8.f, PlanningDistance = 88.f;
             constexpr float FrontBumperClearance = 2.5f, RangefinderNoHit = 5.f;
@@ -105,7 +110,8 @@ namespace OpenNFS {
             float const lateral = facing.z * delta.x - facing.x * delta.z;
             float const steer = std::atan2(2.f * view.wheelbase * lateral, std::max(glm::dot(delta, delta), 1.f));
             controls.steeringAngle = std::clamp(steer, -view.maximumSteer, view.maximumSteer);
-            float desiredSpeed = std::min(view.maximumSpeedKmh > 0 ? view.maximumSpeedKmh / 3.6f : CruiseSpeed, CruiseSpeed);
+            float const topSpeed = view.maximumSpeedKmh > 0 ? view.maximumSpeedKmh / 3.6f : CruiseSpeed;
+            float desiredSpeed = std::min(topSpeed * (.88f + .12f * m_skill), CruiseSpeed);
             // Plan far enough ahead to brake for a bend before reaching it.
             for (float distance = BendSampleSpacing; distance <= PlanningDistance; distance += BendSampleSpacing) {
                 auto a = flat(sample(distance) - sample(distance - BendSampleSpacing));
@@ -127,11 +133,20 @@ namespace OpenNFS {
             // The short rangefinders report 5 m when no geometry was hit.
             if (view.clearance[FrontRay] < RangefinderNoHit)
                 desiredSpeed = std::min(desiredSpeed, std::sqrt(2 * BrakingAcceleration * clearance));
-            controls.brake = speed > desiredSpeed + .6f || view.clearance[FrontRay] <= FrontBumperClearance;
-            controls.accelerate = !controls.brake && speed < desiredSpeed;
+            // Proportional pedals: ease off near the target instead of on/off pumping. Physics
+            // models without analog input still get the digital flags.
+            float const error = desiredSpeed - speed;
+            bool const blocked = view.clearance[FrontRay] <= FrontBumperClearance;
+            controls.brake = blocked || error < -2.f;
+            controls.accelerate = !controls.brake && error > 1.5f;
+            controls.throttleAxis = blocked ? 0.f : std::clamp(error / 3.f, 0.f, 1.f);
+            controls.brakeAxis = blocked ? 1.f : std::clamp(-error / 4.f, 0.f, 1.f);
             if (view.explicitReverseGear && view.currentGear == Gear::REVERSE)
                 controls.gear = Gear::GEAR_1;
             return result;
         }
+
+      private:
+        float m_skill;
     };
 } // namespace OpenNFS

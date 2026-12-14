@@ -62,6 +62,7 @@ namespace OpenNFS::Tools {
                                        : options.version == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC
                                                                               : PhysicsModel::NFS4_PC;
             // ONFS_PROBE_PHYSICS=nfs3 tests the original NFS3 model on PS1 tracks with a PC NFS3 car.
+            if (auto const *skill = std::getenv("ONFS_AI_SKILL")) config.race.aiSkill = std::stof(skill);
             if (auto const *forced = std::getenv("ONFS_PROBE_PHYSICS"); forced && std::string(forced) == "nfs3")
                 config.race.physicsModel = PhysicsModel::NFS3_PC;
             if (options.Bullet() || options.Particles())

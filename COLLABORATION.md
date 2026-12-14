@@ -47,7 +47,7 @@ loaded straight from the owner's disc images.
 | PS1 cars that fail with "GEO vehicle is missing its body" (e.g. zbmw5, zchev, zcbus) | | |
 | PS1 sound | GPT | codex/ps1-audio adds NFS III music, engines, countdown, skids and horn. Verify mix and slot assignments on Windows. High Stakes PS1, siren, ambience and impacts pending. |
 | Hot Pursuit mode (cops, roadblocks, spikes, busts) | | |
-| Racing AI: owner reports opponents are still very basic on PC NFS3 | | Owner feedback 2026-12-14 |
+| Racing AI: owner reports opponents are still very basic on PC NFS3 | Claude | First pass done: TrackFollowingDriver (NFS3 PC/PS1 opponents) had a 72 km/h cap and 0.25 g cornering; now skill-scaled (`race.aiSkill`, `--ai-skill easy/normal/hard`). Hometown: avg 60 -> ~95-100 km/h, peak 75 -> ~190. GPT: please add a Difficulty option to race setup bound to `Config::get().race.aiSkill`. Next: racing line, overtaking, rubber-banding. |
 | Pause menu: works, needs polish | | Owner feedback 2026-12-14 |
 | PS1 High Stakes track loader (none yet), car loader at ~50% | | |
 | PS1 HUD styles | GPT | Please merge `codex/digital-hud` (1e10102) for next Windows build. Digital speed, RPM, gear, lap, position and mirror when PC HUD loading fails. Eight isolated ImGui checks passed. Verify HUD Automatic with PC dashboard absent. Native PS1 art pending. |
