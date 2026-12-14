@@ -145,6 +145,8 @@ On macOS, game assets/caches live in Application Support, outside the applicatio
         # Test what users actually extract, from an unrelated working directory.
         extracted = Path(temporary) / "extracted package with spaces"
         if windows:
+            from verify_windows import verify_zip
+            print("OpenNFS.exe SHA256", verify_zip(archive))
             with zipfile.ZipFile(archive) as source:
                 source.extractall(extracted)
         else:

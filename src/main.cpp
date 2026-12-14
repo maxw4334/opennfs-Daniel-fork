@@ -76,9 +76,11 @@ class OpenNFSEngine {
     }
 
     void run() const {
-        LOG(INFO) << "OpenNFS Version " << ONFS_VERSION;
+        auto const title = "OpenNFS v" + ONFS_VERSION + " | PS1 audio + PC track filter | " __DATE__ " " __TIME__;
+        LOG(INFO) << title;
+        LOG(INFO) << "Resource directory " << absolute(RESOURCE_PATH).lexically_normal().string();
 
-        std::shared_ptr<GLFWwindow> const window{Renderer::InitOpenGL("OpenNFS v" + ONFS_VERSION)};
+        std::shared_ptr<GLFWwindow> const window{Renderer::InitOpenGL(title)};
 
         {
             auto const uiAssets = UIAssets::Acquire();
