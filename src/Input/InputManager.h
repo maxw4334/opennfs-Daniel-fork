@@ -4,6 +4,7 @@
 #include <GLFW/glfw3.h>
 #include <memory>
 #include "MenuPad.h"
+#include "PadFeedback.h"
 
 namespace OpenNFS {
     enum WindowStatus : uint8_t {
@@ -56,11 +57,14 @@ namespace OpenNFS {
 
         explicit InputManager(std::shared_ptr<GLFWwindow> const &window);
         void Scan(bool allowDrivingCapture = true);
+        void Feedback(float dt, float kmh, bool driving);
         void SetDrivingCapture(bool captured);
         void ResetCursorPosition() const;
         [[nodiscard]] WindowStatus GetWindowStatus() const;
 
       private:
+        PadFeedback m_feedback;
+        bool m_sdlActive{};
         MenuPad m_menuPad;
         void ScanGamepad(bool menu);
         int m_gamepadId{-1};
