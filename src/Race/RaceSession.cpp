@@ -131,9 +131,9 @@ namespace OpenNFS {
             m_userParams.attachCamToCar = true;
             m_userParams.attachCamToHermite = false;
         }
-        if (m_inputManager.cycleMap)
+        if (!m_paused && m_inputManager.cycleMap)
             m_renderer.CycleMap();
-        if (m_inputManager.mapZoom)
+        if (!m_paused && m_inputManager.mapZoom)
             m_renderer.ZoomMap(m_inputManager.mapZoom);
         float simulationTime = deltaTime;
         float raceTime = deltaTime;
@@ -216,7 +216,7 @@ namespace OpenNFS {
         if (!m_paused) m_uiManager.Update(m_inputManager);
         else {
             auto view = m_cameras.Driving().View();
-            auto const action = m_pauseMenu.Draw(m_userParams, view);
+            auto const action = m_pauseMenu.Draw(m_userParams, view, m_inputManager.menuActions);
             if (view != m_cameras.Driving().View()) m_cameras.Driving().SetView(view);
             m_audio->ApplyVolumes();
             if (action == RacePauseMenu::Action::Continue) SetPaused(false);
