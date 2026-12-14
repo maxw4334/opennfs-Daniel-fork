@@ -92,7 +92,7 @@
       "style": "dropdown",
       "text": "Factory colour",
       "onClick": "onColour",
-      "tabOrder": 1
+      "tabOrder": 4
     },
     {
       "type": "textfield",

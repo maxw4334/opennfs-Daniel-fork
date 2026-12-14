@@ -1,0 +1,209 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "id": "title",
+      "position": {
+        "x": 60,
+        "y": -250
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "title",
+      "text": "Graphics"
+    },
+    {
+      "type": "dropdown",
+      "id": "screenMode",
+      "position": {
+        "x": 48,
+        "y": -380
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 0
+    },
+    {
+      "type": "dropdown",
+      "id": "resolution",
+      "position": {
+        "x": 48,
+        "y": -455
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 1
+    },
+    {
+      "type": "dropdown",
+      "id": "msaa",
+      "position": {
+        "x": 48,
+        "y": -530
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 2
+    },
+    {
+      "type": "dropdown",
+      "id": "frameLimit",
+      "position": {
+        "x": 48,
+        "y": -605
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 3
+    },
+    {
+      "type": "dropdown",
+      "id": "sync",
+      "position": {
+        "x": 48,
+        "y": -680
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 4
+    },
+    {
+      "type": "dropdown",
+      "id": "filtering",
+      "position": {
+        "x": 598,
+        "y": -380
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 5
+    },
+    {
+      "type": "dropdown",
+      "id": "anisotropy",
+      "position": {
+        "x": 598,
+        "y": -455
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 6
+    },
+    {
+      "type": "dropdown",
+      "id": "shadowSize",
+      "position": {
+        "x": 598,
+        "y": -530
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 7
+    },
+    {
+      "type": "dropdown",
+      "id": "hudFilter",
+      "position": {
+        "x": 598,
+        "y": -605
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 8
+    },
+    {
+      "type": "dropdown",
+      "id": "particles",
+      "position": {
+        "x": 598,
+        "y": -680
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 9
+    },
+    {
+      "type": "textfield",
+      "id": "restartHint",
+      "position": {
+        "x": 60,
+        "y": -745
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "eyebrow",
+      "text": "Restart for mode, size, MSAA and shadows."
+    },
+    {
+      "type": "button",
+      "id": "videoBack",
+      "position": {
+        "x": 60,
+        "y": -820
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "Back",
+      "onClick": "onSettings",
+      "tabOrder": 10
+    }
+  ]
+}

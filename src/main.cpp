@@ -1,5 +1,7 @@
 #include <LibOpenNFS.h>
 #include <cstdlib>
+#include <thread>
+#include <chrono>
 #include <filesystem>
 #include <string>
 #ifdef __APPLE__
@@ -104,6 +106,8 @@ class OpenNFSEngine {
             stateManager.TransitionTo(Config::get().ui ? GameState::MainMenu : GameState::Race);
 
             // Main game loop
+            FrameSchedule schedule;
+            bool vsync = Config::get().graphics.vsync;
             double lastTime = glfwGetTime();
             std::string lastMusicError;
             float preferencesSeconds = 0;
@@ -141,8 +145,18 @@ class OpenNFSEngine {
                     preferencesSeconds = 0;
                 }
 
-                // Swap buffers
+                auto const &video = Config::get().graphics;
+                if (vsync != video.vsync) {
+                    vsync = video.vsync;
+                    glfwSwapInterval(vsync ? 1 : 0);
+                }
                 glfwSwapBuffers(window.get());
+                double const deadline = schedule.Deadline(currentTime, glfwGetTime(), video.fps);
+                if (video.fps > 0) {
+                    double const remaining = deadline - glfwGetTime();
+                    if (remaining > .001) std::this_thread::sleep_for(std::chrono::duration<double>(remaining - .0005));
+                    while (glfwGetTime() < deadline) std::this_thread::yield();
+                }
                 glfwPollEvents();
             }
             LOG(INFO) << "Exiting OpenNFS";

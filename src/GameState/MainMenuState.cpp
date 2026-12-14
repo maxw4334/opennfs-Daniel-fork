@@ -88,6 +88,8 @@ namespace OpenNFS {
                 Config::get().audio.effectsVolume = m_uiManager->GetValue("effectsVolume");
                 AudioOutput::SetEffectsVolume(Config::get().audio.effectsVolume);
             }},
+            {"onGraphics", [this] { m_pendingPage = "graphics"; }},
+            {"onVideo", [this] { VideoOptions(true); }},
             {"onSettings", [this] { m_pendingPage = "settings"; }},
             {"onWeather", [this] { Config::get().race.raceWeather = m_uiManager->GetSelection("weather") == 1; }},
             {"onNight", [this] { Config::get().race.raceNight = m_uiManager->GetSelection("night") == 1; }},
@@ -145,7 +147,65 @@ namespace OpenNFS {
         RefreshSummary();
     }
 
+    void MainMenuState::VideoOptions(bool apply) {
+        auto &v = Config::get().graphics;
+        auto &menu = *m_uiManager;
+        auto toggle = [&](char const *key, bool &value, char const *off, char const *on) {
+            if (apply) value = menu.GetSelection(key) == 1;
+            else menu.SetOptions(key, {off, on}, value ? 1 : 0);
+        };
+        auto list = [&](char const *key, int &value, auto const &choices, auto label) {
+            if (apply) {
+                int i = menu.GetSelection(key);
+                if (i >= 0 && i < int(choices.size())) value = choices[i];
+            } else {
+                std::vector<std::string> names;
+                for (int choice : choices) names.push_back(label(choice));
+                menu.SetOptions(key, std::move(names), GraphicsOptions::Index(choices, value));
+            }
+        };
+        toggle("screenMode", v.fullscreen, "Windowed", "Fullscreen");
+        toggle("sync", v.vsync, "VSync: Off", "VSync: On");
+        toggle("filtering", v.crispWorld, "Road: Smooth", "Road: Pixel");
+        toggle("hudFilter", v.crispHud, "HUD: Smooth", "HUD: Pixel");
+        toggle("particles", v.crispParticles, "FX: Smooth", "FX: Pixel");
+        list("msaa", v.samples, v.aa, [](int i) { return i ? "MSAA: " + std::to_string(i) + "x" : "MSAA: Off"; });
+        list("frameLimit", v.fps, v.caps, [](int i) { return i ? std::to_string(i) + " FPS" : "Uncapped"; });
+        list("anisotropy", v.anisotropy, v.af, [](int i) { return "AF: " + std::to_string(i) + "x"; });
+        list("shadowSize", v.shadowSize, v.shadows, [](int i) { return "Shadow: " + std::to_string(i); });
+        if (apply) {
+            int const i = menu.GetSelection("resolution");
+            if (i >= 0 && i < int(m_modes.size())) {
+                v.width = m_modes[i].first;
+                v.height = m_modes[i].second;
+            }
+            return;
+        }
+        m_modes = {{0, 0}};
+        int count{};
+        auto *monitor = glfwGetPrimaryMonitor();
+        auto const *modes = monitor ? glfwGetVideoModes(monitor, &count) : nullptr;
+        for (int i = 0; i < count; ++i) {
+            auto const size = std::pair{modes[i].width, modes[i].height};
+            if (size.first >= 640 && size.second >= 480 &&
+                std::find(m_modes.begin(), m_modes.end(), size) == m_modes.end()) m_modes.push_back(size);
+        }
+        std::sort(m_modes.begin(), m_modes.end());
+        std::vector<std::string> labels{"Automatic"};
+        int selected = 0;
+        for (size_t i = 1; i < m_modes.size(); ++i) {
+            auto const [w, h] = m_modes[i];
+            if (w == v.width && h == v.height) selected = int(i);
+            labels.push_back(std::to_string(w) + " x " + std::to_string(h));
+        }
+        menu.SetOptions("resolution", std::move(labels), selected);
+    }
+
     void MainMenuState::RefreshSummary() {
+        if (m_context.menuPage == "graphics") {
+            VideoOptions(false);
+            return;
+        }
         if (m_context.menuPage == "raceResults" && m_context.raceResults)
             PopulateRaceResults(*m_uiManager, *m_context.raceResults);
         m_uiManager->SetValue("musicVolume", static_cast<float>(Config::get().audio.musicVolume));
@@ -262,7 +322,8 @@ namespace OpenNFS {
         glfwSetInputMode(m_context.window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         m_uiManager->HandleInput(m_inputManager);
         if (m_uiManager->BackRequested())
-            m_pendingPage = m_context.menuPage == "mainMenu" ? "quit" : "mainMenu";
+            m_pendingPage = m_context.menuPage == "graphics" ? "settings" :
+                            m_context.menuPage == "mainMenu" ? "quit" : "mainMenu";
         // Switching layouts is deferred until all callbacks have returned.
         if (!m_pendingPage.empty()) {
             auto const page = std::exchange(m_pendingPage, {});

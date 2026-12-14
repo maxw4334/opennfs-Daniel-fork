@@ -37,6 +37,7 @@ loaded straight from the owner's disc images.
 | PS1 NFS3 tracks on original NFS3 physics (road rows from the PS1 virtual road, solid walls) | `src/Physics/NFS3/NFS3TrackAdapter.h`, `NFS3DriveProbe --ps1` |
 | PS1 NFS3 cars on original physics via borrowed PC handling | `src/Loaders/CarLoader.cpp`, `src/Physics/PhysicsCompatibility.h` |
 | Installed release selector in modern and classic setup | Codex, MainMenuState and ReleaseChoice |
+| Graphics menu, display modes, filtering, MSAA, frame pacing and shadow resolution | Codex, OpenGL renderer and settings |
 
 ## Open tasks (claim one)
 

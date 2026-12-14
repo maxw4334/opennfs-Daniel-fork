@@ -106,6 +106,7 @@ namespace OpenNFS {
         /* ------- Render Params ------- */
         float fov{DEFAULT_FOV};
         float chaseDistance{DEFAULT_CHASE_DISTANCE}; // multiplier on the chase camera distance
+        int activeShadowSize{2048};
         uint32_t resX{};
         uint32_t resY{};
         /* -------- Tool Params -------- */

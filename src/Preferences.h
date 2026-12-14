@@ -47,6 +47,17 @@ namespace OpenNFS::Preferences {
         auto const &display = settings.display;
         auto const &race = settings.race;
         return {
+            {"windowWidth", settings.graphics.width},
+            {"windowHeight", settings.graphics.height},
+            {"frameLimit", settings.graphics.fps},
+            {"msaa", settings.graphics.samples},
+            {"anisotropy", settings.graphics.anisotropy},
+            {"shadowSize", settings.graphics.shadowSize},
+            {"fullscreen", settings.graphics.fullscreen},
+            {"vsync", settings.graphics.vsync},
+            {"crispWorld", settings.graphics.crispWorld},
+            {"crispHud", settings.graphics.crispHud},
+            {"crispParticles", settings.graphics.crispParticles},
             {"automaticTransmission", race.automaticTransmission},
             {"musicVolume", audio.musicVolume}, {"effectsVolume", audio.effectsVolume},
             {"excludedMenuSongs", audio.excludedMenuSongs}, {"classicMenu", settings.classicMenu},
@@ -85,6 +96,18 @@ namespace OpenNFS::Preferences {
         auto &audio = settings.audio;
         auto &display = settings.display;
         auto &race = settings.race;
+        integer("windowWidth", settings.graphics.width, 0, 16384);
+        integer("windowHeight", settings.graphics.height, 0, 16384);
+        integer("frameLimit", settings.graphics.fps, 0, 16384);
+        integer("msaa", settings.graphics.samples, 0, 16384);
+        integer("anisotropy", settings.graphics.anisotropy, 0, 16384);
+        integer("shadowSize", settings.graphics.shadowSize, 0, 16384);
+        boolean("fullscreen", settings.graphics.fullscreen);
+        boolean("vsync", settings.graphics.vsync);
+        boolean("crispWorld", settings.graphics.crispWorld);
+        boolean("crispHud", settings.graphics.crispHud);
+        boolean("crispParticles", settings.graphics.crispParticles);
+        settings.graphics.Validate();
         boolean("automaticTransmission", race.automaticTransmission);
         number("musicVolume", audio.musicVolume, 0, 1);
         number("effectsVolume", audio.effectsVolume, 0, 1);

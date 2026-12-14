@@ -722,7 +722,8 @@
       "position": {
         "x": 60,
         "y": 90
-      }
+      },
+      "tabOrder": 0
     },
     {
       "type": "button",
@@ -733,7 +734,8 @@
       "position": {
         "x": 340,
         "y": 90
-      }
+      },
+      "tabOrder": 1
     }
   ]
 }

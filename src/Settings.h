@@ -1,4 +1,5 @@
 #pragma once
+#include "GraphicsOptions.h"
 #include "Race/OpponentSettings.h"
 #include "Physics/PhysicsModels.h"
 #include "Physics/PhysicsCompatibility.h"
@@ -40,6 +41,7 @@ namespace OpenNFS {
         }
     };
     struct UserSettings {
+        GraphicsOptions graphics;
         AudioSettings audio;
         DisplaySettings display;
         RaceSetup race;
