@@ -9,9 +9,10 @@ namespace OpenNFS {
         char const *reason;
     };
     // PS1 NFS3 cars borrow their handling (carp.txt) from PC NFS3, so they need it installed.
+    // Not cached: the first check can run before discs/ has been imported.
     inline bool NFS3HandlingInstalled() {
-        static bool const installed = std::filesystem::exists("../resources/NFS_3/gamedata/carmodel");
-        return installed;
+        std::error_code ec;
+        return std::filesystem::is_directory("../resources/NFS_3/gamedata/carmodel", ec);
     }
     inline PhysicsCompatibility CheckPhysicsCompatibility(PhysicsModel model, NFSVersion car, NFSVersion track) {
         if (model == PhysicsModel::BULLET) return {true, ""};

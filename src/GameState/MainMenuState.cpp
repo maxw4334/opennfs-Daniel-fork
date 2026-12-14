@@ -261,7 +261,7 @@ namespace OpenNFS {
         m_uiManager->SetText("physicsNotice", config.race.physicsModel == PhysicsModel::NFS3_PC ? "NFS3 physics for player and opponents." :
             config.race.physicsModel == PhysicsModel::NFS4_PC ? "High Stakes physics for player and opponents." :
             nfs3Pair || nfs4Pair ? "Bullet physics for player and opponents." :
-            "Original physics needs a matching car and track. Using Bullet.");
+            std::string("Using Bullet: ") + CheckPhysicsCompatibility(PhysicsModel::NFS3_PC, selection.carTag, selection.trackTag).reason);
         if (m_uiManager->GetElementWithID("opponentCars")) {
             if (m_opponentCatalogVersion != selection.carTag) {
                 m_opponentCatalog = LoadOpponentCatalog(selection.carTag);
