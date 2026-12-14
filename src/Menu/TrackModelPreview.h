@@ -78,7 +78,8 @@ namespace OpenNFS {
                 ReadMesh(file);
             }
             int width, height;
-            m_texture = ImageLoader::LoadImage(directory + "/" + texture, &width, &height, GL_CLAMP_TO_EDGE, GL_LINEAR);
+            m_texture = ImageLoader::LoadImage(directory + "/" + texture, &width, &height, GL_CLAMP_TO_EDGE, GL_LINEAR, true);
+            if (!m_texture) { m_vertices.clear(); return false; }
             return UploadMesh();
         }
 

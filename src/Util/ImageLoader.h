@@ -83,7 +83,7 @@ struct PSH {
 
 class ImageLoader {
   public:
-    static GLuint LoadImage(std::string const &imagePath, int *width, int *height, GLint wrapParam, GLint sampleParam);
+    static GLuint LoadImage(std::string const &imagePath, int *width, int *height, GLint wrapParam, GLint sampleParam, bool optional = false);
     static bool SaveImage(char const *szPathName, void const *lpBits, uint16_t w, uint16_t h);
     static bool LoadBmpCustomAlpha(char const *fname, std::vector<uint8_t> &bits, GLsizei *width_, GLsizei *height_, uint8_t alphaColour);
     static bool LoadBmpWithAlpha(char const *fname, char const *afname, std::vector<uint8_t> &bits, GLsizei *width_, GLsizei *height_);

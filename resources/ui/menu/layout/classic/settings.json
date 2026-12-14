@@ -275,13 +275,13 @@
       "type": "button",
       "style": "button",
       "id": "graphics",
-      "text": "Graphics",
+      "text": "Graphics  >",
       "onClick": "onGraphics",
       "position": {
-        "x": 455,
-        "y": 230
+        "x": 4,
+        "y": 359
       },
-      "tabOrder": 5
+      "tabOrder": 0
     }
   ]
 }

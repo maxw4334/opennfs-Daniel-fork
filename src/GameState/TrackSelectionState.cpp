@@ -73,7 +73,8 @@ namespace OpenNFS {
             try {
                 auto model = std::make_unique<TrackModelPreview>();
                 bool const originalModel = model->Load(selection.trackTag, selection.track);
-                if (preview.empty() || !originalModel) {
+                // NFS III PC has catalog art. Never invoke the race loader to replace an optional model.
+                if (selection.trackTag != NFSVersion::NFS_3 && (preview.empty() || !originalModel)) {
                     if (!m_context.trackPreviews) m_context.trackPreviews = std::make_shared<TrackPreviewCache>();
                     auto const &generated = m_context.trackPreviews->Get(selection.trackTag, selection.track, m_inputManager);
                     if (preview.empty()) {
