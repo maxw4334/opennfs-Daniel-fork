@@ -31,6 +31,11 @@ namespace OpenNFS {
         controls.handbrake = m_inputManager.handbrakes;
         controls.shiftUp = m_inputManager.shiftUp;
         controls.shiftDown = m_inputManager.shiftDown;
+        if (m_inputManager.gamepadActive) {
+            controls.steeringAxis = m_inputManager.steeringAxis;
+            controls.throttleAxis = m_inputManager.throttleAxis;
+            controls.brakeAxis = m_inputManager.brakeAxis;
+        }
         vehicle->ApplyControls(controls);
 
         if (m_inputManager.reset) {

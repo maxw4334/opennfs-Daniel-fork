@@ -150,7 +150,9 @@ namespace OpenNFS {
         auto &command = m_nfs4Simulation->command;
         command.throttle = static_cast<std::uint8_t>(std::clamp(vehicleState.throttlePedal, 0.0f, 1.0f) * 255);
         command.brake = static_cast<std::uint8_t>(std::clamp(vehicleState.brakePedal, 0.0f, 1.0f) * 255);
-        command.steering = vehicleState.steerRight ? 127 : vehicleState.steerLeft ? -128 : 0;
+        command.steering = vehicleState.steeringInput
+            ? static_cast<std::int8_t>(std::clamp(std::lround(*vehicleState.steeringInput * 127.f), -128l, 127l))
+            : vehicleState.steerRight ? 127 : vehicleState.steerLeft ? -128 : 0;
         int const lastGear = m_nfs4Simulation->parameters.handling.vehicle.input.gears.gearCount - 1;
         vehicleState.requestedGear = static_cast<Gear>(std::clamp(static_cast<int>(vehicleState.requestedGear), 0, lastGear));
         command.gear = static_cast<std::uint8_t>(vehicleState.requestedGear);
@@ -371,6 +373,15 @@ namespace OpenNFS {
         ApplySteeringRight(controls.right);
         ApplySteeringLeft(controls.left);
         if (controls.steeringAngle) ApplyAbsoluteSteerAngle(*controls.steeringAngle);
+        if (physicsModel != PhysicsModel::BULLET) {
+            if (controls.steeringAxis) vehicleState.steeringInput = std::clamp(*controls.steeringAxis, -1.f, 1.f);
+            if (controls.throttleAxis && !controls.accelerate)
+                vehicleState.throttlePedal = std::clamp(*controls.throttleAxis, 0.f, 1.f);
+            if (controls.brakeAxis && !controls.brake) {
+                vehicleState.brakePedal = std::clamp(*controls.brakeAxis, 0.f, 1.f);
+                vehicleState.taillightsActive = vehicleState.brakePedal > 0.05f;
+            }
+        }
         if (controls.gear) vehicleState.requestedGear = *controls.gear;
         ApplyHandbrakes(controls.handbrake);
         ApplyGearChange(controls.shiftUp, controls.shiftDown);

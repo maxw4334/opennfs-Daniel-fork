@@ -11,6 +11,10 @@ namespace OpenNFS {
     struct VehicleControls {
         bool accelerate{}, reverse{}, brake{}, handbrake{}, left{}, right{}, shiftUp{}, shiftDown{};
         std::optional<float> steeringAngle;
+        // Analog driver input (gamepad/wheel). When set, overrides the digital flags.
+        std::optional<float> steeringAxis; // -1 (full left) .. 1 (full right)
+        std::optional<float> throttleAxis; // 0 .. 1
+        std::optional<float> brakeAxis;    // 0 .. 1
         std::optional<Gear> gear;
     };
     // Common driver-facing contract. Coupled car/road collision stepping stays

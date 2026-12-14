@@ -45,6 +45,11 @@ namespace OpenNFS {
         uint64_t scrollEvent{}; // Discrete events for menus; scrollY remains damped for cameras.
         double mouseDeltaX{};
         double mouseDeltaY{};
+        // Gamepad (Xbox / DualSense / Switch Pro etc. through GLFW's gamepad mappings)
+        bool gamepadActive{};    // true while the most recent driving input came from a pad
+        float steeringAxis{};    // -1 .. 1, deadzone and curve applied
+        float throttleAxis{};    // 0 .. 1
+        float brakeAxis{};       // 0 .. 1
 
         explicit InputManager(std::shared_ptr<GLFWwindow> const &window);
         void Scan(bool allowDrivingCapture = true);
@@ -53,6 +58,9 @@ namespace OpenNFS {
         [[nodiscard]] WindowStatus GetWindowStatus() const;
 
       private:
+        void ScanGamepad();
+        int m_gamepadId{-1};
+        unsigned char m_padPrev[GLFW_GAMEPAD_BUTTON_LAST + 1]{};
         std::shared_ptr<GLFWwindow> m_window;
         WindowStatus m_windowStatus{GAME};
         bool m_lightsKeyPrev{};

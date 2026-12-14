@@ -2,6 +2,9 @@
 
 #include "../Config.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace OpenNFS {
     InputManager::InputManager(std::shared_ptr<GLFWwindow> const &window) : m_window(window) {
         glfwSetWindowUserPointer(m_window.get(), this);
@@ -40,6 +43,8 @@ namespace OpenNFS {
         escape = glfwGetKey(m_window.get(), GLFW_KEY_ESCAPE) == GLFW_PRESS;
         camSpeedUp = glfwGetKey(m_window.get(), GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
 
+        ScanGamepad();
+
         cameraForwards = accelerate;
         cameraBackwards = brakes;
         cameraLeft = left;
@@ -71,6 +76,72 @@ namespace OpenNFS {
             m_windowStatus = UI;
             glfwSetInputMode(m_window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         }
+    }
+
+    namespace {
+        constexpr float kStickDeadzone = 0.08f;
+        constexpr float kTriggerDeadzone = 0.03f;
+
+        float Deadzone(float v, float dz) {
+            float const a = std::abs(v);
+            if (a <= dz) return 0.f;
+            return std::copysign(std::min((a - dz) / (1.f - dz), 1.f), v);
+        }
+        // GLFW reports triggers as -1 (released) .. 1 (pressed).
+        float Trigger(float v) {
+            return Deadzone(std::clamp((v + 1.f) * 0.5f, 0.f, 1.f), kTriggerDeadzone);
+        }
+    } // namespace
+
+    void InputManager::ScanGamepad() {
+        if (m_gamepadId < 0 || !glfwJoystickIsGamepad(m_gamepadId)) {
+            m_gamepadId = -1;
+            for (int jid = GLFW_JOYSTICK_1; jid <= GLFW_JOYSTICK_LAST; ++jid) {
+                if (glfwJoystickIsGamepad(jid)) {
+                    m_gamepadId = jid;
+                    break;
+                }
+            }
+        }
+        GLFWgamepadstate pad;
+        if (m_gamepadId < 0 || !glfwGetGamepadState(m_gamepadId, &pad)) {
+            gamepadActive = false;
+            return;
+        }
+        auto held = [&](int b) { return pad.buttons[b] == GLFW_PRESS; };
+        auto pressed = [&](int b) { return held(b) && !m_padPrev[b]; };
+
+        float const steer = Deadzone(pad.axes[GLFW_GAMEPAD_AXIS_LEFT_X], kStickDeadzone);
+        float const throttle = Trigger(pad.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER]);
+        float const brake = Trigger(pad.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER]);
+
+        bool const padUsed = steer != 0.f || throttle > 0.f || brake > 0.f ||
+                             std::any_of(std::begin(pad.buttons), std::end(pad.buttons), [](unsigned char b) { return b; });
+        bool const keysUsed = accelerate || brakes || left || right || reverse || handbrakes;
+        if (padUsed) gamepadActive = true;
+        if (keysUsed) gamepadActive = false;
+
+        if (gamepadActive) {
+            steeringAxis = steer;
+            throttleAxis = throttle;
+            brakeAxis = brake;
+            // Keep the digital flags meaningful for code that only reads those (camera, menus).
+            accelerate |= throttle > 0.5f;
+            brakes |= brake > 0.5f;
+            left |= steer < -0.5f;
+            right |= steer > 0.5f;
+            reverse |= held(GLFW_GAMEPAD_BUTTON_B);              // B / Circle
+            handbrakes |= held(GLFW_GAMEPAD_BUTTON_X);           // X / Square
+            shiftUp |= pressed(GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER);
+            shiftDown |= pressed(GLFW_GAMEPAD_BUTTON_LEFT_BUMPER);
+            cycleCamera |= pressed(GLFW_GAMEPAD_BUTTON_Y);       // Y / Triangle
+            cycleMap |= pressed(GLFW_GAMEPAD_BUTTON_BACK);       // View / Share
+            lights |= pressed(GLFW_GAMEPAD_BUTTON_RIGHT_THUMB);  // R3
+            reset |= held(GLFW_GAMEPAD_BUTTON_DPAD_DOWN);
+            escape |= held(GLFW_GAMEPAD_BUTTON_START);           // Menu / Options
+            mapZoom += int(pressed(GLFW_GAMEPAD_BUTTON_DPAD_UP)) - int(pressed(GLFW_GAMEPAD_BUTTON_DPAD_LEFT));
+        }
+        std::copy(std::begin(pad.buttons), std::end(pad.buttons), m_padPrev);
     }
 
     void InputManager::SetDrivingCapture(bool captured) {
