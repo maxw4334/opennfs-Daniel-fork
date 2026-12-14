@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <cstdlib>
 #include "../../src/Loaders/CarLoader.h"
 #include "../../src/Physics/NFS3/NFS3Simulation.h"
@@ -74,6 +75,20 @@ namespace OpenNFS::Tools {
             progress += delta;
             previousRow = racer->RoadRow();
             peak = std::max(peak, racer->vehicle->GetSpeedKmHour());
+            // ONFS_AI_TRACE=from-to prints the car every 1/16 s while between those road rows.
+            if (auto const *trace = std::getenv("ONFS_AI_TRACE"); trace && tick % 4 == 0) {
+                unsigned from = 0, to = 0;
+                std::sscanf(trace, "%u-%u", &from, &to);
+                unsigned const r = racer->RoadRow();
+                if (r >= from && r <= to) {
+                    auto const &road = track->Assets().virtualRoad[r];
+                    auto const pos = racer->vehicle->carBodyModel.position;
+                    float const lateral = glm::dot(pos - road.position, glm::normalize(road.right));
+                    std::cout << "trace t=" << tick / 64.f << " row=" << r << " kmh=" << racer->vehicle->GetSpeedKmHour()
+                              << " lateral=" << lateral << " height=" << pos.y - road.position.y << " walls=-"
+                              << glm::length(road.leftWall) << "/+" << glm::length(road.rightWall) << '\n';
+                }
+            }
         }
         physics.SetNFS3ControlTick({});
         std::cout << "AI opening-minute run: furthest block " << furthestBlock << ", resets " << resets << '\n';
