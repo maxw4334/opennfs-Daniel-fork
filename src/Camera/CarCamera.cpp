@@ -1,5 +1,7 @@
 #include "CarCamera.h"
 
+#include "../Config.h"
+
 namespace OpenNFS {
     namespace {
         // Wider framing for OpenNFS's projection; retain the original chase lag.
@@ -54,8 +56,8 @@ namespace OpenNFS {
                 interiorVehicle = targetCar.get();
             } else {
                 bool const farView = m_drivingView == DrivingView::Far;
-                auto const desired = orientation * glm::vec3(0, (farView ? FarChaseHeight : NearChaseHeight) + .5f * m_bodyHalfSize.y,
-                                                             -(farView ? FarChaseDistance : NearChaseDistance) - .5f * m_bodyHalfSize.z);
+                auto const desired = orientation * glm::vec3(0, (farView ? FarChaseHeight : NearChaseHeight) * Config::get().chaseDistance + .5f * m_bodyHalfSize.y,
+                                                             -(farView ? FarChaseDistance : NearChaseDistance) * Config::get().chaseDistance - .5f * m_bodyHalfSize.z);
                 position = centre + m_chaseOffset.Update(desired, deltaTime, reset);
                 // Aim at the car rather than copying its instantaneous yaw.
                 viewMatrix = glm::lookAt(position, centre + glm::vec3(0, .5f, 0), glm::vec3(0, 1, 0));

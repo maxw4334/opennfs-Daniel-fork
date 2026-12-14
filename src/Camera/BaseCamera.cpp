@@ -2,13 +2,19 @@
 
 #include "../Config.h"
 
+#include <cmath>
+
 namespace OpenNFS {
     BaseCamera::BaseCamera(CameraMode const mode, InputManager const &inputManager) : m_inputManager(inputManager) {
         m_fov = Config::get().fov;
         // Initial position : on +Z
         position = glm::vec3(0, 0, 0);
         // Projection matrix : 45deg Field of View, 4:3 ratio, display range : 0.1 unit <-> 100 units
-        projectionMatrix = glm::perspective(glm::radians(m_fov), 4.0f / 3.0f, 0.01f, 4000.0f);
+        // Hor+: derive the vertical angle from the 4:3 horizontal one, then use the real screen shape.
+        float const verticalFov = 2.f * std::atan(std::tan(glm::radians(m_fov) * .5f) * (3.f / 4.f));
+        float const resX = static_cast<float>(Config::get().resX), resY = static_cast<float>(Config::get().resY);
+        float const aspect = resX > 0.f && resY > 0.f ? resX / resY : 16.f / 9.f;
+        projectionMatrix = glm::perspective(verticalFov, aspect, 0.01f, 4000.0f);
         m_mode = mode;
     }
 

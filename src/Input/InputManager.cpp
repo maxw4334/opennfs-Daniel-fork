@@ -40,6 +40,7 @@ namespace OpenNFS {
         shiftDown = shiftDownCurrent && !m_shiftDownKeyPrev;
         m_shiftDownKeyPrev = shiftDownCurrent;
         reset = glfwGetKey(m_window.get(), GLFW_KEY_BACKSPACE) == GLFW_PRESS;
+        horn = glfwGetKey(m_window.get(), GLFW_KEY_H) == GLFW_PRESS;
         escape = glfwGetKey(m_window.get(), GLFW_KEY_ESCAPE) == GLFW_PRESS;
         camSpeedUp = glfwGetKey(m_window.get(), GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
 
@@ -135,11 +136,12 @@ namespace OpenNFS {
             shiftUp |= pressed(GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER);
             shiftDown |= pressed(GLFW_GAMEPAD_BUTTON_LEFT_BUMPER);
             cycleCamera |= pressed(GLFW_GAMEPAD_BUTTON_Y);       // Y / Triangle
-            cycleMap |= pressed(GLFW_GAMEPAD_BUTTON_BACK);       // View / Share
+            reset |= pressed(GLFW_GAMEPAD_BUTTON_BACK);           // Select / View / Share
+            escape |= held(GLFW_GAMEPAD_BUTTON_START);           // Start / Menu / Options: pause menu
+            horn |= held(GLFW_GAMEPAD_BUTTON_LEFT_THUMB);        // L3: horn, or siren in a police car
             lights |= pressed(GLFW_GAMEPAD_BUTTON_RIGHT_THUMB);  // R3
-            reset |= held(GLFW_GAMEPAD_BUTTON_DPAD_DOWN);
-            escape |= held(GLFW_GAMEPAD_BUTTON_START);           // Menu / Options
-            mapZoom += int(pressed(GLFW_GAMEPAD_BUTTON_DPAD_UP)) - int(pressed(GLFW_GAMEPAD_BUTTON_DPAD_LEFT));
+            cycleMap |= pressed(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT);
+            mapZoom += int(pressed(GLFW_GAMEPAD_BUTTON_DPAD_UP)) - int(pressed(GLFW_GAMEPAD_BUTTON_DPAD_DOWN));
         }
         std::copy(std::begin(pad.buttons), std::end(pad.buttons), m_padPrev);
     }

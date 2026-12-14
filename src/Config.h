@@ -55,7 +55,10 @@ namespace OpenNFS {
     static constexpr uint32_t DEFAULT_Y_RESOLUTION{1600};
     static constexpr uint32_t RESOLUTION_NOT_SET{0};
 
-    static constexpr float DEFAULT_FOV{55.f};
+    // Horizontal field of view of a 4:3 view, in degrees. Wider screens keep this
+    // vertical extent and see more at the sides ("Hor+"), as in proper widescreen.
+    static constexpr float DEFAULT_FOV{75.f};
+    static constexpr float DEFAULT_CHASE_DISTANCE{1.15f};
     // Shadow Map Resolution
     static constexpr uint32_t SHADOW_WIDTH{2048}; // Resolution of shadow map
     static constexpr uint32_t SHADOW_HEIGHT{2048};
@@ -102,6 +105,7 @@ namespace OpenNFS {
         bool ui{true};
         /* ------- Render Params ------- */
         float fov{DEFAULT_FOV};
+        float chaseDistance{DEFAULT_CHASE_DISTANCE}; // multiplier on the chase camera distance
         uint32_t resX{};
         uint32_t resY{};
         /* -------- Tool Params -------- */

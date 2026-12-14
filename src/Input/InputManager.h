@@ -28,6 +28,7 @@ namespace OpenNFS {
         bool shiftUp{};
         bool shiftDown{};
         bool reset{};
+        bool horn{};   // held
         bool escape{};
         bool cameraForwards{};
         bool cameraBackwards{};

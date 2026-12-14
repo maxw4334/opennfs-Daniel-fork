@@ -43,6 +43,10 @@ namespace OpenNFS {
             .help("NFS Version containing desired track (NFS_2, NFS_3, NFS_3_PS1, NFS_4, NFS_4_PS1, NFS_5)")
             .default_value(DEFAULT_TRACK_NFS_VER)
             .store_into(trackTag);
+        program.add_argument("--fov").help("Field of view in degrees, measured horizontally on a 4:3 screen (wider screens see more)")
+            .default_value(std::to_string(DEFAULT_FOV)).action([this](std::string const &v) { fov = std::stof(v); });
+        program.add_argument("--chase-distance").help("Chase camera distance multiplier (1 = original)")
+            .default_value(std::to_string(DEFAULT_CHASE_DISTANCE)).action([this](std::string const &v) { chaseDistance = std::stof(v); });
         program.add_argument("--resX", "-x").help("Horizontal screen resolution").default_value(RESOLUTION_NOT_SET).store_into(resX);
         program.add_argument("--resY", "-y").help("Vertical screen resolution").default_value(RESOLUTION_NOT_SET).store_into(resY);
         program.add_argument("--fixup-asset-paths")
