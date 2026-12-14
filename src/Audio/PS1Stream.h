@@ -3,6 +3,19 @@
 #include <Shared/Audio/EaAudioStream.h>
 
 namespace OpenNFS {
+    // Each SCDl payload stores all left frames followed by all right frames.
+    // Preserve predictor history per channel across blocks within a section.
+    inline void PS1DecodeMusicPayload(PS1::Bytes payload, PS1::Predictor (&filters)[2],
+                                      std::vector<std::int16_t> &out) {
+        if (payload.empty() || payload.size()%32) throw std::runtime_error("Invalid stereo payload");
+        auto const count=payload.size()/32;
+        out.resize(count*56);
+        for (unsigned ch=0; ch<2; ++ch)
+            for (std::size_t i=0; i<count; ++i)
+                filters[ch].Decode(payload.subspan((ch*count+i)*16,16),
+                                   std::span(out).subspan(i*56+ch),2);
+    }
+
     class MusicStream {
         std::unique_ptr<LibOpenNFS::Shared::EaAudioStream> pc;
         std::ifstream file;
@@ -56,11 +69,7 @@ namespace OpenNFS {
             }
             if (kind!=0x6c444353 || block.size()<=8 || (block.size()-8)%32) throw std::runtime_error("Invalid SCDl");
             auto const count=(block.size()-8)/32;
-            out.resize(count*56);
-            for (unsigned ch=0; ch<2; ++ch)
-                for (unsigned i=0; i<count; ++i)
-                    filters[ch].Decode(PS1::Bytes(block).subspan(8+(i*2+ch)*16,16),
-                                       std::span(out).subspan(i*56+ch),2);
+            PS1DecodeMusicPayload(PS1::Bytes(block).subspan(8), filters, out);
             // The final ADPCM frame can contain up to 27 padding samples.
             auto const frames=std::min<unsigned>(remaining,count*28);
             if (count*28-frames>27) throw std::runtime_error("Excess PS1 music data");
