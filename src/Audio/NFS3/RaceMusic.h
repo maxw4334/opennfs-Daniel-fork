@@ -12,6 +12,11 @@ namespace OpenNFS::NFS3 {
                                                                std::shared_ptr<std::atomic<unsigned>> intensity) {
         auto map = music;
         map.replace_extension(".map");
+        if (music.extension()==".trj" || music.extension()==".trm") {
+            auto const family = music.stem().string().substr(5,2);
+            map = music.parent_path() / ("ztr"+family+(music.extension()==".trm" ? "tec.map" :
+                family=="00" ? "pgr.map" : "rok.map"));
+        }
         auto sequence = LibOpenNFS::Shared::MusicSequence::Load(map);
         for (auto const &section : sequence.sections)
             if (section.offset >= std::filesystem::file_size(music)) throw std::runtime_error("Music offset outside stream");

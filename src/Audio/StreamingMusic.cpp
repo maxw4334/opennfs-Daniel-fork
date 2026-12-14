@@ -1,7 +1,7 @@
 #include "StreamingMusic.h"
 #include "AudioOutput.h"
 #include "PcmQueue.h"
-#include <Shared/Audio/EaAudioStream.h>
+#include "PS1Stream.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -13,7 +13,7 @@ namespace OpenNFS {
         SegmentSelection selectNext;
         bool sequential{};
         std::size_t blockOffset{};
-        std::unique_ptr<LibOpenNFS::Shared::EaAudioStream> stream;
+        std::unique_ptr<MusicStream> stream;
         std::vector<std::int16_t> block;
         PcmQueue queue;
         std::atomic<bool> paused{};
@@ -49,7 +49,7 @@ namespace OpenNFS {
                     auto const rate=stream->Format().sampleRate;
                     if (!sequential || !stream->NextSection()) {
                         auto const segment = selectNext();
-                        stream = std::make_unique<LibOpenNFS::Shared::EaAudioStream>(segment.path, segment.offset);
+                        stream = std::make_unique<MusicStream>(segment.path, segment.offset);
                         sequential = segment.sequential;
                     }
                     if (stream->Format().sampleRate!=rate) throw std::runtime_error("Music playlist sample rates differ");
@@ -83,7 +83,7 @@ namespace OpenNFS {
         p.selectNext=std::move(selectNext);
         auto const segment = p.selectNext();
         p.sequential = segment.sequential;
-        p.stream=std::make_unique<LibOpenNFS::Shared::EaAudioStream>(segment.path, segment.offset);
+        p.stream=std::make_unique<MusicStream>(segment.path, segment.offset);
         SetVolume(volume);
         while (p.Fill()) {} // Prime before the first device callback.
         p.output=std::make_unique<AudioOutput>(p,p.stream->Format().sampleRate,AudioOutput::Category::Music);

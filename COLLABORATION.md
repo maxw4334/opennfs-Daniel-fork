@@ -45,7 +45,7 @@ loaded straight from the owner's disc images.
 |---|---|---|
 | PS1 car handling: decode PS1 `.qda`; today PS1 cars borrow the PC counterpart's `carp.txt` (`CarLoader::_BorrowNFS3Handling`) | Claude | Goal: PS1 must play without PC NFS3 installed |
 | PS1 cars that fail with "GEO vehicle is missing its body" (e.g. zbmw5, zchev, zcbus) | | |
-| Sound for PS1 games (PS1 `.bnk`), horn/siren playback | GPT | |
+| PS1 sound | GPT | codex/ps1-audio adds NFS III music, engines, countdown, skids and horn. Verify mix and slot assignments on Windows. High Stakes PS1, siren, ambience and impacts pending. |
 | Hot Pursuit mode (cops, roadblocks, spikes, busts) | | |
 | Racing AI: owner reports opponents are still very basic on PC NFS3 | | Owner feedback 2026-12-14 |
 | Pause menu: works, needs polish | | Owner feedback 2026-12-14 |

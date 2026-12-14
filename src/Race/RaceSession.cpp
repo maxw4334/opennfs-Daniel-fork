@@ -14,9 +14,10 @@ namespace OpenNFS {
           m_renderer(window, onfsLogger, installedNFS, m_track, m_physicsManager.debugDrawer),
           m_racerManager(m_playerAgent, m_physicsManager, m_track) {
         m_orbitalManager.Configure(m_track->Assets().sky.get(), m_track->Assets().conditions.night, m_track->Assets().conditions.weather);
-        m_originalStart = m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4;
+        bool const pcStart = m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4;
+        m_originalStart = pcStart || m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1;
         if (m_originalStart) m_physicsManager.SetRaceStartTick(NFS3::kRaceStartTick);
-        if (m_originalStart) {
+        if (pcStart) {
             try {
                 auto const &assets = m_track->Assets();
                 m_particles = VehicleParticles(LibOpenNFS::Shared::LoadVehicleParticles(
@@ -116,6 +117,7 @@ namespace OpenNFS {
 
     void RaceSession::Update(float deltaTime) {
         m_inputManager.Scan(!m_paused);
+        m_audio->SetHorn(!m_paused && m_inputManager.horn);
         if (m_inputManager.escape && !m_escapeHeld) {
             if (!m_paused) SetPaused(true);
             else if (m_pauseMenu.Back()) SetPaused(false);

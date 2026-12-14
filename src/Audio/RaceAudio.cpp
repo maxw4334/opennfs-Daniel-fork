@@ -1,4 +1,5 @@
 #include "RaceAudio.h"
+#include "PS1Audio.h"
 #include "NFS3/RaceMusic.h"
 #include "NFS3/RainSound.h"
 #include "NFS4/BankAssets.h"
@@ -18,6 +19,17 @@ namespace OpenNFS {
         : m_track(track), m_playerAgent(player), m_racerManager(racers), m_physicsManager(physics) {
         auto const &currentCar = player->vehicle;
         ApplyVolumes();
+        auto const psRoot = std::filesystem::path(RESOURCE_PATH) / "NFS_3_PS1";
+        bool const psTrack = m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1;
+        if (psTrack && Config::get().audio.effectsVolume > 0) {
+            try {
+                PS1::Bank speech(psRoot / "zcnteng.bnk");
+                std::vector<PcmSample> samples;
+                for (unsigned i=0; i<4; ++i) samples.push_back(speech.Load(i,false).pcm);
+                m_countdownSpeech = std::make_unique<OneShotBank>(std::move(samples));
+                m_countdownOutput = std::make_unique<AudioOutput>(*m_countdownSpeech, OneShotBank::OutputRate);
+            } catch (std::exception const &error) { LOG(WARNING) << "PS1 countdown unavailable: " << error.what(); }
+        }
         if (Config::get().audio.effectsVolume > 0 &&
             (m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4)) {
             try {
@@ -54,6 +66,29 @@ namespace OpenNFS {
                 LOG(INFO)<<"Started car-specific engine audio from "<<carDirectory.string();
             } catch (std::exception const &error) { LOG(WARNING)<<"Engine audio unavailable: "<<error.what(); }
         }
+        if (Config::get().audio.effectsVolume > 0 && currentCar->assetData.tag == NFSVersion::NFS_3_PS1) {
+            try {
+                auto const path = psRoot / PS1::CarBank(currentCar->assetPath);
+                PS1::Bank bank(path);
+                m_nfs3EngineAudio = std::make_unique<NFS3::EnginePlayback>(bank.Load(0), bank.Load(1));
+                for (auto const &racer : m_racerManager.racers) {
+                    if (racer == m_playerAgent) continue;
+                    std::unique_ptr<NFS3::NearbyEngine> engine;
+                    try {
+                        PS1::Bank other(psRoot / PS1::CarBank(racer->vehicle->assetPath,true));
+                        engine = std::make_unique<NFS3::NearbyEngine>(other.Load(0));
+                    } catch (std::exception const &error) { LOG(WARNING) << "PS1 opponent unavailable: " << error.what(); }
+                    m_nfs3EngineAudio->AddNearbySample(std::move(engine));
+                }
+                UpdatePlayerEngineAudio();
+                m_nfs3EngineOutput = std::make_unique<AudioOutput>(*m_nfs3EngineAudio, NFS3::EnginePlayback::OutputRate);
+                LOG(INFO) << "PS1 engine bank " << path.string();
+                try {
+                    m_horn = std::make_unique<PS1::Horn>(bank.Load(3).pcm);
+                    m_hornOutput = std::make_unique<AudioOutput>(*m_horn,44100);
+                } catch (std::exception const &error) { LOG(WARNING) << "PS1 horn unavailable: " << error.what(); }
+            } catch (std::exception const &error) { LOG(WARNING) << "PS1 engine unavailable: " << error.what(); }
+        }
         if (Config::get().audio.effectsVolume > 0 && currentCar->assetData.tag == NFSVersion::NFS_3) {
             try {
                 auto bank = std::filesystem::path(CAR_PATH) / "NFS_3" / currentCar->assetPath / "car.bnk";
@@ -89,7 +124,9 @@ namespace OpenNFS {
             auto const directory = std::filesystem::path(RESOURCE_PATH) /
                                    (m_track->Assets().nfsVersion == NFSVersion::NFS_4 ? "NFS_4/data/audio/sfx" : "NFS_3/gamedata/audio/sfx");
             try {
-                m_skidAudio = std::make_unique<SkidPlayback>(directory / "gen.bnk", m_racerManager.racers.size());
+                if (psTrack)
+                    m_skidAudio = std::make_unique<SkidPlayback>(PS1::Bank(psRoot / "zgen.bnk").Load(SkidPlayback::AsphaltSkidSlot), m_racerManager.racers.size());
+                else m_skidAudio = std::make_unique<SkidPlayback>(directory / "gen.bnk", m_racerManager.racers.size());
                 m_skidOutput = std::make_unique<AudioOutput>(*m_skidAudio, SkidPlayback::OutputRate);
             } catch (std::exception const &error) {
                 LOG(WARNING) << "Skid audio unavailable: " << error.what();
@@ -112,6 +149,16 @@ namespace OpenNFS {
                     m_music = std::make_unique<StreamingMusic>(NFS3::RaceMusicSelection(song, m_musicIntensity),
                         static_cast<float>(Config::get().audio.musicVolume));
                     LOG(INFO) << "Started NFS3 dynamic race music: " << song.string();
+                }
+                if (psTrack) {
+                    auto const &id = m_track->Assets().name;
+                    auto const family = id.starts_with("zzztr0") && id.size()>=8 && id[6]<='4' && id[6]>='0'
+                        ? id.substr(5,2) : std::string("04");
+                    auto const song = psRoot / ("zzztr"+family+(Config::get().race.opponents.seed%2 ? "b.trm" : "a.trj"));
+                    m_musicIntensity = std::make_shared<std::atomic<unsigned>>(0);
+                    m_music = std::make_unique<StreamingMusic>(NFS3::RaceMusicSelection(song,m_musicIntensity),
+                        static_cast<float>(Config::get().audio.musicVolume));
+                    LOG(INFO) << "Started PS1 race music " << song.string();
                 }
                 if (selectNext) {
                     m_music=std::make_unique<StreamingMusic>(std::move(selectNext),static_cast<float>(Config::get().audio.musicVolume));

@@ -14,6 +14,21 @@
 #include "../Renderer/WeatherDraw.h"
 
 namespace OpenNFS {
+    namespace PS1 {
+        class Horn final : public AudioSource {
+            PcmSample sample;
+            SampleVoice voice;
+          public:
+            std::atomic<bool> held{};
+            explicit Horn(PcmSample pcm) : sample(std::move(pcm)) {}
+            void Render(std::span<float> out) noexcept override {
+                std::fill(out.begin(),out.end(),0.f);
+                if (!held.load()) { voice.Stop(); return; }
+                if (!voice.Playing()) voice.Start(sample);
+                voice.Mix(out,44100,4096,.25f,.25f);
+            }
+        };
+    }
     class RaceAudio {
       public:
         RaceAudio(std::shared_ptr<Track> const &track, std::shared_ptr<PlayerAgent> const &player,
@@ -25,6 +40,7 @@ namespace OpenNFS {
         void UpdateMusic();
         void UpdateListener(BaseCamera const &activeCamera, std::uint64_t ticks);
         void UpdateWeather(unsigned intensity, std::span<WeatherEffects::RainDropSound const> sounds);
+        void SetHorn(bool held) { if (m_horn) m_horn->held.store(held); }
         void PlayCountdown(unsigned sound);
         void SetPaused(bool paused);
         void ApplyVolumes();
@@ -34,6 +50,8 @@ namespace OpenNFS {
         RacerManager const &m_racerManager;
         PhysicsManager const &m_physicsManager;
         std::shared_ptr<std::atomic<unsigned>> m_musicIntensity;
+        std::unique_ptr<PS1::Horn> m_horn;
+        std::unique_ptr<AudioOutput> m_hornOutput;
         std::unique_ptr<StreamingMusic> m_music;
         std::unique_ptr<OneShotBank> m_countdownSpeech;
         // Destroy the device before its source, so no callback outlives samples.

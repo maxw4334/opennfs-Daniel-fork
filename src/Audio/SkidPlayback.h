@@ -14,7 +14,9 @@ namespace OpenNFS {
         static constexpr unsigned OutputRate = 44100;
         static constexpr unsigned AsphaltSkidSlot = 40; // NFS3 00414d70: effect 5, surface 1/7/14.
         SkidPlayback(std::filesystem::path const &bank, std::size_t cars)
-            : m_sample(NFS4::BankSample::Load(LibOpenNFS::Shared::EaSoundBank(bank), AsphaltSkidSlot)), m_count(cars),
+            : SkidPlayback(NFS4::BankSample::Load(LibOpenNFS::Shared::EaSoundBank(bank), AsphaltSkidSlot), cars) {}
+        SkidPlayback(NFS4::BankSample sample, std::size_t cars)
+            : m_sample(std::move(sample)), m_count(cars),
               m_controls(std::make_unique<std::atomic<std::uint32_t>[]>(cars)), m_voices(cars), m_levels(cars) {
             if (!m_sample.pcm.LoopEnd())
                 throw std::runtime_error("Skid sample has no loop");

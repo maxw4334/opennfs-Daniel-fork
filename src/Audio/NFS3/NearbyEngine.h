@@ -11,7 +11,8 @@ namespace OpenNFS::NFS3 {
     class NearbyEngine {
       public:
         explicit NearbyEngine(std::filesystem::path const &path)
-            : m_sample(NFS4::BankSample::Load(LibOpenNFS::Shared::EaSoundBank(path), 0)) {
+            : NearbyEngine(NFS4::BankSample::Load(LibOpenNFS::Shared::EaSoundBank(path), 0)) {}
+        explicit NearbyEngine(NFS4::BankSample sample) : m_sample(std::move(sample)) {
             if (!m_sample.pcm.LoopEnd()) throw std::runtime_error("Opponent engine bank has no loop");
             m_voice.Start(m_sample, {0, 4096, 64, 0});
         }

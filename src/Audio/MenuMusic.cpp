@@ -14,6 +14,10 @@ namespace OpenNFS {
             auto const name="show"+std::to_string(i);
             add("NFS_3/"+name,"NFS3 - Showroom "+std::to_string(i),resources/"NFS_3/gamedata/audio/pc"/(name+".mus"));
         }
+        for (int i=0;i<6;++i) {
+            auto const name="zzmenu"+std::to_string(i);
+            add("NFS_3_PS1/"+name,"NFS3 PS1 - Menu "+std::to_string(i+1),resources/"NFS_3_PS1"/(name+".mus"));
+        }
         for (int i=1;i<=4;++i) {
             auto const name="menu"+std::to_string(i);
             add("NFS_4/"+name,"NFS4 - Menu "+std::to_string(i),resources/"NFS_4/data/audio/music"/(name+".asf"));

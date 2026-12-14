@@ -5,6 +5,7 @@ int main() {
     using namespace OpenNFS;
     UserSettings u;
     auto &v = u.graphics;
+    if (v.fps != 60) return 10;
     if (v.FilterLimit(16, false) != 8 || v.FilterLimit(16, true) != 1) return 1;
     v.width = 3840; v.height = 2160; v.fullscreen = true;
     v.fps = 240; v.samples = 4; v.shadowSize = 4096; v.anisotropy = 16;
@@ -22,7 +23,7 @@ int main() {
     auto const clean = Preferences::Load(path, dir).graphics;
     std::filesystem::remove(path);
     std::filesystem::remove(dir);
-    if (clean.samples || clean.fps || clean.width || clean.height || clean.shadowSize != 2048 ||
+    if (clean.samples || clean.fps != 60 || clean.width || clean.height || clean.shadowSize != 2048 ||
         clean.anisotropy != 8) return 5;
     for (int fps : v.caps) {
         FrameSchedule schedule;

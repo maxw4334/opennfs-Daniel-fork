@@ -13,6 +13,9 @@ namespace OpenNFS {
     class OneShotBank final : public AudioSource {
       public:
         static constexpr unsigned OutputRate = 44100;
+        explicit OneShotBank(std::vector<PcmSample> samples) {
+            for (auto &sample : samples) m_samples.emplace_back(std::move(sample));
+        }
         explicit OneShotBank(LibOpenNFS::Shared::EaSoundBank const &bank) {
             m_samples.reserve(bank.Sounds().size());
             for (std::size_t slot = 0; slot < bank.Sounds().size(); ++slot) {

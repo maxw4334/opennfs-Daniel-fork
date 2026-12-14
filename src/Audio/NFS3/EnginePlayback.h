@@ -23,6 +23,15 @@ namespace OpenNFS::NFS3 {
         explicit EnginePlayback(std::filesystem::path const &path)
             : EnginePlayback(LibOpenNFS::Shared::EaSoundBank(path)) {}
 
+        EnginePlayback(NFS4::BankSample low, NFS4::BankSample high)
+            : m_samples{std::move(low), std::move(high)} {
+            for (unsigned i = 0; i < 2; ++i) {
+                if (!m_samples[i].pcm.LoopEnd()) throw std::runtime_error("Engine bank has no looping sample");
+                m_voices[i].Start(m_samples[i], {0, 4096, 64, 0});
+            }
+        }
+        void AddNearbySample(std::unique_ptr<NearbyEngine> engine) { m_nearby.push_back(std::move(engine)); }
+
         // Call only before starting the audio device. Failed banks leave a silent
         // slot so race indices remain stable.
         void AddNearby(std::filesystem::path const &path) {
@@ -66,12 +75,7 @@ namespace OpenNFS::NFS3 {
         }
       private:
         explicit EnginePlayback(LibOpenNFS::Shared::EaSoundBank const &bank)
-            : m_samples{NFS4::BankSample::Load(bank, 0), NFS4::BankSample::Load(bank, 1)} {
-            for (unsigned i = 0; i < 2; ++i) {
-                if (!m_samples[i].pcm.LoopEnd()) throw std::runtime_error("Engine bank has no looping sample");
-                m_voices[i].Start(m_samples[i], {0, 4096, 64, 0});
-            }
-        }
+            : EnginePlayback(NFS4::BankSample::Load(bank, 0), NFS4::BankSample::Load(bank, 1)) {}
         void ApplyControls() noexcept {
             auto const packed = m_input.load(std::memory_order_relaxed);
             int const rpm = packed & 65535, redline = (packed >> 16) & 65535;

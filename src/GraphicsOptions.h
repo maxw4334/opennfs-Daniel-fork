@@ -6,7 +6,7 @@
 
 namespace OpenNFS {
     struct GraphicsOptions {
-        int width{}, height{}, fps{}, samples{}, anisotropy{8}, shadowSize{2048};
+        int width{}, height{}, fps{60}, samples{}, anisotropy{8}, shadowSize{2048};
         bool fullscreen{}, vsync{}, crispHud{}, crispParticles{}, crispWorld{};
         static constexpr std::array caps{0, 30, 60, 90, 120, 144, 165, 180, 240, 360, 480};
         static constexpr std::array aa{0, 2, 4, 8};
@@ -17,7 +17,7 @@ namespace OpenNFS {
             return it == choices.end() ? -1 : static_cast<int>(it - choices.begin());
         }
         void Validate() {
-            if (Index(caps, fps) < 0) fps = 0;
+            if (Index(caps, fps) < 0) fps = 60;
             if (Index(aa, samples) < 0) samples = 0;
             if (Index(af, anisotropy) < 0) anisotropy = 8;
             if (Index(shadows, shadowSize) < 0) shadowSize = 2048;
