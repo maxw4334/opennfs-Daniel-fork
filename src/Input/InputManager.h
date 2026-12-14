@@ -30,6 +30,7 @@ namespace OpenNFS {
         bool shiftUp{};
         bool shiftDown{};
         bool reset{};
+        bool lookBehind{}; // held in driving views
         bool horn{};   // held
         bool escape{};
         bool cameraForwards{};

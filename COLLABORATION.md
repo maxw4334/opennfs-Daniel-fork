@@ -62,6 +62,28 @@ renders a frame anywhere on a track; run it under `xvfb-run` with `LIBGL_ALWAYS_
 
 ## Reported issues
 
+### Screenbits 121528 — 2026-12-14 retest for Claude
+
+- **NFS III PC selector confirmed working by Dan.** Night Atlantica loads
+  around 02:38–02:45, then Country Woods is selected at 03:53 and on the
+  grid at 03:56. No selector crash in these transitions. PC horn reported
+  silent. H/L3 already sent input but only PS1 cars initialized a horn.
+- **PS1 Hometown** 00:22–00:25 right storefront contact, then clear through
+  the square at 00:26–00:30. Much improved. Check the left verge near
+  00:54–00:56. Pause ribbons still appear blank at 00:56.
+- **PS1 Atlantica** selected at 01:05. At 01:50–01:52 the car grazes the
+  right waterfront rail and continues. Focus on 02:04–02:13. After contact
+  with the left wall on the bend the car slides across the road and rides
+  against the right rail under the blue overhang for several seconds.
+  Check whether steering away frees it and compare generated wall normals
+  with the visible rail. No fall beneath the track seen here. The video
+  cannot distinguish held steering from a collision that traps the car.
+- **Next build controls** Hold V or D-pad Left to look behind while driving,
+  release to return. H or L3 plays a synthesized two-tone PC horn pending
+  identification of original samples. Verify both on Windows, including
+  release and pause. PS1 horn unchanged.
+
+
 ### NFS III PS1 Hometown retest — Screenbits 120307, 2026-12-14
 
 Speed feels better to Dan. Invisible contacts remain. Exact build unknown.

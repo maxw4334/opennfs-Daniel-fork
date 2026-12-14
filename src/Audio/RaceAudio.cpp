@@ -13,6 +13,7 @@
 #include "../Race/RaceTelemetry.h"
 #include <Shared/HRZ/TrackSky.h>
 #include <bit>
+#include <cmath>
 
 namespace OpenNFS {
     RaceAudio::RaceAudio(std::shared_ptr<Track> const &track, std::shared_ptr<PlayerAgent> const &player,
@@ -20,6 +21,24 @@ namespace OpenNFS {
         : m_track(track), m_playerAgent(player), m_racerManager(racers), m_physicsManager(physics) {
         auto const &currentCar = player->vehicle;
         ApplyVolumes();
+        auto const tag = currentCar->assetData.tag;
+        if (tag == NFSVersion::NFS_3 || tag == NFSVersion::NFS_4) {
+            // PC horn bank slots are unverified. Use a periodic dual-tone
+            // sample independent of PS1 assets and the engine bank.
+            try {
+                constexpr unsigned frames = 4410;
+                std::vector<std::int16_t> samples(frames);
+                for (unsigned i = 0; i < frames; ++i) {
+                    double const phase = 6.283185307179586 * i / frames;
+                    samples[i] = static_cast<std::int16_t>(10000 * (std::sin(40 * phase) + std::sin(50 * phase))
+                                                         + 3000 * (std::sin(80 * phase) + std::sin(100 * phase)));
+                }
+                m_horn = std::make_unique<PS1::Horn>(PcmSample({44100, 1, frames}, std::move(samples), 0, frames));
+                m_hornOutput = std::make_unique<AudioOutput>(*m_horn, 44100);
+            } catch (std::exception const &error) {
+                LOG(WARNING) << "PC horn unavailable: " << error.what();
+            }
+        }
         auto const psRoot = std::filesystem::path(RESOURCE_PATH) / "NFS_3_PS1";
         bool const psTrack = m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1;
         if (psTrack && Config::get().audio.effectsVolume > 0) {

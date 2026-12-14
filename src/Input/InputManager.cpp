@@ -43,6 +43,8 @@ namespace OpenNFS {
         shiftDown = shiftDownCurrent && !m_shiftDownKeyPrev;
         m_shiftDownKeyPrev = shiftDownCurrent;
         reset = glfwGetKey(m_window.get(), GLFW_KEY_BACKSPACE) == GLFW_PRESS;
+        lookBehind = allowDrivingCapture && !ImGui::GetIO().WantCaptureKeyboard &&
+                     glfwGetKey(m_window.get(), GLFW_KEY_V) == GLFW_PRESS;
         horn = glfwGetKey(m_window.get(), GLFW_KEY_H) == GLFW_PRESS;
         escape = glfwGetKey(m_window.get(), GLFW_KEY_ESCAPE) == GLFW_PRESS;
         camSpeedUp = glfwGetKey(m_window.get(), GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
@@ -163,6 +165,7 @@ namespace OpenNFS {
             cycleCamera |= pressed(GLFW_GAMEPAD_BUTTON_Y);       // Y / Triangle
             reset |= pressed(GLFW_GAMEPAD_BUTTON_BACK);           // Select / View / Share
             escape |= held(GLFW_GAMEPAD_BUTTON_START);           // Start / Menu / Options: pause menu
+            lookBehind |= held(GLFW_GAMEPAD_BUTTON_DPAD_LEFT);
             horn |= held(GLFW_GAMEPAD_BUTTON_LEFT_THUMB);        // L3: horn, or siren in a police car
             lights |= pressed(GLFW_GAMEPAD_BUTTON_RIGHT_THUMB);  // R3
             cycleMap |= pressed(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT);

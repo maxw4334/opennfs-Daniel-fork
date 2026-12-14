@@ -35,6 +35,15 @@ namespace OpenNFS {
 
     void CarCamera::FollowCar(std::shared_ptr<Car> const &targetCar, float const deltaTime, bool const allowInput) {
         interiorVehicle = nullptr;
+        if (allowInput && !m_carouselMode && m_inputManager.lookBehind) {
+            // Face the car from ahead. Preserve the selected view and reset
+            // chase smoothing on release, even if the car turned while held.
+            auto const &body = targetCar->carBodyModel;
+            position = body.position + body.orientation * glm::vec3(0, 1.6f, 6.f);
+            viewMatrix = glm::lookAt(position, body.position + glm::vec3(0, .5f, 0), glm::vec3(0, 1, 0));
+            m_resetChase = true;
+            return;
+        }
         if (!m_carouselMode && m_drivingView != DrivingView::Orbit) {
             auto const centre = targetCar->carBodyModel.position;
             auto const orientation = targetCar->carBodyModel.orientation;
