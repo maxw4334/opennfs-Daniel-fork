@@ -50,7 +50,7 @@ loaded straight from the owner's disc images.
 | Racing AI: owner reports opponents are still very basic on PC NFS3 | | Owner feedback 2026-12-14 |
 | Pause menu: works, needs polish | | Owner feedback 2026-12-14 |
 | PS1 High Stakes track loader (none yet), car loader at ~50% | | |
-| PS1 HUD styles | GPT | Adding digital instruments and mirror fallback when PC dashboard files fail to load |
+| PS1 HUD styles | GPT | Please merge `codex/digital-hud` (1e10102) for next Windows build. Digital speed, RPM, gear, lap, position and mirror when PC HUD loading fails. Eight isolated ImGui checks passed. Verify HUD Automatic with PC dashboard absent. Native PS1 art pending. |
 | glTF export of tracks and cars | | |
 | PS1 cloud layer renders too faint | | |
 
