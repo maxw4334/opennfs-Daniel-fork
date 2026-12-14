@@ -27,7 +27,7 @@ int main(int argc, char **argv) {
         auto const track = ps1 ? LibOpenNFS::NFS2::Loader<LibOpenNFS::NFS2::PS1>::LoadTrack(NFSVersion::NFS_3_PS1, argv[3])
                                : LibOpenNFS::NFS3::Loader::LoadTrack(argv[3]);
         auto const roads = std::make_shared<std::vector<Physics::RoadRow>>(
-            ps1 ? Physics::RoadsFromVirtualRoad(track.virtualRoad, .2f) : Physics::RoadsFromTrack(*track.nfs3Collision));
+            ps1 ? Physics::RoadsFromVirtualRoad(track.virtualRoad, .2f, &track.trackBlocks) : Physics::RoadsFromTrack(*track.nfs3Collision));
         auto const &half = car.metadata.nfs3ModelHalfSize;
         auto body = Physics::PrepareBody(car.physicsData.mass, {half.x, half.y, half.z});
         body.suspensionStiffness = car.physicsData.originalSuspensionStiffness;

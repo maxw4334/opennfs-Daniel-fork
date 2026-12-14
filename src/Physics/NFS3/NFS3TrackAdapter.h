@@ -78,8 +78,12 @@ namespace OpenNFS::NFS3 {
 } // namespace OpenNFS::NFS3
 
 #include <Entities/TrackVRoad.h>
+#include <Entities/TrackBlock.h>
+#include <unordered_map>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <optional>
 #include <glm/geometric.hpp>
 
@@ -90,12 +94,107 @@ namespace OpenNFS::NFS3 {
     // next row's, following the road's banking; walls are always active, as in the PS1 game.
     inline Vector3 FromFixedVector(FixedVector3 const &v) { return {v[0] / 65536.0f, v[1] / 65536.0f, v[2] / 65536.0f}; }
 
-    inline std::vector<RoadRow> RoadsFromVirtualRoad(std::vector<LibOpenNFS::TrackVRoad> const &road, float heightOffset) {
+    // How far the drawn, drivable track surface extends either side of each virtual-road row.
+    // PS1 wall offsets can sit well inside the visible road (Hometown's town square: 11 m vs
+    // a 30 m plaza), leaving invisible walls. Sample the rendered track mesh outward from the
+    // row: flat, upward-facing surface near road height counts; facades and drops end it.
+    inline std::vector<std::array<float, 2>> DrivableExtents(std::vector<LibOpenNFS::TrackVRoad> const &road,
+                                                             std::vector<LibOpenNFS::TrackBlock> const &blocks, float heightOffset) {
+        struct Tri { glm::vec3 a, b, c; };
+        std::vector<Tri> tris;
+        for (auto const &block : blocks)
+            for (auto const &entity : block.track) {
+                auto const &g = entity.geometry;
+                auto const &v = g.m_vertices;
+                auto add = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c) {
+                    glm::vec3 n = glm::cross(b - a, c - a);
+                    float const l = glm::length(n);
+                    if (l < 1e-6f || std::abs(n.y / l) < .8f) return; // walls, facades, steep banks
+                    tris.push_back({a, b, c});
+                };
+                // Track geometry is stored de-indexed (one vertex per triangle corner); its index
+                // list keeps the original per-block numbering, so read vertices in triples then.
+                if (!g.m_vertexIndices.empty() && g.m_vertexIndices.size() != v.size()) {
+                    for (std::size_t i = 0; i + 2 < g.m_vertexIndices.size(); i += 3)
+                        if (g.m_vertexIndices[i + 2] < v.size())
+                            add(v[g.m_vertexIndices[i]], v[g.m_vertexIndices[i + 1]], v[g.m_vertexIndices[i + 2]]);
+                } else {
+                    for (std::size_t i = 0; i + 2 < v.size(); i += 3) add(v[i], v[i + 1], v[i + 2]);
+                }
+            }
+        constexpr float kCell = 8.f;
+        auto key = [](int x, int z) { return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(z); };
+        std::unordered_map<long long, std::vector<std::uint32_t>> grid;
+        for (std::uint32_t t = 0; t < tris.size(); ++t) {
+            auto const &tri = tris[t];
+            int const x0 = int(std::floor(std::min({tri.a.x, tri.b.x, tri.c.x}) / kCell)), x1 = int(std::floor(std::max({tri.a.x, tri.b.x, tri.c.x}) / kCell));
+            int const z0 = int(std::floor(std::min({tri.a.z, tri.b.z, tri.c.z}) / kCell)), z1 = int(std::floor(std::max({tri.a.z, tri.b.z, tri.c.z}) / kCell));
+            if ((x1 - x0) > 16 || (z1 - z0) > 16) continue;
+            for (int x = x0; x <= x1; ++x)
+                for (int z = z0; z <= z1; ++z) grid[key(x, z)].push_back(t);
+        }
+        // Height of the drawn surface at p (xz), nearest to the expected height.
+        auto surfaceHeight = [&](glm::vec3 p) -> std::optional<float> {
+            auto const it = grid.find(key(int(std::floor(p.x / kCell)), int(std::floor(p.z / kCell))));
+            if (it == grid.end()) return std::nullopt;
+            std::optional<float> best;
+            for (auto t : it->second) {
+                auto const &tri = tris[t];
+                float const d = (tri.b.z - tri.c.z) * (tri.a.x - tri.c.x) + (tri.c.x - tri.b.x) * (tri.a.z - tri.c.z);
+                if (std::abs(d) < 1e-6f) continue;
+                float const w0 = ((tri.b.z - tri.c.z) * (p.x - tri.c.x) + (tri.c.x - tri.b.x) * (p.z - tri.c.z)) / d;
+                float const w1 = ((tri.c.z - tri.a.z) * (p.x - tri.c.x) + (tri.a.x - tri.c.x) * (p.z - tri.c.z)) / d;
+                float const w2 = 1 - w0 - w1;
+                if (w0 < -1e-3f || w1 < -1e-3f || w2 < -1e-3f) continue;
+                float const h = w0 * tri.a.y + w1 * tri.b.y + w2 * tri.c.y;
+                if (!best || std::abs(h - p.y) < std::abs(*best - p.y)) best = h;
+            }
+            return best;
+        };
+        constexpr float kStep = .5f, kMax = 60.f, kHeightTolerance = 1.5f, kMaxGap = 1.f;
+        std::vector<std::array<float, 2>> extents(road.size(), {0.f, 0.f});
+        for (std::size_t i = 0; i < road.size(); ++i) {
+            glm::vec3 const center = road[i].position - glm::vec3(0, heightOffset, 0);
+            float const rl = glm::length(road[i].right);
+            if (rl < 1e-4f) continue;
+            glm::vec3 const right = road[i].right / rl;
+            for (int side = 0; side < 2; ++side) {
+                float const sign = side == 0 ? -1.f : 1.f; // 0 = left, 1 = right
+                float reach = 0, gap = 0;
+                for (float s = kStep; s <= kMax; s += kStep) {
+                    glm::vec3 const p = center + right * (sign * s);
+                    auto const h = surfaceHeight(p);
+                    if (h && std::abs(*h - p.y) < kHeightTolerance) {
+                        reach = s;
+                        gap = 0;
+                    } else if ((gap += kStep) > kMaxGap) {
+                        break;
+                    }
+                }
+                extents[i][side] = reach;
+            }
+        }
+        // Per-row samples are noisy (kerbs, seams, props); a 5-row median keeps one odd row from
+        // reading as a sudden wall step for the taper below.
+        auto raw = extents;
+        for (std::size_t i = 0; i < raw.size(); ++i)
+            for (int side = 0; side < 2; ++side) {
+                std::array<float, 5> window{};
+                for (int d = -2; d <= 2; ++d) window[d + 2] = raw[(i + raw.size() + d) % raw.size()][side];
+                std::nth_element(window.begin(), window.begin() + 2, window.end());
+                extents[i][side] = window[2];
+            }
+        return extents;
+    }
+
+    inline std::vector<RoadRow> RoadsFromVirtualRoad(std::vector<LibOpenNFS::TrackVRoad> const &road, float heightOffset,
+                                                     std::vector<LibOpenNFS::TrackBlock> const *blocks = nullptr) {
         std::vector<RoadRow> rows(road.size());
         if (rows.empty()) return rows;
         // OpenNFS stores the road reflected on X (and the PS1 loader lifts it by heightOffset).
         auto original = [](glm::vec3 v) { return Vector3{-v.x, v.y, v.z}; };
         std::vector<Vector3> left(rows.size()), right(rows.size());
+        auto const extents = blocks ? DrivableExtents(road, *blocks, heightOffset) : std::vector<std::array<float, 2>>{};
         for (std::size_t i = 0; i < rows.size(); ++i) {
             auto const &source = road[i];
             auto &row = rows[i];
@@ -110,6 +209,11 @@ namespace OpenNFS::NFS3 {
             row.frame = {r.x, r.y, r.z, n.x, n.y, n.z, f.x, f.y, f.z};
             row.leftLimit = glm::length(source.leftWall);
             row.rightLimit = glm::length(source.rightWall);
+            if (!extents.empty()) {
+                // Never narrower than the PS1 wall data; widen to the drawn surface (minus a kerb margin).
+                row.leftLimit = std::max(row.leftLimit, extents[i][0] - .3f);
+                row.rightLimit = std::max(row.rightLimit, extents[i][1] - .3f);
+            }
             row.wallFlags = 0xff;
             float const rightLength = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
             Vector3 const unit = rightLength > 0 ? Vector3{r.x / rightLength, r.y / rightLength, r.z / rightLength} : Vector3{1, 0, 0};
