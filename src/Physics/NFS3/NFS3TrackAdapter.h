@@ -80,6 +80,7 @@ namespace OpenNFS::NFS3 {
 #include <Entities/TrackVRoad.h>
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <glm/geometric.hpp>
 
 namespace OpenNFS::NFS3 {
@@ -118,16 +119,44 @@ namespace OpenNFS::NFS3 {
         // PS1 walls can step inward by ~10 m in one row (e.g. Hometown's covered bridge), which
         // a fast car meets mid-air. PC NFS3 tapers the same spot over several rows; do likewise,
         // closing walls no faster than kTaper metres per row ahead of a narrowing.
-        constexpr float kTaper = 2.5f;
-        constexpr int kLookAhead = 5;
+        // Only real steps (> kStep metres between consecutive rows) are eased, over the two rows
+        // before them. A wider look-ahead pulled walls in far from the visible kerbs (owner
+        // report: invisible walls in Hometown's town section and along the canyon).
+        constexpr float kStep = 5.f, kTaper = 3.f;
         std::vector<float> taperedLeft(rows.size()), taperedRight(rows.size());
         for (std::size_t i = 0; i < rows.size(); ++i) {
             taperedLeft[i] = rows[i].leftLimit;
             taperedRight[i] = rows[i].rightLimit;
-            for (int d = 1; d <= kLookAhead; ++d) {
-                auto const &ahead = rows[(i + d) % rows.size()];
-                taperedLeft[i] = std::min(taperedLeft[i], ahead.leftLimit + d * kTaper);
-                taperedRight[i] = std::min(taperedRight[i], ahead.rightLimit + d * kTaper);
+        }
+        for (std::size_t j = 0; j < rows.size(); ++j) {
+            auto const &prior = rows[(j + rows.size() - 1) % rows.size()];
+            bool const leftStep = prior.leftLimit - rows[j].leftLimit > kStep;
+            bool const rightStep = prior.rightLimit - rows[j].rightLimit > kStep;
+            for (int d = 1; d <= 2; ++d) {
+                std::size_t const i = (j + rows.size() - d) % rows.size();
+                if (leftStep) taperedLeft[i] = std::min(taperedLeft[i], rows[j].leftLimit + d * kTaper);
+                if (rightStep) taperedRight[i] = std::min(taperedRight[i], rows[j].rightLimit + d * kTaper);
+            }
+        }
+        // On a tight bend a wide road's inner edge can reach past the bend's centre: consecutive
+        // rows' cross-lines then intersect inside the road and the strips fold over, which shoved
+        // cars sideways (Rocky Pass). Keep each side short of where it meets a neighbour row.
+        auto crossing = [&](std::size_t a, std::size_t b) -> std::optional<float> {
+            // Signed distance along row a's right vector where its cross-line meets row b's (xz plane).
+            Vector3 const ca = FromFixedVector(rows[a].center), cb = FromFixedVector(rows[b].center);
+            float const rax = rows[a].frame[0], raz = rows[a].frame[2], rbx = rows[b].frame[0], rbz = rows[b].frame[2];
+            float const det = rax * (-rbz) - raz * (-rbx);
+            if (std::abs(det) < 1e-4f) return std::nullopt; // parallel: straight road
+            float const dx = cb.x - ca.x, dz = cb.z - ca.z;
+            return (dx * (-rbz) - dz * (-rbx)) / det;
+        };
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            for (std::size_t b : {(i + 1) % rows.size(), (i + rows.size() - 1) % rows.size()}) {
+                if (auto t = crossing(i, b)) {
+                    float const margin = 0.85f;
+                    if (*t > 0) taperedRight[i] = std::min(taperedRight[i], std::max(*t * margin, 2.f));
+                    else taperedLeft[i] = std::min(taperedLeft[i], std::max(-*t * margin, 2.f));
+                }
             }
         }
         for (std::size_t i = 0; i < rows.size(); ++i) {
@@ -171,8 +200,10 @@ namespace OpenNFS::NFS3 {
                 return Vector3{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t};
             };
             auto const quad = polygon.vertices; // left[i], right[i], right[next], left[next]
-            float const width = rows[i].leftLimit + rows[i].rightLimit;
-            int const strips = std::clamp(static_cast<int>(std::lround(width / 4.f)), 1, 24);
+            // A fixed count (PC rows average ~12) keeps strip corners shared exactly between
+            // consecutive rows; RoadNeighbour finds the next row's polygon by shared vertices,
+            // and per-row counts broke that where the road narrows, injecting speed.
+            constexpr int strips = 12;
             // Vertex roles the NFS3 road code relies on (RoadEdgeNormal, CrossedRoadEdges,
             // RoadNeighbour): v0-v1 is the edge toward the next row, v2-v3 toward this row's
             // start, v1-v2 the side shared with polygon index-1, v3-v0 with index+1. Build strips

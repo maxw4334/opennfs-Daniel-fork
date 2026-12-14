@@ -94,7 +94,8 @@ int main(int argc, char **argv) {
                 std::cout << tick << ',' << p.x << ',' << p.y << ',' << p.z << ',' << s.motion.velocity.x << ',' << s.motion.velocity.y
                           << ',' << s.motion.velocity.z << ',' << s.powertrain.rpm << ',' << s.powertrain.gear << ','
                           << simulation.Contact().row << ',' << simulation.Contact().surface << ',' << simulation.Airborne() << ',' << lateral << ','
-                          << row.leftLimit << ',' << row.rightLimit << ',' << height << '\n';
+                          << row.leftLimit << ',' << row.rightLimit << ',' << height << ',' << simulation.Contact().polygon << ','
+                          << simulation.Contact().onPolygon << ',' << simulation.Contact().outsideEdges << '\n';
         }
         std::cout << "max_outside_walls_m=" << worstOutside << " lowest_below_road_m=" << worstBelow << '\n';
         if (skids) {
