@@ -1,4 +1,5 @@
 #include "Entity.h"
+#include <algorithm>
 
 #include "../Util/Utils.h"
 #include "BulletCollision/CollisionShapes/btBvhTriangleMeshShape.h"
@@ -134,14 +135,19 @@ namespace OpenNFS {
         m_collision.motion->getWorldTransform(trans);
 
         if (!trackEntity->legacyAnimation.empty()) {
-            if (++animFrameCounter >= trackEntity->animDelay) {
-                animFrameCounter = 0;
+            // animDelay counts original game ticks per keyframe. Advancing once per rendered frame
+            // made PS1 trains and planes run ~20x too fast at modern frame rates; use real time.
+            constexpr float kLegacyTicksPerSecond = 30.f;
+            float const ticksPerKey = std::max<float>(1.f, trackEntity->animDelay);
+            m_legacyAnimationTicks += std::max(0.f, deltaTime) * kLegacyTicksPerSecond;
+            while (m_legacyAnimationTicks >= ticksPerKey) {
+                m_legacyAnimationTicks -= ticksPerKey;
                 animKeyframeIndex = (animKeyframeIndex + 1) % trackEntity->legacyAnimation.size();
             }
 
             auto const &a = trackEntity->legacyAnimation.at(animKeyframeIndex);
             auto const &b = trackEntity->legacyAnimation.at((animKeyframeIndex + 1) % trackEntity->legacyAnimation.size());
-            float const t = trackEntity->animDelay > 0 ? float(animFrameCounter) / trackEntity->animDelay : 0.f;
+            float const t = m_legacyAnimationTicks / ticksPerKey;
             m_model.position = glm::mix(a.position, b.position, t);
             auto const &orientStart = a.rotation;
             auto const &orientEnd = b.rotation;

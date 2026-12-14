@@ -61,5 +61,6 @@ namespace OpenNFS {
         double m_animationSeconds{};
         size_t animKeyframeIndex{0};
         uint16_t animFrameCounter{0};
+        float m_legacyAnimationTicks{};
     };
 } // namespace OpenNFS
