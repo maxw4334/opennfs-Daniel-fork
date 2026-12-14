@@ -34,14 +34,15 @@ loaded straight from the owner's disc images.
 | NFS3 PS1 skies incl. cloud tile | LibOpenNFS `NFS3/PS1/TrackSky.h` |
 | NFS3 PS1 XBID 20 = additive structure placements (bridge sunbeams) | LibOpenNFS `NFS2/TRK/ExtraObjectBlock.cpp` |
 | Shader link log buffer overrun (glibc fortify abort) | `src/Renderer/Shaders/ShaderSet.cpp` |
+| PS1 NFS3 tracks on original NFS3 physics (road rows from the PS1 virtual road, solid walls) | `src/Physics/NFS3/NFS3TrackAdapter.h`, `NFS3DriveProbe --ps1` |
+| PS1 NFS3 cars on original physics via borrowed PC handling | `src/Loaders/CarLoader.cpp`, `src/Physics/PhysicsCompatibility.h` |
 | Installed release selector in modern and classic setup | Codex, MainMenuState and ReleaseChoice |
 
 ## Open tasks (claim one)
 
 | Task | Claimed by | Notes |
 |---|---|---|
-| PS1 tracks on original NFS3 physics: build `NFS3::RoadRow`s from the PS1 COL XBID 15 virtual road | Claude | Fixes wall clipping on PS1 Atlantica etc. (Bullet only collides with flagged meshes) |
-| PS1 car handling: read `.qda`, fall back to the same car's PC `carp.txt` | | |
+| PS1 car handling: decode PS1 `.qda`; today PS1 cars borrow the PC counterpart's `carp.txt` (`CarLoader::_BorrowNFS3Handling`) | Claude | |
 | PS1 cars that fail with "GEO vehicle is missing its body" (e.g. zbmw5, zchev, zcbus) | | |
 | Sound for PS1 games (PS1 `.bnk`), horn/siren playback | | |
 | Hot Pursuit mode (cops, roadblocks, spikes, busts) | | |
