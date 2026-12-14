@@ -123,8 +123,8 @@ namespace OpenNFS {
 
         glm::mat4 result = lightProj * lightView;
         glm::vec4 origin = result * glm::vec4(0, 0, 0, 1);
-        glm::vec2 const texels = glm::vec2(origin) * (float(SHADOW_WIDTH) * .5f);
-        glm::vec2 const offset = (glm::round(texels) - texels) * (2.f / float(SHADOW_WIDTH));
+        glm::vec2 const texels = glm::vec2(origin) * (float(Config::get().activeShadowSize) * .5f);
+        glm::vec2 const offset = (glm::round(texels) - texels) * (2.f / float(Config::get().activeShadowSize));
         result[3][0] += offset.x;
         result[3][1] += offset.y;
         return result;

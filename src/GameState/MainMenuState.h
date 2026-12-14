@@ -72,6 +72,8 @@ namespace OpenNFS {
         std::vector<std::string> m_opponentChoices;
         UILayoutLoader::CallbackRegistry m_callbacks;
         void ShowPage(std::string const &page);
+        std::vector<std::pair<int, int>> m_modes;
+        void VideoOptions(bool apply);
         void RefreshSummary();
     };
 } // namespace OpenNFS

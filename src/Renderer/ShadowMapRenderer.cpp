@@ -13,10 +13,10 @@ namespace OpenNFS {
 
         // Allocate storage for all cascade layers
 #ifdef __APPLE__
-        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT32F, SHADOW_WIDTH, SHADOW_HEIGHT, CSM_NUM_CASCADES, 0, GL_DEPTH_COMPONENT,
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT32F, Config::get().activeShadowSize, Config::get().activeShadowSize, CSM_NUM_CASCADES, 0, GL_DEPTH_COMPONENT,
                      GL_FLOAT, nullptr);
 #else
-        glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, GL_DEPTH_COMPONENT32F, SHADOW_WIDTH, SHADOW_HEIGHT, CSM_NUM_CASCADES);
+        glTexStorage3D(GL_TEXTURE_2D_ARRAY, 1, GL_DEPTH_COMPONENT32F, Config::get().activeShadowSize, Config::get().activeShadowSize, CSM_NUM_CASCADES);
 #endif
 
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -104,7 +104,7 @@ namespace OpenNFS {
         m_depthShader.use();
 
         glBindFramebuffer(GL_FRAMEBUFFER, m_depthMapFbo);
-        glViewport(0, 0, SHADOW_WIDTH, SHADOW_HEIGHT);
+        glViewport(0, 0, Config::get().activeShadowSize, Config::get().activeShadowSize);
 
         // Render each cascade
         for (uint32_t i = 0; i < CSM_NUM_CASCADES; ++i) {

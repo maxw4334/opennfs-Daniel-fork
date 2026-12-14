@@ -35,6 +35,7 @@ loaded straight from the owner's disc images.
 | NFS3 PS1 XBID 20 = additive structure placements (bridge sunbeams) | LibOpenNFS `NFS2/TRK/ExtraObjectBlock.cpp` |
 | Shader link log buffer overrun (glibc fortify abort) | `src/Renderer/Shaders/ShaderSet.cpp` |
 | Installed release selector in modern and classic setup | Codex, MainMenuState and ReleaseChoice |
+| Graphics menu, display modes, filtering, MSAA, frame pacing and shadow resolution | Codex, OpenGL renderer and settings |
 
 ## Open tasks (claim one)
 

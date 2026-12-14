@@ -186,23 +186,59 @@ namespace OpenNFS {
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
         glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // Appease the OSX Gods
 
-        if (Config::get().resX == RESOLUTION_NOT_SET || Config::get().resY == RESOLUTION_NOT_SET) {
+        auto &cfg = Config::get();
+        auto const &video = cfg.graphics;
+        auto *primary = glfwGetPrimaryMonitor();
+        CHECK_F(primary != nullptr, "No display detected");
+        auto const *desktop = glfwGetVideoMode(primary);
+        CHECK_F(desktop != nullptr, "No desktop mode available");
+        bool const explicitSize = cfg.resX && cfg.resY;
+        bool const fullscreen = video.fullscreen && !explicitSize;
+        if (!explicitSize && fullscreen) {
+            cfg.resX = desktop->width;
+            cfg.resY = desktop->height;
+            int refresh = desktop->refreshRate;
+            if (video.width && video.height) {
+                int count = 0;
+                auto modes = glfwGetVideoModes(primary, &count);
+                int best = 0;
+                for (int i = 0; i < count; ++i)
+                    if (modes[i].width == video.width && modes[i].height == video.height)
+                        best = std::max(best, modes[i].refreshRate);
+                if (best) {
+                    cfg.resX = video.width;
+                    cfg.resY = video.height;
+                    refresh = best;
+                }
+            }
+            glfwWindowHint(GLFW_REFRESH_RATE, refresh);
+        } else if (!explicitSize) {
             // Get current screen resolution and use that
             GLFWmonitor *monitor = glfwGetPrimaryMonitor();
             int monitorWidth, monitorHeight;
             glfwGetMonitorWorkarea(monitor, nullptr, nullptr, &monitorWidth, &monitorHeight);
 
+            if (video.width && video.height) {
+                double const scale = std::min({1., double(monitorWidth)/video.width, double(monitorHeight)/video.height});
+                monitorWidth = int(video.width * scale);
+                monitorHeight = int(video.height * scale);
+            }
             Config::get().resX = static_cast<uint32_t>(monitorWidth);
             Config::get().resY = static_cast<uint32_t>(monitorHeight);
         }
-        auto window =
-            std::shared_ptr<GLFWwindow>(glfwCreateWindow(Config::get().resX, Config::get().resY, windowName.c_str(), nullptr, nullptr),
-                                        [](GLFWwindow *) { glfwTerminate(); });
-        if (window == nullptr) {
-            LOG(WARNING) << "Failed to create a GLFW window";
-            glfwTerminate();
-        }
-        glfwMakeContextCurrent(window.get());
+        auto create = [&](int samples) {
+            glfwWindowHint(GLFW_SAMPLES, samples);
+            return glfwCreateWindow(cfg.resX, cfg.resY, windowName.c_str(), fullscreen ? primary : nullptr, nullptr);
+        };
+        auto *handle = create(video.samples);
+        if (!handle && video.samples) handle = create(0);
+        CHECK_F(handle != nullptr, "Unable to create OpenGL window");
+        auto window = std::shared_ptr<GLFWwindow>(handle, [](GLFWwindow *) { glfwTerminate(); });
+        glfwMakeContextCurrent(handle);
+        glfwSwapInterval(video.vsync ? 1 : 0);
+        int fbWidth{}, fbHeight{};
+        glfwGetFramebufferSize(handle, &fbWidth, &fbHeight);
+        if (fbWidth > 0 && fbHeight > 0) { cfg.resX = fbWidth; cfg.resY = fbHeight; }
         glfwSetWindowSizeCallback(window.get(), WindowSizeCallback);
 
         // Initialize GLEW
@@ -224,6 +260,13 @@ namespace OpenNFS {
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
+        GLint actualSamples{}, maxTextureSize{};
+        glGetIntegerv(GL_SAMPLES, &actualSamples);
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+        cfg.activeShadowSize = std::min(video.shadowSize, int(maxTextureSize));
+        if (actualSamples > 1) glEnable(GL_MULTISAMPLE);
+        LOG(INFO) << "Framebuffer " << cfg.resX << "x" << cfg.resY << ", samples " << actualSamples
+                  << ", shadow size " << cfg.activeShadowSize;
         GLint nTextureUnits, nMaxTextureLayers;
         glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &nTextureUnits);
         glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS, &nMaxTextureLayers);

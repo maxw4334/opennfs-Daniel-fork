@@ -15,7 +15,7 @@
       "style": "dropdown",
       "text": "Game",
       "onClick": "onRelease",
-      "tabOrder": 0
+      "tabOrder": 5
     },
     {
       "type": "textfield",

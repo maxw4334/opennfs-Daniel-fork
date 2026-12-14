@@ -141,7 +141,7 @@
       "style": "primary",
       "text": "Select track  >",
       "onClick": "onGo",
-      "tabOrder": 1
+      "tabOrder": 2
     },
     {
       "type": "textfield",

@@ -56,14 +56,16 @@ namespace OpenNFS {
         m_trackShader.loadCameraPosition(camera.position);
         m_trackShader.loadSpecular(userParams.trackSpecDamper, userParams.trackSpecReflectivity);
         m_trackShader.bindTextureArray(trackTextureArrayID);
+        auto const &graphics = Config::get().graphics;
+        bool const crisp = userParams.useClassicGraphics || graphics.crispWorld;
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER,
-            userParams.useClassicGraphics ? GL_NEAREST_MIPMAP_LINEAR : GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, userParams.useClassicGraphics ? GL_NEAREST : GL_LINEAR);
+            crisp ? GL_NEAREST_MIPMAP_LINEAR : GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, crisp ? GL_NEAREST : GL_LINEAR);
         if (GLEW_EXT_texture_filter_anisotropic) {
             GLfloat maximum = 1;
             glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maximum);
             glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY_EXT,
-                userParams.useClassicGraphics ? 1.f : std::min(maximum, 8.f));
+                graphics.FilterLimit(maximum, crisp));
         }
         m_trackShader.loadAmbientFactor(ambientFactor);
         m_trackShader.loadLights(lights);

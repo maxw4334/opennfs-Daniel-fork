@@ -12,7 +12,7 @@ assert len(resource_names) == len(resources), 'Duplicate resource names'
 resource_names.add('none')  # Built-in texture-free control resource.
 fonts = {f['name'] for f in json.loads((ROOT / 'resources/ui/fonts/fonts.json').read_text())['fonts']}
 state_sources = '\n'.join(p.read_text() for p in (ROOT / 'src/GameState').glob('*State.cpp'))
-resolutions = [(1024, 768), (1280, 720), (1920, 1080), (2560, 1080), (3440, 1440)]
+resolutions = [(1024, 768), (1280, 720), (1920, 1080), (2560, 1080), (3440, 1440), (3840, 2160), (5120, 1440)]
 count = 0
 for path in (MENU / 'layout').rglob('*.json'):
     document = json.loads(path.read_text())
@@ -61,5 +61,5 @@ for path in (MENU / 'layout').rglob('*.json'):
 for game in json.loads((MENU / 'tracks.json').read_text()).values():
     for track in game.values():
         assert track['preview'] in resource_names
-assert count == 14
+assert count == 18
 print(f'Validated {count} menu screens at {len(resolutions)} aspect/resolution combinations')
