@@ -38,9 +38,11 @@ template <typename Platform> bool ExtraObjectBlock<Platform>::_SerializeIn(std::
     case 7:
     case 18:
     case 19:
+    case 20: // Same record layout; XBID 20 places semi-transparent structures
         nStructureReferences = nRecords;
         for (uint32_t structureRefIdx = 0; structureRefIdx < nStructureReferences; ++structureRefIdx) {
             structureReferences.push_back(StructureRefBlock(ifstream));
+            structureReferences.back().additive = id == 20;
         }
         break;
     case 8: // XBID 8 3D Structure data: This block is only present if nExtraBlocks != 2 (COL)

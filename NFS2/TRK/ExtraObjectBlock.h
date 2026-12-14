@@ -26,7 +26,8 @@ namespace LibOpenNFS {
             UNKNOWN_BLOCK_ID_F       = 17,
             STRUCTURE_REF_BLOCK_B_ID = 18,
             STRUCTURE_REF_BLOCK_C_ID = 19,
-            UNKNOWN_BLOCK_ID_G       = 20,
+            // PS1: placements of semi-transparent structures (e.g. light shafts), drawn additively.
+            STRUCTURE_REF_BLOCK_ADDITIVE_ID = 20,
         };
 
         // ---- COL Specific Extra Blocks ----

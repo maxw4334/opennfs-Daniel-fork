@@ -396,7 +396,7 @@ namespace LibOpenNFS::NFS2 {
                 // them all
                 std::vector<StructureRefBlock> structureReferences;
                 for (auto &structRefBlockId : {ExtraBlockID::STRUCTURE_REF_BLOCK_A_ID, ExtraBlockID::STRUCTURE_REF_BLOCK_B_ID,
-                                               ExtraBlockID::STRUCTURE_REF_BLOCK_C_ID}) {
+                                               ExtraBlockID::STRUCTURE_REF_BLOCK_C_ID, ExtraBlockID::STRUCTURE_REF_BLOCK_ADDITIVE_ID}) {
                     if (rawTrackBlock.IsBlockPresent(structRefBlockId)) {
                         auto structureRefBlock = rawTrackBlock.GetExtraObjectBlock(structRefBlockId);
                         structureReferences.insert(structureReferences.end(), structureRefBlock.structureReferences.begin(),
@@ -494,6 +494,11 @@ namespace LibOpenNFS::NFS2 {
                             trackBlock.objects.emplace_back(entityId, EntityType::OBJ_POLY, structureModel,
                                                             animKeyframes, animDelay, 0);
                             if constexpr (std::is_same_v<Platform, PC>) DecodeAnimation(trackBlock.objects.back());
+                        }
+                        if (placement.additive) {
+                            // Light shafts etc.: the PS1 blends these over the scene instead of drawing them solid.
+                            trackBlock.objects.back().blend = TrackBlend::Additive;
+                            trackBlock.objects.back().collidable = false;
                         }
                         if (placement.trackObjectIndex &&
                             !ApplyTrackObjectCollision(trackBlock.objects.back(), placement, collisionObjects))

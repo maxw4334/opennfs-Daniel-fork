@@ -17,6 +17,7 @@ namespace LibOpenNFS {
             uint16_t recSize{}; // If Anim (recType == 3) , recSize == 8 + 20*animation length
             uint8_t recType{};
             uint8_t structureRef{};
+            bool additive{}; // ONFS attribute: placed by an XBID 20 (additive) list
             // Fixed Type (recType == 1)
             glm::ivec3 refCoordinates{};
             std::optional<uint32_t> trackObjectIndex;
