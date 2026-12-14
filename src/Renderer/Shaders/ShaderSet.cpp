@@ -249,16 +249,13 @@ void ShaderSet::UpdatePrograms() {
             GLint status;
             glGetProgramiv(program.second.InternalHandle, GL_LINK_STATUS, &status);
 
-            constexpr size_t MAX_LOG_LENGTH = 512;
-            char linkerLogBuffer[MAX_LOG_LENGTH];
-            snprintf(linkerLogBuffer, MAX_LOG_LENGTH, "");
-
+            // Passing the full buffer size at an offset overruns it (and aborts under _FORTIFY_SOURCE).
+            std::string shaderNames;
             for (ShaderNameTypePair const *shader : program.first) {
-                if (shader != program.first.front()) {
-                    snprintf(linkerLogBuffer + strlen(linkerLogBuffer), MAX_LOG_LENGTH, ", ");
-                }
-                snprintf(linkerLogBuffer + strlen(linkerLogBuffer), MAX_LOG_LENGTH, "%s", shader->Name.c_str());
+                if (!shaderNames.empty()) shaderNames += ", ";
+                shaderNames += shader->Name;
             }
+            char const *linkerLogBuffer = shaderNames.c_str();
 
             if (!status) {
                 program.second.PublicHandle = 0;
