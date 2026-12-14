@@ -62,6 +62,31 @@ renders a frame anywhere on a track; run it under `xvfb-run` with `LIBGL_ALWAYS_
 
 ## Reported issues
 
+### NFS III PS1 Hometown retest — Screenbits 120307, 2026-12-14
+
+Speed feels better to Dan. Invisible contacts remain. Exact build unknown.
+Daylight run starts at 00:38. HUD, position and mirror are visible.
+
+- 01:01–01:04 first bridge. Approaches at speed, yaws left and drops to
+  about 40 mph inside. View briefly exits by the stream again at 01:03.
+  Car continues toward the next bridge. Retest with steering through the
+  approach bend at race speed, including landing off center.
+- 01:26–01:28 check right side near the stone arch. Contact uncertain.
+- 01:35–01:37 town entry. Speed drops from about 159 to 31 mph by the
+  right storefronts. Check the curb and wall separately. At 01:41 the
+  car reaches a visible white fence, a separate event.
+- 01:51–02:04 town square. Try the paved area by the corner storefront
+  opposite the columned building. Watch the stall around 02:00–02:03.
+  Compare with DuckStation to establish which shortcuts should be open.
+- Overlay NFS3 generated edges and active contact normals on the rendered
+  track. Log row, strip, side, pre/post velocity and lateral limits. Current
+  adapter already sets 0x80 on outer generated strips. Check their alignment
+  with visual geometry, especially across changing strip counts and tapered
+  limits. A Bullet wireframe alone may miss native NFS3 contacts.
+
+Pause buttons appear blank at 00:22 and 02:17. Music channel ordering fixed
+in 70c607e with test d06eafd. Please include both in next Windows build.
+
 ### NFS III PS1 driving and collisions — 2026-12-14
 
 Times below are elapsed video times in Dan's Screenbits recordings. OpenNFS
