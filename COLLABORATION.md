@@ -1,0 +1,55 @@
+# Working on this fork
+
+This fork is shared by more than one AI assistant working for the same owner.
+Read this before starting, and update it in the same commit as your work.
+
+## Rules
+
+- **Pull before you start, push when you finish.** Small commits, each building and passing `ctest`.
+- **Claim a task** below before working on it (put your name next to it and push), so two of us
+  don't build the same thing. Unclaim it if you stop.
+- **Branches:** `main` is the working branch. LibOpenNFS changes go on this repo's `libopennfs`
+  branch (the `lib/LibOpenNFS` submodule points there); commit there first, then bump the
+  submodule pointer on `main`.
+- **Never commit game data.** `resources/NFS_*` and anything extracted from EA discs stay local.
+- `upstream` = github.com/AmrikSadhra/OpenNFS and github.com/OpenNFS/LibOpenNFS. Keep changes
+  upstreamable where reasonable.
+
+## Goal
+
+All four games in one engine and launcher: Need for Speed III and High Stakes, PC and PS1,
+loaded straight from the owner's disc images.
+
+## Done
+
+| Change | Where |
+|---|---|
+| Analog gamepad (GLFW): stick steering, trigger pedals; Select = reset, Start = pause, L3 = horn/siren input | `src/Input`, `src/Physics/Car.cpp` |
+| Load discs from `discs/*.bin/.cue/.iso` (ISO 9660, mode 1 and PS1 mode 2) | `src/Loaders/DiscImport.*` |
+| Start with only High Stakes installed (font fallbacks) | `resources/ui/fonts/fonts.json` |
+| Hor+ widescreen, `--fov`, `--chase-distance` | `src/Camera/BaseCamera.cpp` |
+| HUD/mirror use whichever PC dashboard is installed | `src/Renderer/Renderer.cpp` |
+| NFS3 PS1 skies incl. cloud tile | LibOpenNFS `NFS3/PS1/TrackSky.h` |
+| NFS3 PS1 XBID 20 = additive structure placements (bridge sunbeams) | LibOpenNFS `NFS2/TRK/ExtraObjectBlock.cpp` |
+| Shader link log buffer overrun (glibc fortify abort) | `src/Renderer/Shaders/ShaderSet.cpp` |
+
+## Open tasks (claim one)
+
+| Task | Claimed by | Notes |
+|---|---|---|
+| PS1 tracks on original NFS3 physics: build `NFS3::RoadRow`s from the PS1 COL XBID 15 virtual road | Claude | Fixes wall clipping on PS1 Atlantica etc. (Bullet only collides with flagged meshes) |
+| PS1 car handling: read `.qda`, fall back to the same car's PC `carp.txt` | | |
+| PS1 cars that fail with "GEO vehicle is missing its body" (e.g. zbmw5, zchev, zcbus) | | |
+| Sound for PS1 games (PS1 `.bnk`), horn/siren playback | | |
+| Hot Pursuit mode (cops, roadblocks, spikes, busts) | | |
+| PS1 High Stakes track loader (none yet), car loader at ~50% | | |
+| Rumble (move input to SDL3) and gamepad menu navigation | | |
+| Unified launcher/menu for all four games, PS1 HUD styles | | |
+| glTF export of tracks and cars | | |
+| PS1 cloud layer renders too faint | | |
+
+## Testing without a GPU
+
+`tools/RaceSceneProbe <2|se|2ps1|3|ps1|4> <track> <car> <road-row> day <out-prefix> camera1`
+renders a frame anywhere on a track; run it under `xvfb-run` with `LIBGL_ALWAYS_SOFTWARE=1`.
+`tools/AssetTool import-disc image resources/` tests disc import.
