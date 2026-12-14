@@ -5,6 +5,7 @@
 #include <Shared/FFN/BitmapFontReader.h>
 #include <algorithm>
 #include <cmath>
+#include <format>
 
 namespace OpenNFS {
     namespace {
@@ -84,7 +85,12 @@ namespace OpenNFS {
     }
 
     std::optional<HudRectangle> RaceHudRenderer::RearViewRectangle(NFSVersion version, int redlineRpm) {
-        if (!Prepare(version, redlineRpm)) return {};
+        if (!Prepare(version, redlineRpm)) {
+            auto const size = ImGui::GetIO().DisplaySize;
+            if (size.x <= 0 || size.y <= 0) return {};
+            float const width = std::min(.34f, .6f * size.y / size.x);
+            return HudRectangle{.5f - width / 2, .025f, width, width * size.x / (4 * size.y)};
+        }
         auto const *rectangle = m_layout.Find(version == NFSVersion::NFS_4 ? "RearView" : "RacerRearView");
         return rectangle ? std::optional(*rectangle) : std::nullopt;
     }
@@ -92,7 +98,6 @@ namespace OpenNFS {
     bool RaceHudRenderer::Draw(RaceTelemetry const &telemetry, NFSVersion version, bool metric,
                                std::optional<RaceStanding> const &standing, bool analog, GLuint rearView) {
         bool const highStakes = version == NFSVersion::NFS_4;
-        if (!Prepare(version, telemetry.redlineRpm)) return false;
         auto &draw = *ImGui::GetBackgroundDrawList();
         auto const display = ImGui::GetIO().DisplaySize;
         // Keep the original 640x480 gauge proportions on widescreen displays.
@@ -101,6 +106,45 @@ namespace OpenNFS {
             auto const hundredths = std::int64_t(std::max(ticks, 0)) * 100 / 64;
             return std::format("{}:{:02}.{:02}", hundredths / 6000, (hundredths / 100) % 60, hundredths % 100);
         };
+        auto drawMirror = [&] {
+            if (rearView) {
+                if (auto rectangle = RearViewRectangle(version, telemetry.redlineRpm)) {
+                    ImVec2 const start{rectangle->x * display.x, rectangle->y * display.y};
+                    ImVec2 const end{(rectangle->x + rectangle->width) * display.x, (rectangle->y + rectangle->height) * display.y};
+                    // GL's vertical origin and a physical mirror both reverse an axis.
+                    draw.AddImage(rearView, start, end, {1, 1}, {0, 0});
+                    draw.AddRect(start, end, IM_COL32(168,176,184,255), 0, 0, 2 * scale);
+                }
+            }
+        };
+        if (!Prepare(version, telemetry.redlineRpm)) {
+            // PS1-only installs can lack the entire PC dashboard, including its font.
+            if (scale <= 0) return false;
+            auto panel = [&](std::string const &text, float y, float size, ImU32 colour) {
+                auto *font = ImGui::GetFont();
+                float const pixels = size * scale;
+                auto const extent = font->CalcTextSizeA(pixels, display.x, 0, text.c_str());
+                float const x = (display.x - extent.x) * .5f;
+                draw.AddRectFilled({x - 8 * scale, y - 3 * scale}, {x + extent.x + 8 * scale, y + pixels + 3 * scale},
+                                   IM_COL32(8, 14, 26, 200), 4 * scale);
+                draw.AddText(font, pixels, {x, y}, colour, text.c_str());
+            };
+            auto const speed = std::lround(std::abs(telemetry.speedMetresPerSecond) * (metric ? 3.6f : 2.23694f));
+            auto instruments = std::format("{} {}", speed, metric ? "km/h" : "mph");
+            if (telemetry.hasPowertrain) {
+                std::string const gear = telemetry.gear < 0 ? "R" : telemetry.gear == 0 ? "N" : std::to_string(telemetry.gear);
+                instruments += std::format("   {}   {} rpm", gear, std::lround(telemetry.rpm));
+            }
+            panel(instruments, display.y - 40 * scale, 19, IM_COL32(148, 221, 255, 255));
+            if (standing) {
+                auto status = std::format("LAP {}/{}   {}", standing->lap, standing->lapCount,
+                                          clock(standing->finished ? standing->elapsedTicks : standing->currentLapTicks));
+                if (standing->position > 0) status += std::format("   POS {}/{}", standing->position, standing->fieldSize);
+                panel(status, display.y - 62 * scale, 13, IM_COL32_WHITE);
+            }
+            drawMirror();
+            return true;
+        }
         auto label = [&](std::string const &text, ImVec2 position, float size = 1.f) {
             DrawLabel(draw, text, {position.x + scale, position.y + scale}, scale * size, IM_COL32(0,0,0,220));
             DrawLabel(draw, text, position, scale * size, IM_COL32(224,224,224,255));
@@ -222,15 +266,7 @@ namespace OpenNFS {
                 label(std::format("POS {}/{}", standing->position, standing->fieldSize), {x, bottomY + scale}, .65f);
             }
         }
-        if (rearView) {
-            if (auto rectangle = RearViewRectangle(version, telemetry.redlineRpm)) {
-                ImVec2 const start{rectangle->x * display.x, rectangle->y * display.y};
-                ImVec2 const end{(rectangle->x + rectangle->width) * display.x, (rectangle->y + rectangle->height) * display.y};
-                // GL's vertical origin and a physical mirror both reverse an axis.
-                draw.AddImage(rearView, start, end, {1, 1}, {0, 0});
-                draw.AddRect(start, end, IM_COL32(168,176,184,255), 0, 0, 2 * scale);
-            }
-        }
+        drawMirror();
         return true;
     }
     void RaceHudRenderer::DrawMenuText(ImDrawList &draw, std::string const &text, ImVec2 centre, float scale, ImU32 colour) {
