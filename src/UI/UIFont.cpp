@@ -1,5 +1,6 @@
 #include "UIFont.h"
 
+#include <filesystem>
 #include <fstream>
 #include <g3log/g3log.hpp>
 #include <json/json.hpp>
@@ -19,6 +20,16 @@ namespace OpenNFS {
         for (auto &el : fontsJson["fonts"].items()) {
             std::string fontName = el.value()["name"];
             std::string fontPath = el.value()["path"];
+            // Original-game fonts depend on which discs are installed: use the first one present.
+            if (!std::filesystem::exists(fontPath) && el.value().contains("fallbacks")) {
+                for (std::string const fallback : el.value()["fallbacks"]) {
+                    if (std::filesystem::exists(fallback)) {
+                        LOG(INFO) << "Font " << fontName << ": " << fontPath << " not installed, using " << fallback;
+                        fontPath = fallback;
+                        break;
+                    }
+                }
+            }
             int fontSize = el.value().value("size", 48); // Default size 48
 
             UIFont font{fontName, fontPath, fontSize};

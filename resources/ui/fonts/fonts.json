@@ -8,12 +8,20 @@
     {
       "name": "Menu",
       "path": "../resources/NFS_3/fedata/text/arial10b.ffn",
-      "size": 14
+      "size": 14,
+      "fallbacks": [
+        "../resources/NFS_4/data/text/arial10b.ffn",
+        "../resources/ui/fonts/Roboto-VariableFont_wdth,wght.ttf"
+      ]
     },
     {
       "name": "MenuTitle",
       "path": "../resources/NFS_3/fedata/text/sci20.ffn",
-      "size": 24
+      "size": 24,
+      "fallbacks": [
+        "../resources/NFS_4/data/text/arial10b.ffn",
+        "../resources/ui/fonts/Roboto-VariableFont_wdth,wght.ttf"
+      ]
     },
     {
       "name": "Modern",
