@@ -1,3 +1,4 @@
+#include <filesystem>
 #include <unordered_set>
 #include "../Camera/RearView.h"
 #include "Renderer.h"
@@ -359,9 +360,15 @@ namespace OpenNFS {
         if (ImGui::IsKeyPressed(ImGuiKey_F1)) Config::get().display.debugOverlay = !Config::get().display.debugOverlay;
         if (Config::get().display.raceHud && !racers.empty()) {
             auto const theme = Config::get().display.hudTheme;
-            auto const version = theme == Config::HudTheme::HighStakes ? NFSVersion::NFS_4 :
+            auto version = theme == Config::HudTheme::HighStakes ? NFSVersion::NFS_4 :
                 theme == Config::HudTheme::HotPursuit ? NFSVersion::NFS_3 :
                 loadedAssets.carTag == NFSVersion::NFS_4 ? NFSVersion::NFS_4 : NFSVersion::NFS_3;
+            // Each HUD needs its PC game's dashboard files. Use whichever is installed,
+            // so PS1-only or High-Stakes-only setups still get gauges and the mirror.
+            static bool const hasNFS3Hud = std::filesystem::exists(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/dashhud/hud98.fsh");
+            static bool const hasNFS4Hud = std::filesystem::exists(std::filesystem::path(RESOURCE_PATH) / "NFS_4/data/gameart/hud98.qfs");
+            if (version == NFSVersion::NFS_3 && !hasNFS3Hud && hasNFS4Hud) version = NFSVersion::NFS_4;
+            else if (version == NFSVersion::NFS_4 && !hasNFS4Hud && hasNFS3Hud) version = NFSVersion::NFS_3;
             auto const telemetry = ReadRaceTelemetry(*racers.front()->vehicle);
             GLuint mirrorTexture{};
             if (Config::get().display.rearViewMirror) {
