@@ -240,10 +240,81 @@ namespace OpenNFS::DiscImport {
         return result;
     }
 
+    namespace {
+        // Child of `dir` whose name matches case-insensitively (Windows installs mix cases).
+        std::optional<fs::path> FindChild(fs::path const &dir, std::string const &name) {
+            std::error_code ec;
+            for (auto const &entry : fs::directory_iterator(dir, ec))
+                if (Lower(entry.path().filename().string()) == name) return entry.path();
+            return std::nullopt;
+        }
+
+        bool CopyLowercase(fs::path const &from, fs::path const &to, size_t &files) {
+            std::error_code ec;
+            fs::create_directories(to, ec);
+            for (auto const &entry : fs::directory_iterator(from, ec)) {
+                fs::path const dest = to / Lower(entry.path().filename().string());
+                if (entry.is_directory()) {
+                    if (!CopyLowercase(entry.path(), dest, files)) return false;
+                } else {
+                    fs::copy_file(entry.path(), dest, fs::copy_options::overwrite_existing, ec);
+                    if (ec) return false;
+                    ++files;
+                }
+            }
+            return !ec;
+        }
+
+        // An installed game folder dropped into discs/: copy just the data OpenNFS reads.
+        std::optional<Result> ImportInstalledFolder(fs::path const &folder, fs::path const &resourceRoot) {
+            struct Layout { char const *game, *title; std::vector<char const *> parts; };
+            static std::vector<Layout> const layouts{
+                {"NFS_3", "Need for Speed III: Hot Pursuit (PC)", {"gamedata", "fedata"}},
+                {"NFS_4", "Need for Speed: High Stakes (PC)", {"data"}},
+            };
+            for (auto const &layout : layouts) {
+                std::vector<fs::path> found;
+                for (auto const *part : layout.parts)
+                    if (auto child = FindChild(folder, part); child && fs::is_directory(*child)) found.push_back(*child);
+                if (found.size() != layout.parts.size()) continue;
+                if (std::string(layout.game) == "NFS_4" && !FindChild(found[0], "tracks")) continue;
+                Result result;
+                result.game = layout.game;
+                std::error_code ec;
+                fs::path const staging = resourceRoot / (std::string(layout.game) + ".importing");
+                fs::remove_all(staging, ec);
+                for (std::size_t i = 0; i < found.size(); ++i)
+                    if (!CopyLowercase(found[i], staging / layout.parts[i], result.files)) {
+                        fs::remove_all(staging, ec);
+                        result.message = folder.filename().string() + ": copy failed";
+                        return result;
+                    }
+                fs::remove_all(resourceRoot / layout.game, ec);
+                fs::rename(staging, resourceRoot / layout.game, ec);
+                result.ok = !ec;
+                result.message = result.ok ? "Imported " + std::string(layout.title) + " from folder " + folder.filename().string() + " (" +
+                                                 std::to_string(result.files) + " files)"
+                                           : "Couldn't move imported files into place: " + ec.message();
+                return result;
+            }
+            return std::nullopt;
+        }
+    } // namespace
+
     std::vector<Result> ImportFolder(fs::path const &discFolder, fs::path const &resourceRoot) {
         std::vector<Result> results;
         std::error_code ec;
         if (!fs::is_directory(discFolder, ec)) return results;
+
+        for (auto const &entry : fs::directory_iterator(discFolder, ec)) {
+            if (!entry.is_directory()) continue;
+            fs::path const marker = resourceRoot / (".imported_" + entry.path().filename().string());
+            if (fs::exists(marker, ec)) continue;
+            if (auto r = ImportInstalledFolder(entry.path(), resourceRoot)) {
+                if (r->ok) std::ofstream(marker) << r->game << "\n";
+                results.push_back(*r);
+            }
+        }
 
         std::vector<fs::path> images;
         for (auto const &entry : fs::directory_iterator(discFolder, ec)) {
