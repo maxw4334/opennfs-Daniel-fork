@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "SceneContext.h"
 #include "../../src/Renderer/Renderer.h"
 #include <backends/imgui_impl_opengl3.h>
@@ -60,6 +61,9 @@ namespace OpenNFS::Tools {
             config.race.physicsModel = options.Bullet() || options.explicitCarVersion || LegacyTrack(options.version) ? PhysicsModel::BULLET
                                        : options.version == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC
                                                                               : PhysicsModel::NFS4_PC;
+            // ONFS_PROBE_PHYSICS=nfs3 tests the original NFS3 model on PS1 tracks with a PC NFS3 car.
+            if (auto const *forced = std::getenv("ONFS_PROBE_PHYSICS"); forced && std::string(forced) == "nfs3")
+                config.race.physicsModel = PhysicsModel::NFS3_PC;
             if (options.Bullet() || options.Particles())
                 config.race.automaticTransmission = true;
             m_glfw = glfwInit();

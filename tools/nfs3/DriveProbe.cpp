@@ -6,21 +6,27 @@
 #include "../../src/Race/NFS3/SkidMarkSimulation.h"
 #include "../../src/Audio/NFS4/MusicSelection.h"
 #include <NFS3/NFS3Loader.h>
+#include <NFS2/NFS2Loader.h>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 
 int main(int argc, char **argv) {
     if (argc != 4 && argc != 5) {
-        std::cerr << "Usage: NFS3DriveProbe car-directory extraction-directory track-directory [--skids]\n";
+        std::cerr << "Usage: NFS3DriveProbe car-directory extraction-directory track-directory [--skids]\n"
+                     "       NFS3DriveProbe car-directory extraction-directory ps1-track-base-path --ps1  (e.g. resources/NFS_3_PS1/zzztr02a)\n";
         return 2;
     }
     try {
         namespace Physics = OpenNFS::NFS3;
         bool const skids = argc == 5 && std::string(argv[4]) == "--skids";
-        if (argc == 5 && !skids) throw std::runtime_error("Unknown probe option");
+        bool const ps1 = argc == 5 && std::string(argv[4]) == "--ps1";
+        if (argc == 5 && !skids && !ps1) throw std::runtime_error("Unknown probe option");
         auto const car = LibOpenNFS::NFS3::Loader::LoadCar(argv[1], argv[2]);
-        auto const track = LibOpenNFS::NFS3::Loader::LoadTrack(argv[3]);
-        auto const roads = std::make_shared<std::vector<Physics::RoadRow>>(Physics::RoadsFromTrack(*track.nfs3Collision));
+        auto const track = ps1 ? LibOpenNFS::NFS2::Loader<LibOpenNFS::NFS2::PS1>::LoadTrack(NFSVersion::NFS_3_PS1, argv[3])
+                               : LibOpenNFS::NFS3::Loader::LoadTrack(argv[3]);
+        auto const roads = std::make_shared<std::vector<Physics::RoadRow>>(
+            ps1 ? Physics::RoadsFromVirtualRoad(track.virtualRoad, .2f) : Physics::RoadsFromTrack(*track.nfs3Collision));
         auto const &half = car.metadata.nfs3ModelHalfSize;
         auto body = Physics::PrepareBody(car.physicsData.mass, {half.x, half.y, half.z});
         body.suspensionStiffness = car.physicsData.originalSuspensionStiffness;
@@ -45,10 +51,11 @@ int main(int argc, char **argv) {
         std::vector<OpenNFS::NFS4::SkidMarks::BlockMarks> marks(track.trackBlocks.size());
         OpenNFS::NFS4::MusicRandom random;
         std::size_t emitted = 0, stored = 0;
-        std::cout << "tick,x,y,z,vx,vy,vz,rpm,gear,row,surface,airborne\n";
+        std::cout << "tick,x,y,z,vx,vy,vz,rpm,gear,row,surface,airborne,lateral,leftLimit,rightLimit,heightAboveRoad\n";
+        float worstOutside = 0, worstBelow = 0;
         for (int tick = 0; tick < 1280; ++tick) {
-            bool const turning = skids && tick >= 320 && tick < 640;
-            simulation.Tick({static_cast<std::uint8_t>(tick < 640 ? 255 : 0), static_cast<std::uint8_t>(tick >= 640 ? 255 : 0), turning ? 64 : 0}, 2,
+            bool const turning = (skids || ps1) && tick >= 320 && tick < 640;
+            simulation.Tick({static_cast<std::uint8_t>(tick < 640 ? 255 : 0), static_cast<std::uint8_t>(tick >= 640 ? 255 : 0), turning ? (ps1 ? 127 : 64) : 0}, 2,
                             turning);
             if (skids) {
                 for (unsigned wheel = 0; wheel < 4; ++wheel) {
@@ -69,11 +76,19 @@ int main(int argc, char **argv) {
             auto const &s = simulation.State();
             if (!std::isfinite(p.x + p.y + p.z + s.motion.velocity.x + s.motion.velocity.y + s.motion.velocity.z))
                 throw std::runtime_error("Non-finite simulation output");
+            auto const &row = roads->at(simulation.Contact().row % roads->size());
+            float const cx = row.center[0] / 65536.0f, cy = row.center[1] / 65536.0f, cz = row.center[2] / 65536.0f;
+            float const lateral = (p.x - cx) * row.frame[0] + (p.y - cy) * row.frame[1] + (p.z - cz) * row.frame[2];
+            float const height = (p.x - cx) * row.frame[3] + (p.y - cy) * row.frame[4] + (p.z - cz) * row.frame[5];
+            worstOutside = std::max({worstOutside, lateral - row.rightLimit, -row.leftLimit - lateral});
+            worstBelow = std::min(worstBelow, height);
             if ((tick % 64) == 0)
                 std::cout << tick << ',' << p.x << ',' << p.y << ',' << p.z << ',' << s.motion.velocity.x << ',' << s.motion.velocity.y
                           << ',' << s.motion.velocity.z << ',' << s.powertrain.rpm << ',' << s.powertrain.gear << ','
-                          << simulation.Contact().row << ',' << simulation.Contact().surface << ',' << simulation.Airborne() << '\n';
+                          << simulation.Contact().row << ',' << simulation.Contact().surface << ',' << simulation.Airborne() << ',' << lateral << ','
+                          << row.leftLimit << ',' << row.rightLimit << ',' << height << '\n';
         }
+        std::cout << "max_outside_walls_m=" << worstOutside << " lowest_below_road_m=" << worstBelow << '\n';
         if (skids) {
             std::cout << "skids_emitted=" << emitted << " stored=" << stored << '\n';
             if (!stored) throw std::runtime_error("Driving produced no stored marks");

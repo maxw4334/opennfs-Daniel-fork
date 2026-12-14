@@ -927,7 +927,9 @@ namespace OpenNFS {
         m_carChassis->setActivationState(DISABLE_DEACTIVATION);
     }
     void Car::SetNFS3Roads(std::shared_ptr<std::vector<NFS3::RoadRow> const> roads, bool automatic) {
-        if (assetData.tag != NFSVersion::NFS_3) throw std::invalid_argument("NFS3 physics requires an NFS3 PC car");
+        // PS1 NFS3 cars qualify once CarLoader has given them PC carp handling (mass > 0).
+        bool const borrowed = assetData.tag == NFSVersion::NFS_3_PS1 && assetData.physicsData.mass > 0;
+        if (assetData.tag != NFSVersion::NFS_3 && !borrowed) throw std::invalid_argument("NFS3 physics requires an NFS3 PC car");
         auto const &size = assetData.metadata.nfs3ModelHalfSize;
         auto body = NFS3::PrepareBody(assetData.physicsData.mass, {size.x, size.y, size.z});
         body.suspensionStiffness = assetData.physicsData.originalSuspensionStiffness;

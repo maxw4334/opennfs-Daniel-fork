@@ -76,3 +76,66 @@ namespace OpenNFS::NFS3 {
         return rows;
     }
 } // namespace OpenNFS::NFS3
+
+#include <Entities/TrackVRoad.h>
+#include <cmath>
+#include <glm/geometric.hpp>
+
+namespace OpenNFS::NFS3 {
+    // Builds NFS3 physics road rows from a PS1 track's COL virtual road (XBID 15), which
+    // holds the same per-row reference point, basis and wall limits as the PC COL file but
+    // no per-polygon road mesh. Each row gets one surface quad spanning its walls to the
+    // next row's, following the road's banking; walls are always active, as in the PS1 game.
+    inline std::vector<RoadRow> RoadsFromVirtualRoad(std::vector<LibOpenNFS::TrackVRoad> const &road, float heightOffset) {
+        std::vector<RoadRow> rows(road.size());
+        if (rows.empty()) return rows;
+        // OpenNFS stores the road reflected on X (and the PS1 loader lifts it by heightOffset).
+        auto original = [](glm::vec3 v) { return Vector3{-v.x, v.y, v.z}; };
+        std::vector<Vector3> left(rows.size()), right(rows.size());
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            auto const &source = road[i];
+            auto &row = rows[i];
+            Vector3 const center = original(source.position - glm::vec3(0, heightOffset, 0));
+            Vector3 const r = original(source.right), n = original(source.normal), f = original(source.forward);
+            row.center = ToFixed(center);
+            row.frame = {r.x, r.y, r.z, n.x, n.y, n.z, f.x, f.y, f.z};
+            row.leftLimit = glm::length(source.leftWall);
+            row.rightLimit = glm::length(source.rightWall);
+            row.wallFlags = 0xff;
+            float const rightLength = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
+            Vector3 const unit = rightLength > 0 ? Vector3{r.x / rightLength, r.y / rightLength, r.z / rightLength} : Vector3{1, 0, 0};
+            left[i] = {center.x - unit.x * row.leftLimit, center.y - unit.y * row.leftLimit, center.z - unit.z * row.leftLimit};
+            right[i] = {center.x + unit.x * row.rightLimit, center.y + unit.y * row.rightLimit, center.z + unit.z * row.rightLimit};
+        }
+        // Same containment test the road search uses (0x0041e990), to pick a winding it accepts.
+        auto contains = [](Vector3 const &p, std::array<Vector3, 4> const &v) {
+            constexpr unsigned edges[4][2]{{1, 2}, {0, 1}, {2, 3}, {3, 0}};
+            for (auto const &edge : edges) {
+                auto const &a = v[edge[0]], &b = v[edge[1]];
+                if ((p.z - b.z) * (a.x - b.x) > (p.x - b.x) * (a.z - b.z)) return false;
+            }
+            return true;
+        };
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            std::size_t const j = (i + 1) % rows.size();
+            auto const metres = [](std::int32_t a, std::int32_t b) { return (static_cast<std::int64_t>(a) - b) / 65536.0f; };
+            float const dx = metres(rows[j].center[0], rows[i].center[0]), dz = metres(rows[j].center[2], rows[i].center[2]);
+            // A point-to-point track's last row must not join back to the start.
+            std::size_t const next = (j == 0 && dx * dx + dz * dz > 50.f * 50.f) ? i : j;
+            RoadPolygon polygon;
+            polygon.frame = rows[i].frame;
+            polygon.vertices = {left[i], right[i], right[next], left[next]};
+            if (next == i) {
+                // Extend the final row forward by its own length so it still has a surface.
+                Vector3 const f{rows[i].frame[6], rows[i].frame[7], rows[i].frame[8]};
+                polygon.vertices[2] = {right[i].x + f.x * 4, right[i].y + f.y * 4, right[i].z + f.z * 4};
+                polygon.vertices[3] = {left[i].x + f.x * 4, left[i].y + f.y * 4, left[i].z + f.z * 4};
+            }
+            Vector3 middle{};
+            for (auto const &v : polygon.vertices) middle = {middle.x + v.x / 4, middle.y + v.y / 4, middle.z + v.z / 4};
+            if (!contains(middle, polygon.vertices)) std::swap(polygon.vertices[1], polygon.vertices[3]);
+            rows[i].polygons.push_back(polygon);
+        }
+        return rows;
+    }
+} // namespace OpenNFS::NFS3

@@ -303,8 +303,15 @@ namespace OpenNFS {
             collision.playerIndex = static_cast<std::uint32_t>(m_activeVehicles.size());
         }
         if (car->physicsModel == PhysicsModel::NFS3_PC) {
-            if (!m_track->Assets().nfs3Collision) throw std::invalid_argument("NFS3 physics requires an NFS3 PC track");
-            if (!m_nfs3Roads) m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromTrack(*m_track->Assets().nfs3Collision));
+            if (!m_nfs3Roads) {
+                if (m_track->Assets().nfs3Collision)
+                    m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromTrack(*m_track->Assets().nfs3Collision));
+                else if (m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1 && !m_track->Assets().virtualRoad.empty())
+                    // The PS1 loader lifts its virtual road 0.2 m; undo that for the physics.
+                    m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromVirtualRoad(m_track->Assets().virtualRoad, 0.2f));
+                else
+                    throw std::invalid_argument("NFS3 physics requires an NFS3 PC or PS1 track");
+            }
             car->SetNFS3Roads(m_nfs3Roads, !m_activeVehicles.empty() || Config::get().race.automaticTransmission);
             if (m_track->Assets().sky && m_track->Assets().conditions.weather) {
                 using LibOpenNFS::Shared::TrackPrecipitation;
