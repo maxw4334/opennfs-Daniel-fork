@@ -9,6 +9,7 @@
 #include <NFS2/NFS2Loader.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 
 int main(int argc, char **argv) {
@@ -32,8 +33,15 @@ int main(int argc, char **argv) {
         body.suspensionStiffness = car.physicsData.originalSuspensionStiffness;
         Physics::Simulation simulation(Physics::ParametersFromCarp(car.physicsData, Physics::Transmission::Manual, body.inverseYawInertia),
                                        body, roads);
-        auto const &start = roads->at(0);
-        Physics::Vector3 const position{start.center[0] / 65536.0f, start.center[1] / 65536.0f + half.y, start.center[2] / 65536.0f};
+        // ONFS_PROBE_START_ROW starts the run further along the road (e.g. just before a bridge).
+        std::size_t startRow = 0;
+        if (auto const *env = std::getenv("ONFS_PROBE_START_ROW")) startRow = std::stoul(env) % roads->size();
+        bool const straight = std::getenv("ONFS_PROBE_STRAIGHT") != nullptr;
+        auto const &start = roads->at(startRow);
+        float const lateralStart = std::getenv("ONFS_PROBE_LATERAL") ? std::stof(std::getenv("ONFS_PROBE_LATERAL")) : 0.f;
+        Physics::Vector3 const position{start.center[0] / 65536.0f + start.frame[0] * lateralStart,
+                                        start.center[1] / 65536.0f + half.y + start.frame[1] * lateralStart,
+                                        start.center[2] / 65536.0f + start.frame[2] * lateralStart};
         simulation.Reset(position, start.frame);
         std::array<OpenNFS::NFS4::WheelMarkTrail, 4> trails;
         std::array<glm::vec3, 4> dimensions;
@@ -54,7 +62,7 @@ int main(int argc, char **argv) {
         std::cout << "tick,x,y,z,vx,vy,vz,rpm,gear,row,surface,airborne,lateral,leftLimit,rightLimit,heightAboveRoad\n";
         float worstOutside = 0, worstBelow = 0;
         for (int tick = 0; tick < 1280; ++tick) {
-            bool const turning = (skids || ps1) && tick >= 320 && tick < 640;
+            bool const turning = !straight && (skids || ps1) && tick >= 320 && tick < 640;
             simulation.Tick({static_cast<std::uint8_t>(tick < 640 ? 255 : 0), static_cast<std::uint8_t>(tick >= 640 ? 255 : 0), turning ? (ps1 ? 127 : 64) : 0}, 2,
                             turning);
             if (skids) {
@@ -82,7 +90,7 @@ int main(int argc, char **argv) {
             float const height = (p.x - cx) * row.frame[3] + (p.y - cy) * row.frame[4] + (p.z - cz) * row.frame[5];
             worstOutside = std::max({worstOutside, lateral - row.rightLimit, -row.leftLimit - lateral});
             worstBelow = std::min(worstBelow, height);
-            if ((tick % 64) == 0)
+            if ((tick % (straight ? 16 : 64)) == 0)
                 std::cout << tick << ',' << p.x << ',' << p.y << ',' << p.z << ',' << s.motion.velocity.x << ',' << s.motion.velocity.y
                           << ',' << s.motion.velocity.z << ',' << s.powertrain.rpm << ',' << s.powertrain.gear << ','
                           << simulation.Contact().row << ',' << simulation.Contact().surface << ',' << simulation.Airborne() << ',' << lateral << ','

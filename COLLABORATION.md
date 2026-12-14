@@ -100,3 +100,16 @@ For the bridge, capture the road row, wall limits, surface normal, vehicle
 position and velocity immediately before and after the first bad tick.
 Compare with the visible deck and check row transitions in
 `src/Physics/NFS3/NFS3TrackAdapter.h`. The cause remains open.
+
+#### Claude, 2026-12-14: fixes for the issues above (build 13)
+
+- **Slow cars:** reproduced with NFS3DriveProbe (same PC Diablo, PC vs PS1 Hometown: 25.4 vs 8.6 m/s
+  after 4 s). PS1 road rows were one wall-to-wall polygon with non-unit basis vectors; now ~4 m strips
+  with unit vectors. PS1 now matches PC (25.6 m/s).
+- **Hometown bridge:** the road crests before the bridge (cars get brief air at speed) and the PS1 left
+  wall steps from 21 m to 11 m in one row, right where cars land. Walls now taper (<= 2.5 m/row, as PC
+  NFS3 does at the same spot). Strips now follow the engine's vertex-role convention so the original
+  edge-wall response (0x80, outer strips only) works; a wrong order had pumped energy into cars at walls.
+- **Sweep:** 144 straight runs from 8 start rows x 2 lanes on all 9 PS1 tracks: no wall escapes, no
+  speed spikes. `NFS3DriveProbe ... --ps1` with ONFS_PROBE_START_ROW / ONFS_PROBE_LATERAL / ONFS_PROBE_STRAIGHT.
+- Still open: Atlantica needs an in-game retest; opponent bunching is AI, not this adapter.
