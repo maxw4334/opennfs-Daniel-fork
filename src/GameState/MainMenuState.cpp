@@ -127,6 +127,10 @@ namespace OpenNFS {
             {"onCollection", [this] { m_context.showroomOnly = true; m_nextState = GameState::VehicleSelection; }},
             {"onTrackSelect", [this] { m_nextState = GameState::TrackSelection; }},
             {"onStartRace", [this] { OnStartRaceClicked(); }},
+            {"onDifficulty", [this] {
+                int const choice = m_uiManager->GetSelection("difficulty");
+                Config::get().race.aiSkill = choice == 0 ? .3f : choice == 2 ? 1.f : .65f;
+            }},
             {"onOpponents", [this] { Config::get().race.nRacers = m_uiManager->GetSelection("opponents"); RefreshSummary(); }},
             {"onOpponentCars", [this] {
                 int const choice = m_uiManager->GetSelection("opponentCars");
@@ -257,6 +261,12 @@ namespace OpenNFS {
         m_uiManager->SetOptions("physics", std::move(physicsOptions), config.race.physicsModel != PhysicsModel::BULLET ? 1 : 0);
         m_uiManager->SetEnabled("physics", nfs3Pair || nfs4Pair);
 
+        if (m_uiManager->GetElementWithID("difficulty")) {
+            float const skill = config.race.aiSkill;
+            m_uiManager->SetOptions("difficulty", {"Difficulty: Easy", "Difficulty: Normal", "Difficulty: Hard"},
+                                    skill < .475f ? 0 : skill < .825f ? 1 : 2);
+            m_uiManager->SetEnabled("difficulty", config.race.physicsModel == PhysicsModel::NFS3_PC);
+        }
         m_uiManager->SetEnabled("transmission", true);
         m_uiManager->SetText("physicsNotice", config.race.physicsModel == PhysicsModel::NFS3_PC ? "NFS3 physics for player and opponents." :
             config.race.physicsModel == PhysicsModel::NFS4_PC ? "High Stakes physics for player and opponents." :

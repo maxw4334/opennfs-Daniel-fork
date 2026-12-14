@@ -68,6 +68,10 @@ namespace OpenNFS {
 
     void RacerAgent::_Drive() {
         DriverObservation observation;
+        if (vehicle->GetNFS3Simulation()) {
+            observation.driverId = m_racerID;
+            observation.traffic = traffic;
+        }
         observation.state = m_recovery.State();
         observation.maximumSteer = vehicle->assetData.physicsData.steeringClamp;
         auto const *wheels = vehicle->GetVehicle();

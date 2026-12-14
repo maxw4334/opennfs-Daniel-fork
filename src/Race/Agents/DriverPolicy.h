@@ -1,9 +1,9 @@
 #pragma once
+#include "RaceTraffic.h"
 #include "../../Physics/VehiclePhysics.h"
 #include <Entities/TrackVRoad.h>
 #include <algorithm>
 #include <array>
-#include <glm/gtx/vector_angle.hpp>
 #include <span>
 
 namespace OpenNFS {
@@ -22,6 +22,8 @@ namespace OpenNFS {
         std::array<float, 19> clearance{};
         bool explicitReverseGear{};
         Gear currentGear{Gear::NEUTRAL};
+        unsigned driverId{};
+        std::span<RaceContact const> traffic;
     };
     struct DriverDecision {
         VehicleControls controls;
@@ -62,8 +64,12 @@ namespace OpenNFS {
             }
             // Original-era cars corner at roughly 0.8-1 g and brake harder still; the old
             // constants (2.5 / 4 m/s^2, 20 m/s cap) made opponents crawl at ~60 km/h.
-            float const LateralAcceleration = 4.5f + 5.f * m_skill;   // 4.5 .. 9.5 m/s^2
-            float const BrakingAcceleration = 6.f + 4.f * m_skill;    // 6 .. 10 m/s^2
+            // Stable per grid slot. A late braker need not be the fastest in bends.
+            auto trait = [&](unsigned stride) {
+                return view.driverId ? (int((view.driverId * stride) % 11) - 5) / 5.f : 0.f;
+            };
+            float const LateralAcceleration = (4.5f + 5.f * m_skill) * (1.f + .105f * trait(7));
+            float const BrakingAcceleration = (6.f + 4.f * m_skill) * (1.f + .14f * trait(3));
             float const CruiseSpeed = 90.f;                            // the car's own top speed limits first
             constexpr float MinimumLookahead = 5.f, MaximumLookahead = 24.f, LookaheadSeconds = .65f;
             constexpr float BendSampleSpacing = 8.f, PlanningDistance = 88.f;
@@ -105,13 +111,37 @@ namespace OpenNFS {
             };
             float const lookahead = std::clamp(MinimumLookahead + speed * LookaheadSeconds, MinimumLookahead, MaximumLookahead);
             result.targetPosition = sample(lookahead, &result.targetRow);
+            float trafficLimit = CruiseSpeed;
+            if (view.driverId && glm::length(flat(segment)) > .01f) {
+                // Intersect wall margins through the steering horizon. Unknown
+                // widths leave the authored line untouched.
+                float low = -4.f, high = 4.f;
+                for (unsigned i = row;; i = (i + 1) % count) {
+                    auto const &point = view.road[i];
+                    if (glm::length(flat(point.right)) < .1f) {
+                        low = high = 0;
+                        break;
+                    }
+                    float bias = glm::dot(point.drivingLineOffset, glm::normalize(flat(point.right)));
+                    low = std::max(low, std::min(0.f, 1.65f - glm::length(point.leftWall) - bias));
+                    high = std::min(high, std::max(0.f, glm::length(point.rightWall) - 1.65f - bias));
+                    if (i == result.targetRow) break;
+                }
+                if (glm::length(flat(view.road[row].right)) > .1f) {
+                    auto right = glm::normalize(flat(view.road[row].right));
+                    auto line = ChooseRaceLine(view.traffic, view.position, glm::normalize(flat(segment)), right,
+                                               glm::dot(view.position - origin, right), 1.35f * trait(5), low, high, speed);
+                    result.targetPosition += right * line.offset;
+                    trafficLimit = line.speedLimit;
+                }
+            }
             auto const delta = flat(result.targetPosition - view.position);
             auto const facing = glm::normalize(forward);
             float const lateral = facing.z * delta.x - facing.x * delta.z;
             float const steer = std::atan2(2.f * view.wheelbase * lateral, std::max(glm::dot(delta, delta), 1.f));
             controls.steeringAngle = std::clamp(steer, -view.maximumSteer, view.maximumSteer);
             float const topSpeed = view.maximumSpeedKmh > 0 ? view.maximumSpeedKmh / 3.6f : CruiseSpeed;
-            float desiredSpeed = std::min(topSpeed * (.88f + .12f * m_skill), CruiseSpeed);
+            float desiredSpeed = std::min(topSpeed * (.88f + .12f * m_skill), trafficLimit);
             // Plan far enough ahead to brake for a bend before reaching it.
             for (float distance = BendSampleSpacing; distance <= PlanningDistance; distance += BendSampleSpacing) {
                 auto a = flat(sample(distance) - sample(distance - BendSampleSpacing));

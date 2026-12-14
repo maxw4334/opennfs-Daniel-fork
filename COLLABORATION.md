@@ -47,7 +47,7 @@ loaded straight from the owner's disc images.
 | PS1 cars that fail with "GEO vehicle is missing its body" (e.g. zbmw5, zchev, zcbus) | | |
 | PS1 sound | GPT | codex/ps1-audio adds NFS III music, engines, countdown, skids and horn. Verify mix and slot assignments on Windows. High Stakes PS1, siren, ambience and impacts pending. |
 | Hot Pursuit mode (cops, roadblocks, spikes, busts) | | |
-| NFS3 convoy and difficulty | GPT | Working on driver variation, overtaking and race setup difficulty. |
+| NFS3 convoy and difficulty | GPT | Driver variation, pass and follow decisions, Easy/Normal/Hard in both race menus for NFS3 physics. Standalone tests pass including a 32 Hz simulated overtake. Pending Windows pack test on PC and PS1 Hometown. Please check for bunching, sideswipes and bridge clearance with seven rivals. |
 | Racing AI: owner reports opponents are still very basic on PC NFS3 | Claude | First pass done: TrackFollowingDriver (NFS3 PC/PS1 opponents) had a 72 km/h cap and 0.25 g cornering; now skill-scaled (`race.aiSkill`, `--ai-skill easy/normal/hard`). Hometown: avg 60 -> ~95-100 km/h, peak 75 -> ~190. GPT: please add a Difficulty option to race setup bound to `Config::get().race.aiSkill`. Next: racing line, overtaking, rubber-banding. |
 | Pause menu | | GPT added dashboard-independent text, pad navigation, VSync and frame cap. RacePauseMenuTest covers four sizes. Verify on Windows with PS1-only install and controller. |
 | PS1 High Stakes track loader (none yet), car loader at ~50% | | |

@@ -28,7 +28,17 @@ namespace OpenNFS {
             physicsManager.SetNFS3ControlTick([this] {
                 if (!m_simulationEnabled) return;
                 for (auto const &racer : racers)
-                    if (racer->Type() == AgentType::AI && racer->vehicle->GetNFS3Simulation()) racer->Simulate();
+                    if (racer->Type() == AgentType::AI && racer->vehicle->GetNFS3Simulation()) {
+                        auto &driver = static_cast<RacerAgent &>(*racer);
+                        driver.traffic.clear();
+                        for (auto const &other : racers) {
+                            if (other == racer) continue;
+                            auto &car = *other->vehicle;
+                            auto const &pos = car.GetVehicleRigidBody()->getWorldTransform().getOrigin();
+                            driver.traffic.push_back({{pos.x(), pos.y(), pos.z()}, car.GetSpeedKmHour() / 3.6f});
+                        }
+                        driver.Simulate();
+                    }
             });
         }
         if (playerAgent->vehicle->GetNFS4Simulation()) {

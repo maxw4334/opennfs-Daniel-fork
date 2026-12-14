@@ -4,6 +4,7 @@
 #include "DriverPolicy.h"
 #include "RecoveryController.h"
 #include <random>
+#include <vector>
 #include <stdexcept>
 #include <string>
 
@@ -21,6 +22,7 @@ namespace OpenNFS {
         RacerState State() const;
         void SetDriverPolicy(std::unique_ptr<DriverPolicy> policy);
 
+        std::vector<RaceContact> traffic;
         uint32_t m_futureVroadID = 0;
         glm::vec3 targetVroadPosition;
 
