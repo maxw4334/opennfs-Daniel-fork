@@ -78,6 +78,7 @@ namespace OpenNFS::NFS3 {
 } // namespace OpenNFS::NFS3
 
 #include <Entities/TrackVRoad.h>
+#include <algorithm>
 #include <cmath>
 #include <glm/geometric.hpp>
 
@@ -96,7 +97,12 @@ namespace OpenNFS::NFS3 {
             auto const &source = road[i];
             auto &row = rows[i];
             Vector3 const center = original(source.position - glm::vec3(0, heightOffset, 0));
-            Vector3 const r = original(source.right), n = original(source.normal), f = original(source.forward);
+            // PS1 basis vectors are signed bytes (|v| ~ 0.98); the physics expects unit vectors.
+            auto unitOf = [](Vector3 v) {
+                float const l = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+                return l > 0 ? Vector3{v.x / l, v.y / l, v.z / l} : v;
+            };
+            Vector3 const r = unitOf(original(source.right)), n = unitOf(original(source.normal)), f = unitOf(original(source.forward));
             row.center = ToFixed(center);
             row.frame = {r.x, r.y, r.z, n.x, n.y, n.z, f.x, f.y, f.z};
             row.leftLimit = glm::length(source.leftWall);
@@ -124,6 +130,9 @@ namespace OpenNFS::NFS3 {
             std::size_t const next = (j == 0 && dx * dx + dz * dz > 50.f * 50.f) ? i : j;
             RoadPolygon polygon;
             polygon.frame = rows[i].frame;
+            // Surface 1 (asphalt) plus 0x80: the original only runs its wall response (bounce and
+            // speed loss) on polygons with this bit; without it cars were merely clamped and flung.
+            polygon.flags = 0x81;
             polygon.vertices = {left[i], right[i], right[next], left[next]};
             if (next == i) {
                 // Extend the final row forward by its own length so it still has a surface.
@@ -131,10 +140,23 @@ namespace OpenNFS::NFS3 {
                 polygon.vertices[2] = {right[i].x + f.x * 4, right[i].y + f.y * 4, right[i].z + f.z * 4};
                 polygon.vertices[3] = {left[i].x + f.x * 4, left[i].y + f.y * 4, left[i].z + f.z * 4};
             }
-            Vector3 middle{};
-            for (auto const &v : polygon.vertices) middle = {middle.x + v.x / 4, middle.y + v.y / 4, middle.z + v.z / 4};
-            if (!contains(middle, polygon.vertices)) std::swap(polygon.vertices[1], polygon.vertices[3]);
-            rows[i].polygons.push_back(polygon);
+            // Split across the road into ~4 m strips, as PC FRD rows are, so contact queries
+            // work on lane-sized polygons rather than one wall-to-wall quad.
+            auto lerp = [](Vector3 const &a, Vector3 const &b, float t) {
+                return Vector3{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t};
+            };
+            auto const quad = polygon.vertices; // left[i], right[i], right[next], left[next]
+            float const width = rows[i].leftLimit + rows[i].rightLimit;
+            int const strips = std::clamp(static_cast<int>(std::lround(width / 4.f)), 1, 24);
+            for (int k = 0; k < strips; ++k) {
+                float const t0 = float(k) / strips, t1 = float(k + 1) / strips;
+                RoadPolygon strip = polygon;
+                strip.vertices = {lerp(quad[0], quad[1], t0), lerp(quad[0], quad[1], t1), lerp(quad[3], quad[2], t1), lerp(quad[3], quad[2], t0)};
+                Vector3 middle{};
+                for (auto const &v : strip.vertices) middle = {middle.x + v.x / 4, middle.y + v.y / 4, middle.z + v.z / 4};
+                if (!contains(middle, strip.vertices)) std::swap(strip.vertices[1], strip.vertices[3]);
+                rows[i].polygons.push_back(strip);
+            }
         }
         return rows;
     }
