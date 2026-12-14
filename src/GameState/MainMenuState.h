@@ -67,6 +67,8 @@ namespace OpenNFS {
         int m_musicSelection{};
         NFSVersion m_opponentCatalogVersion{NFSVersion::UNKNOWN};
         OpponentCatalog m_opponentCatalog;
+        std::vector<AssetData> m_releases;
+        std::vector<std::string> m_releaseNames;
         std::vector<std::string> m_opponentChoices;
         UILayoutLoader::CallbackRegistry m_callbacks;
         void ShowPage(std::string const &page);

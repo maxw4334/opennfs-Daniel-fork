@@ -43,6 +43,7 @@ namespace OpenNFS {
     }
 
     RaceSession::~RaceSession() {
+        m_inputManager.Feedback(0, 0, false);
         m_physicsManager.SetNFS4PostTick({});
         m_physicsManager.SetNFS3PostTick({});
     }
@@ -161,6 +162,8 @@ namespace OpenNFS {
         } else
             m_physicsManager.UpdateTrackPresentation(deltaTime);
         if (!m_paused && !m_playerAgent->vehicle->GetNFS3Simulation()) m_audio->UpdatePlayerEngineAudio();
+        m_inputManager.Feedback(raceTime, m_playerAgent->vehicle->GetSpeedKmHour(),
+                                !m_paused && !m_finishing);
         _UpdateRaceField(raceTime);
         m_physicsManager.InterpolateVehicleMeshes();
 

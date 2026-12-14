@@ -1,4 +1,7 @@
 #include "InputManager.h"
+#ifdef ONFS_SDL_PAD
+#include "SDLPad.h"
+#endif
 
 #include "../Config.h"
 
@@ -96,21 +99,31 @@ namespace OpenNFS {
 
     void InputManager::ScanGamepad(bool menu) {
         menuActions = {};
-        if (m_gamepadId < 0 || !glfwJoystickIsGamepad(m_gamepadId)) {
+        GLFWgamepadstate pad{};
+#ifdef ONFS_SDL_PAD
+        bool const available = SDLPad::Get().Read(pad);
+        if (available != m_sdlActive) {
             m_menuPad = {};
-            m_gamepadId = -1;
-            for (int jid = GLFW_JOYSTICK_1; jid <= GLFW_JOYSTICK_LAST; ++jid) {
-                if (glfwJoystickIsGamepad(jid)) {
-                    m_gamepadId = jid;
-                    break;
+            std::fill(std::begin(m_padPrev), std::end(m_padPrev), 0);
+            m_sdlActive = available;
+        }
+#endif
+        if (!m_sdlActive) {
+            if (m_gamepadId < 0 || !glfwJoystickIsGamepad(m_gamepadId)) {
+                m_menuPad = {};
+                m_gamepadId = -1;
+                for (int jid = GLFW_JOYSTICK_1; jid <= GLFW_JOYSTICK_LAST; ++jid) {
+                    if (glfwJoystickIsGamepad(jid)) {
+                        m_gamepadId = jid;
+                        break;
+                    }
                 }
             }
-        }
-        GLFWgamepadstate pad;
-        if (m_gamepadId < 0 || !glfwGetGamepadState(m_gamepadId, &pad)) {
-            m_menuPad = {};
-            gamepadActive = false;
-            return;
+            if (m_gamepadId < 0 || !glfwGetGamepadState(m_gamepadId, &pad)) {
+                m_menuPad = {};
+                gamepadActive = false;
+                return;
+            }
         }
         auto held = [&](int b) { return pad.buttons[b] == GLFW_PRESS; };
         if (menu && glfwGetWindowAttrib(m_window.get(), GLFW_FOCUSED)) {
@@ -156,6 +169,17 @@ namespace OpenNFS {
             mapZoom += int(pressed(GLFW_GAMEPAD_BUTTON_DPAD_UP)) - int(pressed(GLFW_GAMEPAD_BUTTON_DPAD_DOWN));
         }
         std::copy(std::begin(pad.buttons), std::end(pad.buttons), m_padPrev);
+    }
+
+    void InputManager::Feedback(float dt, float kmh, bool driving) {
+#ifdef ONFS_SDL_PAD
+        auto const levels = m_feedback.Step(dt, kmh, brakes && brakeAxis == 0 ? 1.f : brakeAxis,
+            handbrakes, driving && m_sdlActive && gamepadActive && !reset &&
+            glfwGetWindowAttrib(m_window.get(), GLFW_FOCUSED));
+        SDLPad::Get().Send(levels);
+#else
+        (void)dt; (void)kmh; (void)driving;
+#endif
     }
 
     void InputManager::SetDrivingCapture(bool captured) {

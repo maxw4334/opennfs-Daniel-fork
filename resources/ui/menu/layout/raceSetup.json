@@ -2,6 +2,22 @@
   "extends": "theme.json",
   "elements": [
     {
+      "type": "dropdown",
+      "id": "release",
+      "position": {
+        "x": 390,
+        "y": -414
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "Game",
+      "onClick": "onRelease",
+      "tabOrder": 0
+    },
+    {
       "type": "textfield",
       "id": "eyebrow",
       "position": {

@@ -25,6 +25,7 @@ loaded straight from the owner's disc images.
 | Change | Where |
 |---|---|
 | Analog gamepad (GLFW): stick steering, trigger pedals; Select = reset, Start = pause, L3 = horn/siren input | `src/Input`, `src/Physics/Car.cpp` |
+| SDL3 input and brake, handbrake and impact feedback (Windows default, ONFS_SDL_PAD) | Codex, src/Input and RaceSession |
 | GLFW menu navigation (D-pad, left stick, A/Cross, B/Circle) | Codex, src/Input/MenuPad.h and src/UI/UIManager.cpp |
 | Load discs from `discs/*.bin/.cue/.iso` (ISO 9660, mode 1 and PS1 mode 2) | `src/Loaders/DiscImport.*` |
 | Start with only High Stakes installed (font fallbacks) | `resources/ui/fonts/fonts.json` |
@@ -33,6 +34,7 @@ loaded straight from the owner's disc images.
 | NFS3 PS1 skies incl. cloud tile | LibOpenNFS `NFS3/PS1/TrackSky.h` |
 | NFS3 PS1 XBID 20 = additive structure placements (bridge sunbeams) | LibOpenNFS `NFS2/TRK/ExtraObjectBlock.cpp` |
 | Shader link log buffer overrun (glibc fortify abort) | `src/Renderer/Shaders/ShaderSet.cpp` |
+| Installed release selector in modern and classic setup | Codex, MainMenuState and ReleaseChoice |
 
 ## Open tasks (claim one)
 
@@ -44,8 +46,7 @@ loaded straight from the owner's disc images.
 | Sound for PS1 games (PS1 `.bnk`), horn/siren playback | | |
 | Hot Pursuit mode (cops, roadblocks, spikes, busts) | | |
 | PS1 High Stakes track loader (none yet), car loader at ~50% | | |
-| Rumble (move input to SDL3) | | |
-| Unified launcher/menu for all four games, PS1 HUD styles | | |
+| PS1 HUD styles | | |
 | glTF export of tracks and cars | | |
 | PS1 cloud layer renders too faint | | |
 

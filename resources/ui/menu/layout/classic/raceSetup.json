@@ -2,6 +2,18 @@
   "extends": "theme.json",
   "elements": [
     {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "release",
+      "text": "Game",
+      "onClick": "onRelease",
+      "position": {
+        "x": 420,
+        "y": 385
+      },
+      "tabOrder": 0
+    },
+    {
       "type": "textfield",
       "style": "title",
       "id": "title",
