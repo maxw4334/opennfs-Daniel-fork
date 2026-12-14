@@ -59,3 +59,44 @@ loaded straight from the owner's disc images.
 `tools/RaceSceneProbe <2|se|2ps1|3|ps1|4> <track> <car> <road-row> day <out-prefix> camera1`
 renders a frame anywhere on a track; run it under `xvfb-run` with `LIBGL_ALWAYS_SOFTWARE=1`.
 `tools/AssetTool import-disc image resources/` tests disc import.
+
+## Reported issues
+
+### NFS III PS1 driving and collisions — 2026-12-14
+
+Times below are elapsed video times in Dan's Screenbits recordings. OpenNFS
+`114712` and DuckStation `114100` show dry daytime Hometown. The exact build
+and active physics backend are unconfirmed. Recheck with `zdiab` and log the
+actual backend and handling source (PC donor, native PS1 or fallback).
+
+- **Hometown, first covered bridge — loss of control.** In OpenNFS at
+  01:15–01:16 the car enters near the middle of the road. By 01:16.2 it
+  overlaps the left wall and by 01:16.4 the view is outside over the stream.
+  The car is visible on the road again around 01:20. Dan confirms he lost
+  control and was thrown out of bounds during normal driving. The earlier
+  sunbeam rendering fix is visible. DuckStation crosses at 00:39–00:41.
+  Drive through from the preceding right bend, then repeat down the center
+  and near each wall. Check for sudden lateral displacement or roll at entry.
+- **Hometown, slow cars.** Time from passing the Autumn Valley billboard
+  to entering the bridge is roughly 25 seconds in OpenNFS (00:51–01:16)
+  versus 8–9 seconds in DuckStation (00:31–00:40). Driving inputs, race
+  modes and traffic differ. Treat this as a reproduction lead, not a speed
+  multiplier. Compare full-throttle runs with matching car and transmission.
+  Record throttle, gear, RPM, distance and physics ticks per real second.
+  Check opponent pace too. Several opponents bunch up side by side at
+  00:52–01:02 in OpenNFS.
+- **Atlantica, waterfront guardrail and Civic Center — retest after physics
+  selection fix.** Earlier screenshots at 08:51:20, 08:51:43 and 08:52:01
+  show a car below the world, wedged at an angle through the waterside rail
+  and partly inside a wall. A later run at 10:31:57 shows the car tumbling
+  below the road. Earlier sessions reported Bullet fallback with separate
+  installs. Dan subsequently confirmed NFS3 selection worked. Test both
+  backends separately before attributing these failures to the road adapter.
+  Check glancing and direct impacts for clipping, getting stuck, flipping
+  and recovery via reset. A persistent lockup or complete rollover on the
+  current NFS3 backend has yet to be confirmed.
+
+For the bridge, capture the road row, wall limits, surface normal, vehicle
+position and velocity immediately before and after the first bad tick.
+Compare with the visible deck and check row transitions in
+`src/Physics/NFS3/NFS3TrackAdapter.h`. The cause remains open.
