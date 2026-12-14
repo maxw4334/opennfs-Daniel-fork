@@ -1,0 +1,23 @@
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace OpenNFS::DiscImport {
+    // Reads CD images (.iso, raw .bin, or a .cue pointing at one) straight from an
+    // ISO 9660 filesystem, so the original games never need installing.
+    struct Result {
+        bool ok{};
+        std::string game;     // resource folder name, e.g. "NFS_4"
+        std::string message;  // what happened, for the log or a dialog
+        size_t files{};
+    };
+
+    // Identifies the game on `image` and copies its data into `resourceRoot/<game>`
+    // with lowercase names, in the layout OpenNFS loads from.
+    Result ImportImage(std::filesystem::path const &image, std::filesystem::path const &resourceRoot);
+
+    // Imports every image in `discFolder` whose game isn't already in `resourceRoot`.
+    std::vector<Result> ImportFolder(std::filesystem::path const &discFolder, std::filesystem::path const &resourceRoot);
+} // namespace OpenNFS::DiscImport

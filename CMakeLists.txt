@@ -61,6 +61,7 @@ set(SOURCE_FILES
         src/Config.cpp
         src/Input/InputManager.cpp
         src/Loaders/CarLoader.cpp
+        src/Loaders/DiscImport.cpp
         src/Loaders/MenuTextLoader.cpp
         src/Loaders/MusicLoader.cpp
         src/Loaders/TrackLoader.cpp

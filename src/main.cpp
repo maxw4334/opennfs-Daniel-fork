@@ -8,6 +8,7 @@
 #endif
 
 #include "Config.h"
+#include "Loaders/DiscImport.h"
 #include "GameState/GameStateManager.h"
 #include "GameState/MainMenuState.h"
 #include "GameState/RaceLoadState.h"
@@ -62,6 +63,11 @@ class OpenNFSEngine {
             OpenNFS::Utils::RenameAssetsToLowercase();
         }
         InitDirectories();
+        // Drop .bin/.cue/.iso images of the original discs into "discs" next to "resources".
+        for (auto const &result : OpenNFS::DiscImport::ImportFolder(std::filesystem::path(RESOURCE_PATH) / ".." / "discs", RESOURCE_PATH)) {
+            if (result.ok) LOG(INFO) << result.message;
+            else LOG(WARNING) << result.message;
+        }
         installedNFS = OpenNFS::Utils::PopulateAssets();
 
         run();

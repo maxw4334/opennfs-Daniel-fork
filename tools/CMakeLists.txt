@@ -22,6 +22,8 @@ add_executable(AssetTool
     assets/CheckNFS2Track.cpp
     assets/CheckTrackEffects.cpp
     assets/CheckNFS4Car.cpp
+    assets/ImportDisc.cpp
+    ../src/Loaders/DiscImport.cpp
 )
 target_link_libraries(AssetTool PRIVATE LibOpenNFS)
 

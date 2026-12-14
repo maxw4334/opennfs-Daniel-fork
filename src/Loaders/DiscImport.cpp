@@ -1,0 +1,271 @@
+#include "DiscImport.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <optional>
+
+namespace OpenNFS::DiscImport {
+    namespace fs = std::filesystem;
+
+    namespace {
+        constexpr std::uint32_t kLogicalSector = 2048;
+        constexpr std::uint32_t kRawSector = 2352;
+
+        std::string Lower(std::string s) {
+            std::ranges::transform(s, s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return s;
+        }
+        std::string Upper(std::string s) {
+            std::ranges::transform(s, s.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            return s;
+        }
+
+        std::uint32_t Le32(std::uint8_t const *p) {
+            return p[0] | (p[1] << 8) | (p[2] << 16) | (std::uint32_t(p[3]) << 24);
+        }
+
+        // .cue -> the data file of its first track (the data track on game discs)
+        std::optional<fs::path> ResolveCue(fs::path const &cue) {
+            std::ifstream in(cue);
+            std::string line;
+            while (std::getline(in, line)) {
+                auto const pos = Upper(line).find("FILE");
+                if (pos == std::string::npos) continue;
+                auto const q1 = line.find('"', pos), q2 = line.find('"', q1 + 1);
+                if (q1 == std::string::npos || q2 == std::string::npos) continue;
+                return cue.parent_path() / line.substr(q1 + 1, q2 - q1 - 1);
+            }
+            return std::nullopt;
+        }
+
+        struct Entry {
+            std::string name;  // uppercase, version suffix stripped
+            bool directory{};
+            std::uint32_t lba{}, size{};
+        };
+
+        class Image {
+          public:
+            bool Open(fs::path const &path, std::string &error) {
+                m_file.open(path, std::ios::binary);
+                if (!m_file) { error = "can't open file"; return false; }
+                m_file.seekg(0, std::ios::end);
+                std::uint64_t const size = m_file.tellg();
+
+                static constexpr std::array<std::uint8_t, 12> sync{0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0};
+                std::array<std::uint8_t, 16> head{};
+                m_file.seekg(0);
+                m_file.read(reinterpret_cast<char *>(head.data()), head.size());
+                if (size % kRawSector == 0 && std::equal(sync.begin(), sync.end(), head.begin())) {
+                    m_raw = true;
+                    // Mode 1: user data at 16. Mode 2 (PlayStation, XA form 1): after the 8-byte subheader.
+                    m_dataOffset = head[15] == 2 ? 24 : 16;
+                } else if (size % kLogicalSector != 0) {
+                    error = "not a 2048- or 2352-byte sector image";
+                    return false;
+                }
+                std::vector<std::uint8_t> pvd(kLogicalSector);
+                if (!ReadSector(16, pvd.data()) || pvd[0] != 1 || std::string(reinterpret_cast<char *>(&pvd[1]), 5) != "CD001") {
+                    error = "no ISO 9660 filesystem found (audio CD, or a non-data track?)";
+                    return false;
+                }
+                m_systemId = std::string(reinterpret_cast<char *>(&pvd[8]), 32);
+                m_root = ParseRecord(&pvd[156], true);
+                return true;
+            }
+
+            bool ReadSector(std::uint32_t lba, std::uint8_t *out) {
+                std::uint64_t const pos = m_raw ? std::uint64_t(lba) * kRawSector + m_dataOffset : std::uint64_t(lba) * kLogicalSector;
+                m_file.clear();
+                m_file.seekg(static_cast<std::streamoff>(pos));
+                m_file.read(reinterpret_cast<char *>(out), kLogicalSector);
+                return m_file.gcount() == kLogicalSector;
+            }
+
+            std::vector<Entry> List(Entry const &dir) {
+                std::vector<Entry> entries;
+                std::vector<std::uint8_t> sector(kLogicalSector);
+                std::uint32_t const sectors = (dir.size + kLogicalSector - 1) / kLogicalSector;
+                for (std::uint32_t s = 0; s < sectors; ++s) {
+                    if (!ReadSector(dir.lba + s, sector.data())) break;
+                    for (std::uint32_t off = 0; off < kLogicalSector;) {
+                        std::uint8_t const len = sector[off];
+                        if (len == 0) break;  // rest of this sector is padding
+                        if (off + len > kLogicalSector) break;
+                        Entry e = ParseRecord(&sector[off]);
+                        if (!e.name.empty()) entries.push_back(e);
+                        off += len;
+                    }
+                }
+                return entries;
+            }
+
+            bool Extract(Entry const &file, fs::path const &to) {
+                std::ofstream out(to, std::ios::binary);
+                if (!out) return false;
+                std::vector<std::uint8_t> sector(kLogicalSector);
+                std::uint32_t remaining = file.size;
+                for (std::uint32_t lba = file.lba; remaining > 0; ++lba) {
+                    if (!ReadSector(lba, sector.data())) return false;
+                    std::uint32_t const n = std::min(remaining, kLogicalSector);
+                    out.write(reinterpret_cast<char *>(sector.data()), n);
+                    remaining -= n;
+                }
+                return static_cast<bool>(out);
+            }
+
+            Entry const &Root() const { return m_root; }
+            std::string const &SystemId() const { return m_systemId; }
+
+          private:
+            static Entry ParseRecord(std::uint8_t const *r, bool isRoot = false) {
+                Entry e;
+                e.lba = Le32(r + 2);
+                e.size = Le32(r + 10);
+                e.directory = (r[25] & 0x02) != 0;
+                std::uint8_t const nameLen = r[32];
+                std::string name(reinterpret_cast<char const *>(r + 33), nameLen);
+                if (isRoot) return e;
+                if (nameLen == 1 && (name[0] == 0 || name[0] == 1)) return {};  // "." and ".."
+                if (auto const semi = name.find(';'); semi != std::string::npos) name.resize(semi);
+                if (!name.empty() && name.back() == '.') name.pop_back();
+                e.name = Upper(name);
+                return e;
+            }
+
+            std::ifstream m_file;
+            bool m_raw{};
+            std::uint32_t m_dataOffset{};
+            std::string m_systemId;
+            Entry m_root;
+        };
+
+        struct GameLayout {
+            std::string folder;       // resources/<folder>
+            std::string sourceDir;    // directory on the disc to copy ("" = root)
+            std::string destination;  // subfolder inside resources/<folder>
+            std::string title;
+        };
+
+        std::optional<GameLayout> Identify(Image &img, std::map<std::string, Entry> const &root) {
+            auto has = [&](char const *n) { return root.contains(n); };
+            // PlayStation discs: SYSTEM.CNF names the boot executable, whose name is the serial.
+            if (has("SYSTEM.CNF")) {
+                auto any = [&](std::initializer_list<char const *> names) {
+                    return std::ranges::any_of(names, [&](char const *n) { return has(n); });
+                };
+                // NFS3 PS1 keeps its tracks as ZZZTR??.TRK in the disc root.
+                if (any({"SLUS_006.20"}) || has("ZZZTR00A.TRK"))
+                    return GameLayout{"NFS_3_PS1", "", "", "Need for Speed III: Hot Pursuit (PlayStation)"};
+                if (any({"SLUS_008.26"}))
+                    return GameLayout{"NFS_4_PS1", "", "", "Need for Speed: High Stakes (PlayStation)"};
+                return std::nullopt;
+            }
+            if (has("NFSHS.EXE") && has("DATA")) return GameLayout{"NFS_4", "DATA", "data", "Need for Speed: High Stakes (PC)"};
+            if ((has("NFS3.EXE") || has("SETUP.EXE")) && has("GAMEDATA") && has("FEDATA"))
+                return GameLayout{"NFS_3", "", "", "Need for Speed III: Hot Pursuit (PC)"};
+            (void)img;
+            return std::nullopt;
+        }
+    } // namespace
+
+    Result ImportImage(fs::path const &imagePath, fs::path const &resourceRoot) {
+        Result result;
+        fs::path image = imagePath;
+        if (Lower(image.extension().string()) == ".cue") {
+            auto const data = ResolveCue(image);
+            if (!data) { result.message = image.filename().string() + ": .cue has no FILE line"; return result; }
+            image = *data;
+        }
+
+        Image img;
+        std::string error;
+        if (!img.Open(image, error)) {
+            result.message = image.filename().string() + ": " + error;
+            return result;
+        }
+
+        std::map<std::string, Entry> root;
+        for (Entry const &e : img.List(img.Root())) root[e.name] = e;
+        auto const layout = Identify(img, root);
+        if (!layout) {
+            result.message = image.filename().string() + ": not a supported Need for Speed disc";
+            return result;
+        }
+        result.game = layout->folder;
+
+        Entry start = img.Root();
+        if (!layout->sourceDir.empty()) start = root.at(layout->sourceDir);
+        fs::path const target = resourceRoot / layout->folder / layout->destination;
+
+        // Copy into a temporary folder first so a failed import never looks complete.
+        fs::path const staging = resourceRoot / (layout->folder + ".importing");
+        std::error_code ec;
+        fs::remove_all(staging, ec);
+        fs::path const stagingTarget = staging / layout->destination;
+
+        std::function<bool(Entry const &, fs::path const &, int)> copy = [&](Entry const &dir, fs::path const &to, int depth) {
+            if (depth > 16) return false;  // guards against malformed, self-referencing directories
+            fs::create_directories(to);
+            for (Entry const &e : img.List(dir)) {
+                fs::path const dest = to / Lower(e.name);
+                if (e.directory) {
+                    if (!copy(e, dest, depth + 1)) return false;
+                } else {
+                    if (!img.Extract(e, dest)) return false;
+                    ++result.files;
+                }
+            }
+            return true;
+        };
+        if (!copy(start, stagingTarget, 0)) {
+            fs::remove_all(staging, ec);
+            result.message = image.filename().string() + ": read error while copying (damaged or truncated image?)";
+            return result;
+        }
+        fs::remove_all(resourceRoot / layout->folder, ec);
+        fs::rename(staging, resourceRoot / layout->folder, ec);
+        if (ec) {
+            result.message = "Couldn't move imported files into place: " + ec.message();
+            return result;
+        }
+        (void)target;
+        result.ok = true;
+        result.message = "Imported " + layout->title + " from " + imagePath.filename().string() + " (" +
+                         std::to_string(result.files) + " files)";
+        return result;
+    }
+
+    std::vector<Result> ImportFolder(fs::path const &discFolder, fs::path const &resourceRoot) {
+        std::vector<Result> results;
+        std::error_code ec;
+        if (!fs::is_directory(discFolder, ec)) return results;
+
+        std::vector<fs::path> images;
+        for (auto const &entry : fs::directory_iterator(discFolder, ec)) {
+            std::string const ext = Lower(entry.path().extension().string());
+            if (ext == ".cue" || ext == ".iso" || ext == ".bin") images.push_back(entry.path());
+        }
+        // Prefer a .cue over the .bin it points at, so the same disc isn't read twice.
+        std::vector<fs::path> covered;
+        for (auto const &p : images)
+            if (Lower(p.extension().string()) == ".cue")
+                if (auto data = ResolveCue(p)) covered.push_back(fs::weakly_canonical(*data, ec));
+        std::ranges::sort(images);
+
+        for (auto const &p : images) {
+            if (std::ranges::find(covered, fs::weakly_canonical(p, ec)) != covered.end()) continue;
+            // Skip discs whose game is already imported; the marker records which image it came from.
+            fs::path const marker = resourceRoot / (".imported_" + p.filename().string());
+            if (fs::exists(marker, ec)) continue;
+            Result r = ImportImage(p, resourceRoot);
+            if (r.ok) std::ofstream(marker) << r.game << "\n";
+            results.push_back(r);
+        }
+        return results;
+    }
+} // namespace OpenNFS::DiscImport

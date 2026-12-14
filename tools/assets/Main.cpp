@@ -7,6 +7,7 @@ int main(int argc, char **argv) {
         {"nfs2-track", "nfs2-track track-base-path 2|se", Assets::CheckNFS2Track},
         {"track-effects", "track-effects track-directory [4]", Assets::CheckTrackEffects},
         {"nfs4-car", "nfs4-car car-directory extraction-directory", Assets::CheckNFS4Car},
+        {"import-disc", "import-disc image.(bin|cue|iso) resources-directory", Assets::ImportDisc},
     };
     return RunCommands(argc, argv, commands);
 }
