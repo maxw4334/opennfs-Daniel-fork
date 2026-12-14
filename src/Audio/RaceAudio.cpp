@@ -7,6 +7,7 @@
 #include "NFS4/NearbyVoice.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
 #include "../Race/NFS3/WheelEffects.h"
+#include "NFS3/TireSound.h"
 #include "../Race/NFS4/WheelEffects.h"
 #include "../Race/RaceTelemetry.h"
 #include <Shared/HRZ/TrackSky.h>
@@ -253,8 +254,8 @@ namespace OpenNFS {
                         auto const &contact = simulation->WheelContacts()[wheel];
                         float const effect = NFS3::WheelEffectStrength(state.tires.frontSkid, state.tires.rearSkid, wheel,
                                                                        simulation->Airborne(), simulation->RoadAlignment());
-                        if (contact.onPolygon && NFS3::EmitsWheelMark(effect, contact.surface, unsigned(simulation->WeatherCondition())))
-                            strength = std::max(strength, effect * .1f);
+                        strength = std::max(strength, NFS3::TireSound(effect, contact.onPolygon, contact.surface,
+                                                                      unsigned(simulation->WeatherCondition())));
                     } else if (auto simulation = car.GetNFS4Simulation()) {
                         auto const &state = simulation->state;
                         NFS4::WheelEffectInput input;

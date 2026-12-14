@@ -1,3 +1,4 @@
+#include "PCTrackFiles.h"
 #include "Utils.h"
 
 #include <Common/TextureUtils.h>
@@ -188,6 +189,7 @@ namespace OpenNFS::Utils {
                 CHECK_F(exists(trackBasePath), "NFS 3 Hot Pursuit track folder: %s is missing", trackBasePath.c_str());
 
                 for (directory_iterator trackItr(trackBasePath); trackItr != directory_iterator(); ++trackItr) {
+                    if (!HasPCTrackFiles(trackItr->path(), PCTrackFormat::HotPursuit)) continue;
                     currentNFS.tracks.emplace_back(trackItr->path().filename().string());
                 }
 
@@ -234,6 +236,7 @@ namespace OpenNFS::Utils {
                 CHECK_F(exists(trackBasePath), "NFS 4 High Stakes track folder: %s is missing", trackBasePath.c_str());
 
                 for (directory_iterator trackItr(trackBasePath); trackItr != directory_iterator(); ++trackItr) {
+                    if (!HasPCTrackFiles(trackItr->path(), PCTrackFormat::HighStakes)) continue;
                     currentNFS.tracks.emplace_back(trackItr->path().filename().string());
                 }
 

@@ -16,20 +16,6 @@
       "text": "Settings"
     },
     {
-      "type": "textfield",
-      "id": "heading",
-      "position": {
-        "x": 60,
-        "y": -340
-      },
-      "anchor": {
-        "x": 0,
-        "y": 1
-      },
-      "style": "eyebrow",
-      "text": "MENU"
-    },
-    {
       "type": "dropdown",
       "id": "theme",
       "position": {
@@ -43,7 +29,7 @@
       "style": "dropdown",
       "text": "Style: Modern",
       "onClick": "onTheme",
-      "tabOrder": 0
+      "tabOrder": 1
     },
     {
       "type": "button",
@@ -59,7 +45,7 @@
       "style": "button",
       "text": "Back to play",
       "onClick": "onBack",
-      "tabOrder": 2
+      "tabOrder": 12
     },
     {
       "type": "textfield",
@@ -190,7 +176,7 @@
       "id": "raceHud",
       "text": "HUD: Automatic",
       "onClick": "onRaceHud",
-      "tabOrder": 7,
+      "tabOrder": 5,
       "position": {
         "x": 48,
         "y": -700
@@ -206,7 +192,7 @@
       "id": "hudUnits",
       "text": "Speed: km/h",
       "onClick": "onHudUnits",
-      "tabOrder": 8,
+      "tabOrder": 6,
       "position": {
         "x": 48,
         "y": -770
@@ -222,7 +208,7 @@
       "id": "hudInstruments",
       "text": "Gauges: Digital",
       "onClick": "onHudInstruments",
-      "tabOrder": 9,
+      "tabOrder": 7,
       "position": {
         "x": 650,
         "y": -730
@@ -238,7 +224,7 @@
       "id": "rearView",
       "text": "Mirror: On",
       "onClick": "onRearView",
-      "tabOrder": 10,
+      "tabOrder": 8,
       "position": {
         "x": 965,
         "y": -730
@@ -254,7 +240,7 @@
       "text": "Music",
       "value": 0.35,
       "onClick": "onMusicVolume",
-      "tabOrder": 11,
+      "tabOrder": 9,
       "layer": 10,
       "width": 240,
       "height": 30,
@@ -278,7 +264,7 @@
       "text": "Sound effects",
       "value": 1,
       "onClick": "onEffectsVolume",
-      "tabOrder": 12,
+      "tabOrder": 10,
       "layer": 10,
       "width": 240,
       "height": 30,
@@ -302,7 +288,7 @@
       "id": "debugTools",
       "text": "Debug tools: Off",
       "onClick": "onDebugTools",
-      "tabOrder": 13,
+      "tabOrder": 2,
       "position": {
         "x": 48,
         "y": -480
@@ -318,7 +304,7 @@
       "id": "minimap",
       "text": "Map: NFS3",
       "onClick": "onMinimap",
-      "tabOrder": 14,
+      "tabOrder": 11,
       "position": {
         "x": 965,
         "y": -800
@@ -346,17 +332,18 @@
       "type": "button",
       "id": "graphics",
       "position": {
-        "x": 650,
-        "y": -245
+        "x": 60,
+        "y": -343
       },
       "anchor": {
         "x": 0,
         "y": 1
       },
-      "style": "button",
-      "text": "Graphics",
+      "style": "primary",
+      "text": "Graphics & Display  >",
       "onClick": "onGraphics",
-      "tabOrder": 5
+      "tabOrder": 0,
+      "width": 310
     }
   ]
 }

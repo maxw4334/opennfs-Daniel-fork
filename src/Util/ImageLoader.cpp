@@ -3,11 +3,12 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb/stb_image.h>
 
-GLuint ImageLoader::LoadImage(std::string const &imagePath, int *width, int *height, GLint const wrapParam, GLint const sampleParam) {
+GLuint ImageLoader::LoadImage(std::string const &imagePath, int *width, int *height, GLint const wrapParam, GLint const sampleParam, bool optional) {
     GLuint textureID;
     int nChannels;
 
     unsigned char *image{stbi_load(imagePath.c_str(), width, height, &nChannels, STBI_rgb_alpha)};
+    if (!image && optional) return 0;
     CHECK_F(image != nullptr, "Failed to load texture %s", imagePath.c_str());
 
     glGenTextures(1, &textureID);
