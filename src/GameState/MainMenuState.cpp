@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <utility>
 #include "../Menu/MenuCatalog.h"
+#include "../Menu/ReleaseChoice.h"
 #include "../Menu/RaceResultsPage.h"
 #include "../Race/VehicleSelection.h"
 #include "../UI/UIShape.h"
@@ -37,7 +38,39 @@ namespace OpenNFS {
         glfwSetWindowUserPointer(m_context.window.get(), &m_inputManager);
         m_nextState = GameState::MainMenu;
         m_pendingPage.clear();
+        m_releases.clear();
+        m_releaseNames.clear();
+        auto addRelease = [&](NFSVersion tag, std::string name) {
+            if (!HasMenuAssetLoader(tag) || !HasMenuCarLoader(tag)) return;
+            for (auto const &assets : m_context.installedNFS) {
+                if (assets.tag != tag) continue;
+                auto const &current = m_context.loadedAssets;
+                auto const choice = ChooseRelease(assets.cars, assets.tracks,
+                    current.carTag == tag ? current.car : (tag == NFSVersion::NFS_3_PS1 ? "zdiab" : "diab"),
+                    current.trackTag == tag ? current.track : "",
+                    [tag](std::string const &id) {
+                        return (tag != NFSVersion::NFS_3 && tag != NFSVersion::NFS_4) ||
+                               bool(CarLoader::LoadCarMenuData(tag, id));
+                    });
+                if (!choice.Available()) continue;
+                m_releases.push_back({tag, choice.car, tag, choice.track,
+                    current.carTag == tag && current.car == choice.car ? current.colour : -1});
+                m_releaseNames.push_back(name);
+                break;
+            }
+        };
+        addRelease(NFSVersion::NFS_3, "NFS III (PC)");
+        addRelease(NFSVersion::NFS_3_PS1, "NFS III (PS1)");
+        addRelease(NFSVersion::NFS_4, "High Stakes (PC)");
+        addRelease(NFSVersion::NFS_4_PS1, "High Stakes (PS1)");
         m_callbacks = {
+            {"onRelease", [this] {
+                int const index = m_uiManager->GetSelection("release");
+                if (index < 0 || index >= static_cast<int>(m_releases.size())) return;
+                m_context.loadedAssets = m_releases[index];
+                m_showroom.reset();
+                RefreshSummary();
+            }},
             {"onPlay", [this] { m_pendingPage = "mainMenu"; }},
             {"onRaceAgain", [this] { m_nextState = GameState::RaceLoad; }},
             {"onRaceMode", [this] { m_context.hotPursuit = m_uiManager->GetSelection("raceMode") == 1; RefreshSummary(); }},
@@ -144,6 +177,16 @@ namespace OpenNFS {
         }
         auto const &selection = m_context.loadedAssets;
         auto &config = Config::get();
+        int releaseIndex = -1;
+        for (size_t i = 0; i < m_releases.size(); ++i) {
+            if (m_releases[i].carTag == selection.carTag && selection.carTag == selection.trackTag) {
+                releaseIndex = static_cast<int>(i);
+                break;
+            }
+        }
+        m_uiManager->SetOptions("release", m_releaseNames, releaseIndex);
+        m_uiManager->SetText("release", m_releases.empty() ? "No release available" : "Custom selection");
+        m_uiManager->SetEnabled("release", !m_releases.empty() && (releaseIndex < 0 || m_releases.size() > 1));
         bool const nfs3Pair = CheckPhysicsCompatibility(PhysicsModel::NFS3_PC, selection.carTag, selection.trackTag).supported;
         bool const nfs4Pair = CheckPhysicsCompatibility(PhysicsModel::NFS4_PC, selection.carTag, selection.trackTag).supported;
         // Changing the car or track must not leave an incompatible simulation selected.
