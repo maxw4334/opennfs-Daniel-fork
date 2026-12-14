@@ -132,6 +132,14 @@ namespace LibOpenNFS::NFS2 {
         track.trackTextureAssets = _ParseTextures(track);
         if (nfsVersion == NFSVersion::NFS_2 || nfsVersion == NFSVersion::NFS_2_SE || nfsVersion == NFSVersion::NFS_2_PS1)
             track.sky = std::make_shared<Shared::TrackSky>(LoadSky(track));
+        else if (nfsVersion == NFSVersion::NFS_3_PS1) {
+            // The PS1 horizon loader existed but was never called, leaving PS1 tracks with no sky.
+            try {
+                track.sky = std::make_shared<Shared::TrackSky>(NFS3::PS1::LoadSky(track));
+            } catch (std::exception const &error) {
+                LogWarning("NFS3 PS1 sky unavailable: %s", error.what());
+            }
+        }
         track.trackBlocks = _ParseTRKModels(trkFile, colFile, track);
         track.globalObjects = _ParseCOLModels(colFile, track);
         track.virtualRoad = _ParseVirtualRoad(colFile);

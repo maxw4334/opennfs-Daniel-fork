@@ -40,6 +40,25 @@ namespace LibOpenNFS::NFS3::PS1 {
                         image.rgba.data() + ((size_t(y+height-source.height)*image.width)+panel*width+x)*4);
                 }
         }
+        // Textured sky (flag 1): the PS1 game tiles cloud textures over the sky dome.
+        // They follow the eight horizon sectors in the track's texture bank.
+        if (values[2] != 0 && track.trackTextureAssets.size() > 8) {
+            auto const &tile = track.trackTextureAssets.at(8);
+            if (tile.width > 0 && tile.height > 0 && tile.data.size() >= size_t(tile.width) * tile.height * 4) {
+                result.clouds.width = tile.width;
+                result.clouds.height = tile.height;
+                result.clouds.rgba.assign(tile.data.begin(), tile.data.begin() + size_t(tile.width) * tile.height * 4);
+                result.cloudSettings.format = Shared::CloudFormat::NFS3;
+                result.cloudSettings.type = 1;
+                // Behind and between the clouds, use the tile's own average colour, not the grey gouraud fallback.
+                glm::vec3 sum{};
+                for (size_t i = 0; i + 3 < result.clouds.rgba.size(); i += 4)
+                    sum += glm::vec3(result.clouds.rgba[i], result.clouds.rgba[i + 1], result.clouds.rgba[i + 2]);
+                glm::vec3 const average = sum / float(size_t(tile.width) * tile.height);
+                h.skyTop = average;
+                h.skyBottom = h.oppositeSkyBottom = glm::mix(average, glm::vec3(255.f), .25f);
+            }
+        }
         return result;
     }
 }
