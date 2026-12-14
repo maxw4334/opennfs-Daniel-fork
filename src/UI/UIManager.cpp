@@ -143,14 +143,15 @@ namespace OpenNFS {
         auto *window = glfwGetCurrentContext();
         auto pressed = [window](int key) { return window && glfwGetKey(window, key) == GLFW_PRESS; };
         bool const left = pressed(GLFW_KEY_LEFT), right = pressed(GLFW_KEY_RIGHT);
-        bool const leftEdge = left && !m_leftHeld, rightEdge = right && !m_rightHeld;
+        auto const &pad = inputManager.menuActions;
+        bool const leftEdge = (left && !m_leftHeld) || pad.left, rightEdge = (right && !m_rightHeld) || pad.right;
         m_leftHeld = left; m_rightHeld = right;
         bool const up = pressed(GLFW_KEY_UP);
         bool const down = pressed(GLFW_KEY_DOWN) || pressed(GLFW_KEY_TAB);
         bool const enter = pressed(GLFW_KEY_ENTER) || pressed(GLFW_KEY_SPACE);
         bool const escape = inputManager.escape;
-        bool const upEdge = up && !m_upHeld, downEdge = down && !m_downHeld;
-        bool const enterEdge = enter && !m_enterHeld, escapeEdge = escape && !m_escapeHeld;
+        bool const upEdge = (up && !m_upHeld) || pad.up, downEdge = (down && !m_downHeld) || pad.down;
+        bool const enterEdge = (enter && !m_enterHeld) || pad.accept, escapeEdge = (escape && !m_escapeHeld) || pad.back;
         bool const scrollEdge = inputManager.scrollEvent != m_scrollEvent;
         m_scrollEvent = inputManager.scrollEvent;
         m_upHeld = up; m_downHeld = down; m_enterHeld = enter; m_escapeHeld = escape;

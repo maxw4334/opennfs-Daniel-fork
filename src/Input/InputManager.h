@@ -3,6 +3,7 @@
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 #include <memory>
+#include "MenuPad.h"
 
 namespace OpenNFS {
     enum WindowStatus : uint8_t {
@@ -47,6 +48,7 @@ namespace OpenNFS {
         double mouseDeltaX{};
         double mouseDeltaY{};
         // Gamepad (Xbox / DualSense / Switch Pro etc. through GLFW's gamepad mappings)
+        MenuActions menuActions{};
         bool gamepadActive{};    // true while the most recent driving input came from a pad
         float steeringAxis{};    // -1 .. 1, deadzone and curve applied
         float throttleAxis{};    // 0 .. 1
@@ -59,7 +61,8 @@ namespace OpenNFS {
         [[nodiscard]] WindowStatus GetWindowStatus() const;
 
       private:
-        void ScanGamepad();
+        MenuPad m_menuPad;
+        void ScanGamepad(bool menu);
         int m_gamepadId{-1};
         unsigned char m_padPrev[GLFW_GAMEPAD_BUTTON_LAST + 1]{};
         std::shared_ptr<GLFWwindow> m_window;

@@ -44,7 +44,7 @@ namespace OpenNFS {
         escape = glfwGetKey(m_window.get(), GLFW_KEY_ESCAPE) == GLFW_PRESS;
         camSpeedUp = glfwGetKey(m_window.get(), GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
 
-        ScanGamepad();
+        ScanGamepad(!allowDrivingCapture);
 
         cameraForwards = accelerate;
         cameraBackwards = brakes;
@@ -94,8 +94,10 @@ namespace OpenNFS {
         }
     } // namespace
 
-    void InputManager::ScanGamepad() {
+    void InputManager::ScanGamepad(bool menu) {
+        menuActions = {};
         if (m_gamepadId < 0 || !glfwJoystickIsGamepad(m_gamepadId)) {
+            m_menuPad = {};
             m_gamepadId = -1;
             for (int jid = GLFW_JOYSTICK_1; jid <= GLFW_JOYSTICK_LAST; ++jid) {
                 if (glfwJoystickIsGamepad(jid)) {
@@ -106,10 +108,20 @@ namespace OpenNFS {
         }
         GLFWgamepadstate pad;
         if (m_gamepadId < 0 || !glfwGetGamepadState(m_gamepadId, &pad)) {
+            m_menuPad = {};
             gamepadActive = false;
             return;
         }
         auto held = [&](int b) { return pad.buttons[b] == GLFW_PRESS; };
+        if (menu && glfwGetWindowAttrib(m_window.get(), GLFW_FOCUSED)) {
+            menuActions = m_menuPad.Poll(
+                {held(GLFW_GAMEPAD_BUTTON_DPAD_UP), held(GLFW_GAMEPAD_BUTTON_DPAD_DOWN),
+                 held(GLFW_GAMEPAD_BUTTON_DPAD_LEFT), held(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT),
+                 held(GLFW_GAMEPAD_BUTTON_A), held(GLFW_GAMEPAD_BUTTON_B)},
+                pad.axes[GLFW_GAMEPAD_AXIS_LEFT_X], pad.axes[GLFW_GAMEPAD_AXIS_LEFT_Y], glfwGetTime());
+        } else {
+            m_menuPad = {};
+        }
         auto pressed = [&](int b) { return held(b) && !m_padPrev[b]; };
 
         float const steer = Deadzone(pad.axes[GLFW_GAMEPAD_AXIS_LEFT_X], kStickDeadzone);
