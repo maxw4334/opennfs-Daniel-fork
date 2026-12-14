@@ -408,7 +408,9 @@ namespace OpenNFS {
                 loadedAssets.carTag == NFSVersion::NFS_4 ? NFSVersion::NFS_4 : NFSVersion::NFS_3;
             // Each HUD needs its PC game's dashboard files. Use whichever is installed,
             // so PS1-only or High-Stakes-only setups still get gauges and the mirror.
-            static bool const hasNFS3Hud = std::filesystem::exists(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/dashhud/hud98.fsh");
+            // Some NFS3 installs (e.g. patched "modern base" folders) ship the artwork but not the edef.pos layout.
+            static bool const hasNFS3Hud = std::filesystem::exists(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/dashhud/hud98.fsh") &&
+                                           std::filesystem::exists(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/dashhud/edef.pos");
             static bool const hasNFS4Hud = std::filesystem::exists(std::filesystem::path(RESOURCE_PATH) / "NFS_4/data/gameart/hud98.qfs");
             if (version == NFSVersion::NFS_3 && !hasNFS3Hud && hasNFS4Hud) version = NFSVersion::NFS_4;
             else if (version == NFSVersion::NFS_4 && !hasNFS4Hud && hasNFS3Hud) version = NFSVersion::NFS_3;

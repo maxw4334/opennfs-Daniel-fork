@@ -47,6 +47,8 @@ loaded straight from the owner's disc images.
 | PS1 cars that fail with "GEO vehicle is missing its body" (e.g. zbmw5, zchev, zcbus) | | |
 | Sound for PS1 games (PS1 `.bnk`), horn/siren playback | | |
 | Hot Pursuit mode (cops, roadblocks, spikes, busts) | | |
+| Racing AI: owner reports opponents are still very basic on PC NFS3 | | Owner feedback 2026-12-14 |
+| Pause menu: works, needs polish | | Owner feedback 2026-12-14 |
 | PS1 High Stakes track loader (none yet), car loader at ~50% | | |
 | PS1 HUD styles | | |
 | glTF export of tracks and cars | | |
