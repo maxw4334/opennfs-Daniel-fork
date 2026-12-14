@@ -16,6 +16,14 @@ int main(int argc,char **argv) {
     frame[0]=0x50;
     try { filter.Decode(frame,out,2); return 2; } catch (std::runtime_error const &) {}
     if (PS1::CarBank("zdiab")!="zblmdb.bnk" || PS1::CarBank("zsf355",true)!="zobf355.bnk") return 3;
+    // Two frames per channel distinguish planar blocks from alternating frames.
+    PS1::Predictor history[2]{};
+    std::array<std::uint8_t,64> payload{};
+    for (unsigned i=0; i<4; ++i) payload[16*i+2]=i+1;
+    std::vector<std::int16_t> pcm;
+    PS1DecodeMusicPayload(payload,history,pcm);
+    if (pcm.size()!=112 || pcm[0]!=4096 || pcm[1]!=12288 ||
+        pcm[56]!=8192 || pcm[57]!=16384) return 7;
     if (argc!=2) return 0;
     std::filesystem::path root(argv[1]);
     for (auto id : {"zdiab","zcoun","zcorv","zjagr","zmclk","znazc","zf355","zf550","zbons"}) {
