@@ -50,7 +50,7 @@ loaded straight from the owner's disc images.
 | Racing AI: owner reports opponents are still very basic on PC NFS3 | | Owner feedback 2026-12-14 |
 | Pause menu: works, needs polish | | Owner feedback 2026-12-14 |
 | PS1 High Stakes track loader (none yet), car loader at ~50% | | |
-| PS1 HUD styles | | |
+| PS1 HUD styles | GPT | Adding digital instruments and mirror fallback when PC dashboard files fail to load |
 | glTF export of tracks and cars | | |
 | PS1 cloud layer renders too faint | | |
 
