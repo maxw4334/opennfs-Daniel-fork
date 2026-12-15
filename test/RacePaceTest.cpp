@@ -40,7 +40,9 @@ int main() {
     for (float radius : {40.f, 80.f, 150.f}) {
         float easy = pace(.3f,radius), normal = pace(.65f,radius), hard = pace(1.f,radius);
         std::printf("%.0f m: %.1f %.1f %.1f km/h\n", radius, easy, normal, hard);
-        if (radius == 80.f && (normal < 101.f || hard < 117.f || hard > 126.f)) return 1;
+        // Hard carries ~1.3x the centre-line grip since rivals follow a racing line that keeps them
+        // off solid polygons and posts (owner: AI far too easy). Upper bound guards against runaway.
+        if (radius == 80.f && (normal < 101.f || hard < 117.f || hard > 140.f)) return 1;
         if (!(easy < normal && normal < hard)) return 1;
     }
 }

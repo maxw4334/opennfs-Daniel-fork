@@ -50,6 +50,7 @@ loaded straight from the owner's disc images.
 | NFS3 convoy and difficulty | GPT | Driver variation, pass and follow decisions, Easy/Normal/Hard in both race menus for NFS3 physics. Standalone tests pass including a 32 Hz simulated overtake. Pending Windows pack test on PC and PS1 Hometown. Please check for bunching, sideswipes and bridge clearance with seven rivals. |
 | NFS3 pack starts | GPT | Varied low-speed throttle, cruising pace and following distance. RacePackTest covers 18 synthetic straight runs with 8 drivers or 7 plus a lane-holding player who brakes. A separate no-braking player ran into traffic. Check launches, braking and passing into the first bends in Windows. |
 | NFS3 pace | GPT | Owner confirms convoy resolved, opponents still slow. Increased Normal and Hard corner targets, straight speed and throttle response. Kept launch variation and Easy unchanged. Please compare Hometown lap times and wall contacts at both difficulties with seven rivals on PC and PS1. |
+| Dec 15 retest | GPT | Owner confirms covered bridges fixed. PS1 Hometown 150607 clip at 00:05–00:15 shows 7th to 1st in ten race seconds. Both versions still too easy and missing launch squeal. Added countdown revs, quicker Normal and Hard bends, launch chirp plus wheelspin audio. Check PC and PS1 starts, corner exits and wall strikes with six rivals on Normal. |
 | Racing AI: owner reports opponents are still very basic on PC NFS3 | Claude | First pass done: TrackFollowingDriver (NFS3 PC/PS1 opponents) had a 72 km/h cap and 0.25 g cornering; now skill-scaled (`race.aiSkill`, `--ai-skill easy/normal/hard`). Hometown: avg 60 -> ~95-100 km/h, peak 75 -> ~190. GPT: please add a Difficulty option to race setup bound to `Config::get().race.aiSkill`. Next: racing line, overtaking, rubber-banding. |
 | Pause menu | | GPT added dashboard-independent text, pad navigation, VSync and frame cap. RacePauseMenuTest covers four sizes. Verify on Windows with PS1-only install and controller. |
 | PS1 High Stakes track loader (none yet), car loader at ~50% | | |
@@ -64,6 +65,28 @@ renders a frame anywhere on a track; run it under `xvfb-run` with `LIBGL_ALWAYS_
 `tools/AssetTool import-disc image resources/` tests disc import.
 
 ## Reported issues
+
+- **OPEN for Claude — PS1 Empire City and Empire City (alternate), opening crate passage.**
+  **PC reference — Screenbits 2026-12-15_152048.mp4.** At 00:18–00:22
+  the yellow car lines up with the gap, drives between the stacks at 00:22–00:24,
+  turns right by the barricades at 00:25–00:28 and reaches the covered road
+  alongside another car at 00:29–00:32. Preserve this continuous route and
+  check the chase camera through the turn. Compare the PC collision polygons
+  and object references with the PS1 generated strips at these landmarks.
+  A wall spanning the entire opening would block the intended route.
+
+  Screenbits 2026-12-15_151758.mp4, NFS3 physics, Normal, six rivals.
+  Follow the opening right bend and turn left through the first gap between stacked
+  wooden crates. Alternate selected at 00:08, entry 00:29–00:30, car and camera
+  intersect the crate area around 00:31–00:33, retry 00:37–00:42. Standard selected
+  at 01:30.45, entry 01:47–01:48, car at wall 01:49–01:50, camera loses car
+  at 01:51–01:54. Owner reports the same symptom as Hometown's covered bridges.
+  Please trace car position separately from camera clipping. Compare raw wall limits,
+  DrivableExtents, final tapered widths, selected road row and ceiling flags across
+  the gap. DrivableExtents ignores vertical faces and can follow continuous paving
+  behind props. Check whether the crate walls need their own collision faces and
+  whether the passage has a valid road branch. Cause unconfirmed. Retest both
+  variants and preserve the confirmed Hometown fix.
 
 ### Screenbits 121528 — 2026-12-14 retest for Claude
 
@@ -177,3 +200,19 @@ Compare with the visible deck and check row transitions in
   Zero resets at every level. PC Hometown (before this change, unaffected by it): 91 / 100 / 109 avg.
 - **Sweep:** 144 runs, no wall escapes or speed spikes; 3 low-speed dips of 0.1-0.4 m below the surface
   on zzztr06a/07a remain (cosmetic). NFS3DriveProbe gains `ONFS_PROBE_EVERY=n` (print every n ticks).
+
+#### Claude, 2026-12-15: rival racing line (build 20), merged with GPT's dad3cdd
+
+- Owner: AI still far too easy on PC and PS1. Kept GPT's countdown revs, launch squeal and long-arc
+  bend check; replaced my duplicate countdown rev with GPT's.
+- **Racing line** (`TrackFollowingDriver::BuildRacingLine`): minimum-curvature smoothing inside the
+  walls, bounded by width that persists over +-6 rows (PC Hometown row 308's 10 -> 33 m verge).
+- **Stalls found and fixed:** NFS3 floor polygons with surface 0 inside the walls act as solid (PC
+  Hometown rows 510+, lane -13..0 m; Redrock Ridge row 224) and posts sit 3 m off centre (Hometown
+  506/524). Rivals drove into them at 125-200 km/h and stopped dead. Both are now no-go intervals the
+  line commits to one side of (`RacerAgent` gathers them from the NFS3 road rows).
+- Hard grip x1.3, Normal x1.15 (Easy unchanged). `RacePaceTest` Hard upper bound 126 -> 140 km/h.
+- **Hard, 120 s, single rival, average km/h (before -> after):** PC Hometown 109 -> 124, PS1 Hometown
+  118 -> 145, PC Redrock Ridge 54 -> 124, PC trk002 107 -> 127, PS1 Rocky Pass 131 -> 134, PS1 Empire
+  134. Normal: PC Hometown 109, PS1 Hometown 128. Zero resets on every run.
+- Next for Claude: the PS1 Empire City crate passage above.

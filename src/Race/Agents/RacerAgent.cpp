@@ -32,8 +32,16 @@ namespace OpenNFS {
 
         // Countdown time must not count as a stuck car. Keep policy ownership
         // outside the physics model so the original AI can replace this follower.
-        if (auto const *simulation = vehicle->GetNFS3Simulation(); simulation && !simulation->RaceRunning())
+        if (auto const *simulation = vehicle->GetNFS3Simulation(); simulation && !simulation->RaceRunning()) {
+            // The countdown holds the brake and neutral. Build revs before
+            // first gear engages, just as a player holding the pedal can.
+            if (simulation->TickCount() >= 448) {
+                VehicleControls launch{};
+                launch.throttleAxis = .78f + .035f * float((m_racerID * 3) % 7);
+                vehicle->ApplyControls(launch);
+            }
             return;
+        }
 
         auto const &transform = vehicle->GetVehicleRigidBody()->getWorldTransform();
         auto const previous = m_recovery.State();

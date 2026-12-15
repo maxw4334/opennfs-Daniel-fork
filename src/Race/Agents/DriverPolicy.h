@@ -168,7 +168,19 @@ namespace OpenNFS {
                 if (la < .1f || lb < .1f)
                     continue;
                 float const turn = std::acos(std::clamp(glm::dot(a, b) / (la * lb), -1.f, 1.f));
-                float const curvature = turn / ((la + lb) * .5f);
+                float curvature = turn / ((la + lb) * .5f);
+                // A single kink in a polygonal driving line need not force
+                // braking for a hairpin. Check the longer arc too, retaining
+                // the local estimate for sharp corners and direction changes.
+                if (pace > 0 && turn > .025f && turn < .24f && distance >= 16.f) {
+                    auto const p = flat(sample(distance) - sample(distance - 16.f));
+                    auto const q = flat(sample(distance + 16.f) - sample(distance));
+                    float const lp = glm::length(p), lq = glm::length(q);
+                    if (lp > 14.f && lq > 14.f && (p.z*q.x - p.x*q.z) * (a.z*b.x - a.x*b.z) > 0) {
+                        float const arc = std::acos(std::clamp(glm::dot(p,q)/(lp*lq), -1.f, 1.f)) / ((lp+lq)*.5f);
+                        curvature = std::clamp(arc, curvature * (.85f - .15f * pace), curvature);
+                    }
+                }
                 float const cornerSpeed = std::sqrt(LateralAcceleration / std::max(curvature, .001f));
                 desiredSpeed = std::min(desiredSpeed, std::sqrt(cornerSpeed * cornerSpeed +
                                                                 2 * BrakingAcceleration * std::max(0.f, distance - BendSampleSpacing)));
