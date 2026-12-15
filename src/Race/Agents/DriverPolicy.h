@@ -62,13 +62,15 @@ namespace OpenNFS {
                     controls.gear = Gear::REVERSE;
                 return result;
             }
-            // Original-era cars corner at roughly 0.8-1 g and brake harder still; the old
-            // constants (2.5 / 4 m/s^2, 20 m/s cap) made opponents crawl at ~60 km/h.
             // Stable per grid slot. A late braker need not be the fastest in bends.
             auto trait = [&](unsigned stride) {
                 return view.driverId ? (int((view.driverId * stride) % 11) - 5) / 5.f : 0.f;
             };
-            float const LateralAcceleration = (4.5f + 5.f * m_skill) * (1.f + .105f * trait(7));
+            // NFS3 rivals use more of the available grip. Leave the generic
+            // follower and its speed limits alone.
+            bool const racing = view.driverId && view.explicitReverseGear;
+            float const pace = racing ? std::clamp((m_skill - .3f) / .7f, 0.f, 1.f) : 0.f;
+            float const LateralAcceleration = (4.5f + 5.f * m_skill + 3.6f * pace) * (1.f + .105f * trait(7));
             float const BrakingAcceleration = (6.f + 4.f * m_skill) * (1.f + .14f * trait(3));
             float const CruiseSpeed = 90.f;                            // the car's own top speed limits first
             constexpr float MinimumLookahead = 5.f, MaximumLookahead = 24.f, LookaheadSeconds = .65f;
@@ -142,7 +144,8 @@ namespace OpenNFS {
             controls.steeringAngle = std::clamp(steer, -view.maximumSteer, view.maximumSteer);
             float const topSpeed = view.maximumSpeedKmh > 0 ? view.maximumSpeedKmh / 3.6f : CruiseSpeed;
             float const reserve = view.driverId ? .012f * (1.f + trait(8)) : 0.f;
-            float desiredSpeed = std::min(topSpeed * (.88f + .12f * m_skill - reserve), trafficLimit);
+            float const straight = std::min(1.f, .88f + .12f * m_skill + .05f * pace);
+            float desiredSpeed = std::min(topSpeed * (straight - reserve), trafficLimit);
             // Plan far enough ahead to brake for a bend before reaching it.
             for (float distance = BendSampleSpacing; distance <= PlanningDistance; distance += BendSampleSpacing) {
                 auto a = flat(sample(distance) - sample(distance - BendSampleSpacing));
@@ -170,7 +173,7 @@ namespace OpenNFS {
             bool const blocked = view.clearance[FrontRay] <= FrontBumperClearance;
             controls.brake = blocked || error < -2.f;
             controls.accelerate = !controls.brake && error > 1.5f;
-            controls.throttleAxis = blocked ? 0.f : std::clamp(error / 3.f, 0.f, 1.f);
+            controls.throttleAxis = blocked ? 0.f : std::clamp(error / (3.f - pace), 0.f, 1.f);
             if (view.driverId) {
                 float const launch = std::clamp(1.f - speed / 24.f, 0.f, 1.f);
                 controls.throttleAxis = *controls.throttleAxis * (1.f - launch * .07f * (1.f + trait(4)));
