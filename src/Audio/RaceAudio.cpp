@@ -314,13 +314,19 @@ namespace OpenNFS {
             for (std::size_t index = 0; index < m_racerManager.racers.size(); ++index) {
                 auto const &car = *m_racerManager.racers[index]->vehicle;
                 float strength = 0.f;
+                float launch = 0.f;
+                if (auto sim = car.GetNFS3Simulation()) {
+                    auto const &s = sim->State();
+                    launch = NFS3::LaunchSkid(sim->TickCount(), s.powertrain.gear, s.inputs.normalizedThrottle,
+                                              car.GetSpeedKmHour(), s.powertrain.wheelspin, sim->Airborne());
+                }
                 for (unsigned wheel = 0; wheel < 4; ++wheel) {
                     if (auto simulation = car.GetNFS3Simulation()) {
                         auto const &state = simulation->State();
                         auto const &contact = simulation->WheelContacts()[wheel];
                         float const effect = NFS3::WheelEffectStrength(state.tires.frontSkid, state.tires.rearSkid, wheel,
                                                                        simulation->Airborne(), simulation->RoadAlignment());
-                        strength = std::max(strength, NFS3::TireSound(effect, contact.onPolygon, contact.surface,
+                        strength = std::max(strength, NFS3::TireSound(std::max(effect, launch), contact.onPolygon, contact.surface,
                                                                       unsigned(simulation->WeatherCondition())));
                     } else if (auto simulation = car.GetNFS4Simulation()) {
                         auto const &state = simulation->state;
