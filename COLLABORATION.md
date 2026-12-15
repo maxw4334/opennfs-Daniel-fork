@@ -67,6 +67,14 @@ renders a frame anywhere on a track; run it under `xvfb-run` with `LIBGL_ALWAYS_
 ## Reported issues
 
 - **OPEN for Claude — PS1 Empire City and Empire City (alternate), opening crate passage.**
+  **PC reference — Screenbits 2026-12-15_152048.mp4.** At 00:18–00:22
+  the yellow car lines up with the gap, drives between the stacks at 00:22–00:24,
+  turns right by the barricades at 00:25–00:28 and reaches the covered road
+  alongside another car at 00:29–00:32. Preserve this continuous route and
+  check the chase camera through the turn. Compare the PC collision polygons
+  and object references with the PS1 generated strips at these landmarks.
+  A wall spanning the entire opening would block the intended route.
+
   Screenbits 2026-12-15_151758.mp4, NFS3 physics, Normal, six rivals.
   Follow the opening right bend and turn left through the first gap between stacked
   wooden crates. Alternate selected at 00:08, entry 00:29–00:30, car and camera
