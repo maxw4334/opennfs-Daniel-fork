@@ -361,6 +361,25 @@ namespace OpenNFS::NFS3 {
             rows[i].rightLimit = taperedRight[i];
             left[i] = {center.x - unit.x * rows[i].leftLimit, center.y - unit.y * rows[i].leftLimit, center.z - unit.z * rows[i].leftLimit};
             right[i] = {center.x + unit.x * rows[i].rightLimit, center.y + unit.y * rows[i].rightLimit, center.z + unit.z * rows[i].rightLimit};
+            // PS1 right vectors are skewed up to ~24 degrees from forward where the road's cross-section
+            // is (Rocky Pass hairpins). The edges above keep that skew, but the physics converts velocity
+            // into and out of this frame and assumes it is orthonormal: a skewed frame added ~25% speed at
+            // each polygon crossing (Rocky Pass row 846: 70 -> 450 km/h with no input). Square it up,
+            // keeping normal and forward, and measure the limits along the squared right vector.
+            auto &F = rows[i].frame;
+            Vector3 const nrm{F[3], F[4], F[5]};
+            Vector3 fwd{F[6], F[7], F[8]};
+            float const fn = fwd.x * nrm.x + fwd.y * nrm.y + fwd.z * nrm.z;
+            fwd = {fwd.x - nrm.x * fn, fwd.y - nrm.y * fn, fwd.z - nrm.z * fn};
+            float const fl = std::sqrt(fwd.x * fwd.x + fwd.y * fwd.y + fwd.z * fwd.z);
+            if (fl < 1e-4f) continue;
+            fwd = {fwd.x / fl, fwd.y / fl, fwd.z / fl};
+            Vector3 sq{nrm.y * fwd.z - nrm.z * fwd.y, nrm.z * fwd.x - nrm.x * fwd.z, nrm.x * fwd.y - nrm.y * fwd.x};
+            float const along = sq.x * unit.x + sq.y * unit.y + sq.z * unit.z;
+            if (along < 0) sq = {-sq.x, -sq.y, -sq.z};
+            F = {sq.x, sq.y, sq.z, nrm.x, nrm.y, nrm.z, fwd.x, fwd.y, fwd.z};
+            rows[i].leftLimit *= std::abs(along);
+            rows[i].rightLimit *= std::abs(along);
         }
         // Same containment test the road search uses (0x0041e990), to pick a winding it accepts.
         auto contains = [](Vector3 const &p, std::array<Vector3, 4> const &v) {

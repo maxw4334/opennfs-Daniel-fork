@@ -114,7 +114,7 @@ int main(int argc, char **argv) {
             float const height = (p.x - cx) * row.frame[3] + (p.y - cy) * row.frame[4] + (p.z - cz) * row.frame[5];
             worstOutside = std::max({worstOutside, lateral - row.rightLimit, -row.leftLimit - lateral});
             worstBelow = std::min(worstBelow, height);
-            if ((tick % (straight ? 16 : 64)) == 0)
+            if ((tick % (std::getenv("ONFS_PROBE_EVERY") ? std::max(1, std::atoi(std::getenv("ONFS_PROBE_EVERY"))) : (straight ? 16 : 64))) == 0)
                 std::cout << tick << ',' << p.x << ',' << p.y << ',' << p.z << ',' << s.motion.velocity.x << ',' << s.motion.velocity.y
                           << ',' << s.motion.velocity.z << ',' << s.powertrain.rpm << ',' << s.powertrain.gear << ','
                           << simulation.Contact().row << ',' << simulation.Contact().surface << ',' << simulation.Airborne() << ',' << lateral << ','

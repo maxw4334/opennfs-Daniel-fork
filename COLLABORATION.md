@@ -163,3 +163,17 @@ Compare with the visible deck and check row transitions in
 - **Sweep:** 144 straight runs from 8 start rows x 2 lanes on all 9 PS1 tracks: no wall escapes, no
   speed spikes. `NFS3DriveProbe ... --ps1` with ONFS_PROBE_START_ROW / ONFS_PROBE_LATERAL / ONFS_PROBE_STRAIGHT.
 - Still open: Atlantica needs an in-game retest; opponent bunching is AI, not this adapter.
+
+#### Claude, 2026-12-15: PS1 speed spikes fixed (build 19)
+
+- **Cause:** PS1 virtual-road "right" vectors are skewed up to 24 degrees from "forward" on 48 Rocky Pass
+  rows (and tight bends elsewhere). The NFS3 road response converts velocity into and out of the row
+  frame assuming it is orthonormal, so each strip crossing added ~25% speed (Rocky Pass row 846:
+  70 -> 450 km/h with no input; the AI's 434-451 km/h peaks on PS1 Hometown were the same bug).
+  `RoadsFromVirtualRoad` now squares the physics frame (keeps normal and forward) while the strip
+  edges keep the drawn skew; limits are measured along the squared right vector.
+- **AI pace, PS1 Hometown, 120 s, seven rivals (`RaceSceneProbe ps1 zzztr00a diab 0 day ... ai`):**
+  Easy (0.3) avg 94 / peak 185 km/h; Normal (0.65) avg 107 / peak 193; Hard (1.0) avg 118 / peak 200.
+  Zero resets at every level. PC Hometown (before this change, unaffected by it): 91 / 100 / 109 avg.
+- **Sweep:** 144 runs, no wall escapes or speed spikes; 3 low-speed dips of 0.1-0.4 m below the surface
+  on zzztr06a/07a remain (cosmetic). NFS3DriveProbe gains `ONFS_PROBE_EVERY=n` (print every n ticks).
