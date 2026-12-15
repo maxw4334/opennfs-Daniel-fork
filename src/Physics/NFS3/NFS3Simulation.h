@@ -24,6 +24,12 @@ namespace OpenNFS::NFS3 {
         void SetWeather(Weather weather) { m_environment.weather = weather; }
         void DisableAutomaticReverse() { m_parameters.directionAssist = false; }
         void Tick(DriverInput const &input, int requestedGear, bool handbrake);
+        // Drained by presentation on the game thread once per frame.
+        float TakeImpact() const {
+            float value = m_impact;
+            m_impact = 0;
+            return value;
+        }
         void BeginTick(DriverInput const &input, int requestedGear, bool handbrake);
         void ResolveRoadCollisions();
         void FinishTick();
@@ -56,6 +62,8 @@ namespace OpenNFS::NFS3 {
         [[nodiscard]] Weather WeatherCondition() const { return m_environment.weather; }
 
       private:
+        mutable float m_impact{};
+        void RecordImpact(Vector3 before);
         void UpdateContact();
         void UpdateRoadAlignment();
         void UpdateWheelContacts();

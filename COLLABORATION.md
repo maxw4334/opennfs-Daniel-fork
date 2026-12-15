@@ -66,6 +66,9 @@ renders a frame anywhere on a track; run it under `xvfb-run` with `LIBGL_ALWAYS_
 
 ## Reported issues
 
+- **PC Redrock Ridge, 170220, 00:24–00:26.** The first tunnel roof is already tilted before the yellow Camaro reaches it. Retest with four same-class rivals on Hard. The new size guard keeps broad dynamic scenery static. Confirm the span stays up and nearby small props still move. If it persists, inspect the affected object ID, transform and animation.
+- **Aquatica PC reference, 170715.** Launch squeal at 00:05–00:06. Rival remains in contention through the tunnel at 00:15–00:20 with the player at roughly 120 mph by 00:20. Compare the latest racing line on the same course with one rival, recording the gap at the tunnel exit. Player reports easy opponents on PC and PS1. At 00:24–00:27 impacts and tire squeals are distinct. Check the new synthetic impact fallback and louder skid mix against this sequence.
+
 - **OPEN for Claude — PS1 Empire City and Empire City (alternate), opening crate passage.**
   **PC reference — Screenbits 2026-12-15_152048.mp4.** At 00:18–00:22
   the yellow car lines up with the gap, drives between the stacks at 00:22–00:24,

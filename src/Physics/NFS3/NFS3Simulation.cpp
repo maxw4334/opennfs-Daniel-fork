@@ -26,6 +26,7 @@ namespace OpenNFS::NFS3 {
         m_position = position;
         m_basis = basis;
         m_state = {};
+        m_impact = 0;
         m_state.powertrain.rpm = m_parameters.powertrain.minimumRPM;
         m_contact = {};
         m_wheelContacts = {};
@@ -192,9 +193,16 @@ namespace OpenNFS::NFS3 {
         return {m_position, m_basis, m_body.halfExtents, m_state.motion, m_body.mass, m_body.inverseMass, m_body.rotationInertia,
                 m_airborne, 0};
     }
+    void Simulation::RecordImpact(Vector3 before) {
+        auto const &v = m_state.motion.velocity;
+        // Only contact resolution contributes, excluding steering, gear shifts and braking.
+        if (RaceRunning()) m_impact = std::max(m_impact, std::hypot(v.x-before.x, v.z-before.z));
+    }
     void Simulation::ApplyCollisionState(CollisionVehicle const &state) {
         m_position = state.position;
+        auto const before = m_state.motion.velocity;
         m_state.motion = state.motion;
+        RecordImpact(before);
         m_airborne = state.airborne;
     }
     void Simulation::BeginTick(DriverInput const &input, int requestedGear, bool handbrake) {
@@ -221,6 +229,7 @@ namespace OpenNFS::NFS3 {
         }
     }
     void Simulation::ResolveRoadCollisions() {
+        auto const before = m_state.motion.velocity;
         if (IsHandlingTick()) {
             auto const &row = (*m_roads)[m_contact.row];
             unsigned const flags = m_contact.onPolygon ? row.polygons[m_contact.polygon].flags : 1;
@@ -234,6 +243,7 @@ namespace OpenNFS::NFS3 {
                 m_state.motion.localVelocity = InverseTransform(m_state.motion.velocity, m_environment.roadBasis);
                 m_state.slipRatio = m_state.tires.frontSkid = m_state.tires.rearSkid = 0;
             }
+            RecordImpact(before);
             ConstrainRoadBounds(m_position, m_basis, m_body.halfExtents, (*m_roads)[m_contact.row]);
         }
     }
