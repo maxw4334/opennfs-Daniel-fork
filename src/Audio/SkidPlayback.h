@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioOutput.h"
+#include "NFS3/Impact.h"
 #include "NFS4/BankSampleVoice.h"
 #include "NFS4/MiddlewareClock.h"
 #include <atomic>
@@ -32,6 +33,7 @@ namespace OpenNFS {
             auto const pan = static_cast<std::uint16_t>(static_cast<int>(std::clamp(lateral, -1.f, 1.f) * 16384.f));
             m_controls[car].store(volume | (std::uint32_t(pan) << 16), std::memory_order_relaxed);
         }
+        void ImpactSound(float delta, float distance) { m_impact.Post(delta, distance); }
         void Render(std::span<float> stereo) noexcept override {
             std::fill(stereo.begin(), stereo.end(), 0.f);
             std::size_t offset = 0;
@@ -48,14 +50,16 @@ namespace OpenNFS {
                     auto const control = m_controls[car].load(std::memory_order_relaxed);
                     m_levels[car] += (float(control & 255) - m_levels[car]) * smoothing;
                     m_voices[car].SetControls({int(m_levels[car]), 4096, 64, static_cast<std::uint16_t>(control >> 16)});
-                    m_voices[car].Mix(block, OutputRate, .18f);
+                    m_voices[car].Mix(block, OutputRate, .24f);
                 }
                 offset += frames;
                 m_untilEnvelope -= static_cast<unsigned>(frames);
             }
+            m_impact.Mix(stereo);
         }
 
       private:
+        NFS3::Impact m_impact;
         NFS4::BankSample m_sample;
         std::size_t m_count;
         std::unique_ptr<std::atomic<std::uint32_t>[]> m_controls;

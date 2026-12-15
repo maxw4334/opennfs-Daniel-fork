@@ -1,4 +1,5 @@
 #include "Track.h"
+#include "NFS3Prop.h"
 
 #include "Common/TextureUtils.h"
 
@@ -35,6 +36,9 @@ namespace OpenNFS {
         perTrackblockEntities.resize(m_assets.trackBlocks.size());
         for (auto &trackBlock : m_assets.trackBlocks) {
             for (auto &trackObject : trackBlock.objects) {
+                if (m_assets.nfsVersion == NFSVersion::NFS_3 && trackObject.dynamic &&
+                    IsStructuralSpan(trackObject.geometry.m_vertices))
+                    trackObject.dynamic = false;
                 // Animated entities go to the global vector
                 auto &entityList{trackObject.animKeyframes.empty() ? perTrackblockEntities.at(trackBlock.id) : globalEntities};
                 entityList.emplace_back(std::make_shared<Entity>(trackObject));

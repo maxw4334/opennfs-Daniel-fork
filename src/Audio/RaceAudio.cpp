@@ -348,6 +348,7 @@ namespace OpenNFS {
                 }
                 auto const offset = car.carBodyModel.position - activeCamera.position;
                 float const distance = glm::length(offset);
+                if (auto sim = car.GetNFS3Simulation()) m_skidAudio->ImpactSound(sim->TakeImpact(), distance);
                 m_skidAudio->Update(index, strength, distance, distance > .001f ? glm::dot(offset, right) / distance : 0.f);
             }
         }
