@@ -33,7 +33,37 @@ int main(int argc, char **argv) {
         auto body = Physics::PrepareBody(car.physicsData.mass, {half.x, half.y, half.z});
         body.suspensionStiffness = car.physicsData.originalSuspensionStiffness;
         Physics::Simulation simulation(Physics::ParametersFromCarp(car.physicsData, std::getenv("ONFS_PROBE_AUTO") ? Physics::Transmission::Automatic : Physics::Transmission::Manual, body.inverseYawInertia),
-                                       body, roads);
+                                       body, roads, std::getenv("ONFS_PROBE_COUNTDOWN") != nullptr);
+        if (auto const *pp = std::getenv("ONFS_PROBE_POLYS")) {
+            unsigned from = 0, to = 0; std::sscanf(pp, "%u-%u", &from, &to);
+            for (unsigned r = from; r <= to && r < roads->size(); ++r) {
+                auto const &row = (*roads)[r];
+                float const cx = row.center[0] / 65536.f, cy = row.center[1] / 65536.f, cz = row.center[2] / 65536.f;
+                std::cout << "row " << r << ':';
+                for (auto const &poly : row.polygons) {
+                    float lo = 1e9, hi = -1e9, ymax = -1e9;
+                    for (auto const &v : poly.vertices) { float const l = (v.x - cx) * row.frame[0] + (v.z - cz) * row.frame[2]; lo = std::min(lo, l); hi = std::max(hi, l); ymax = std::max(ymax, v.y - cy); }
+                    std::printf(" [%.1f..%.1f f%02x ny%.2f h%.2f]", lo, hi, poly.flags, poly.frame[4], ymax);
+                }
+                std::cout << '\n';
+            }
+            return 0;
+        }
+        if (auto const *ob = std::getenv("ONFS_PROBE_OBSTACLES")) {
+            unsigned from = 0, to = 0; std::sscanf(ob, "%u-%u", &from, &to);
+            for (unsigned r = from; r <= to && r < roads->size(); ++r) {
+                auto const &row = (*roads)[r]; if (!row.obstacles) continue;
+                float const cx = row.center[0] / 65536.f, cz = row.center[2] / 65536.f;
+                for (auto const &o : *row.obstacles) {
+                    float const lat = (o.position.x - cx) * row.frame[0] + (o.position.z - cz) * row.frame[2];
+                    float const fwd = (o.position.x - cx) * row.frame[6] + (o.position.z - cz) * row.frame[8];
+                    if (std::getenv("ONFS_PROBE_AT")) { float ax=0,az=0; std::sscanf(std::getenv("ONFS_PROBE_AT"), "%f:%f", &ax, &az);
+                        std::cout << "near row " << r << " d " << std::hypot(o.position.x-ax, o.position.z-az) << " radius " << o.radius << " type " << int(o.type) << " y " << o.position.y << '\n'; continue; }
+                    if (std::abs(fwd) < 4) std::cout << "obstacle row " << r << " lateral " << lat << " radius " << o.radius << " type " << int(o.type) << '\n';
+                }
+            }
+            return 0;
+        }
         // ONFS_PROBE_START_ROW starts the run further along the road (e.g. just before a bridge).
         std::size_t startRow = 0;
         if (auto const *env = std::getenv("ONFS_PROBE_START_ROW")) startRow = std::stoul(env) % roads->size();
@@ -87,7 +117,8 @@ int main(int argc, char **argv) {
                 int value = 0, from = 0, to = 0;
                 if (std::sscanf(env, "%d:%d:%d", &value, &from, &to) == 3 && tick >= from && tick < to) steer = value;
             }
-            simulation.Tick({static_cast<std::uint8_t>(tick < throttleTicks ? 255 : 0), static_cast<std::uint8_t>(tick >= throttleTicks ? 255 : 0), steer}, 2,
+            int const throttleFrom = std::getenv("ONFS_PROBE_THROTTLE_FROM") ? std::atoi(std::getenv("ONFS_PROBE_THROTTLE_FROM")) : 0;
+            simulation.Tick({static_cast<std::uint8_t>(tick < throttleTicks && tick >= throttleFrom ? 255 : 0), static_cast<std::uint8_t>(tick >= throttleTicks ? 255 : 0), steer}, 2,
                             turning);
             if (skids) {
                 for (unsigned wheel = 0; wheel < 4; ++wheel) {
@@ -119,7 +150,7 @@ int main(int argc, char **argv) {
                           << ',' << s.motion.velocity.z << ',' << s.powertrain.rpm << ',' << s.powertrain.gear << ','
                           << simulation.Contact().row << ',' << simulation.Contact().surface << ',' << simulation.Airborne() << ',' << lateral << ','
                           << row.leftLimit << ',' << row.rightLimit << ',' << height << ',' << simulation.Contact().polygon << ','
-                          << simulation.Contact().onPolygon << ',' << simulation.Contact().outsideEdges << '\n';
+                          << simulation.Contact().onPolygon << ',' << simulation.Contact().outsideEdges << ',' << s.tires.rearSkid << ',' << s.powertrain.wheelspin << '\n';
         }
         std::cout << "max_outside_walls_m=" << worstOutside << " lowest_below_road_m=" << worstBelow << '\n';
         if (skids) {

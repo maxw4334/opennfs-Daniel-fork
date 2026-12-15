@@ -1,3 +1,4 @@
+#include <set>
 #include "RacerAgent.h"
 
 #include "../../Physics/Car.h"
@@ -68,9 +69,42 @@ namespace OpenNFS {
 
     void RacerAgent::_Drive() {
         DriverObservation observation;
-        if (vehicle->GetNFS3Simulation()) {
+        if (auto const *simulation = vehicle->GetNFS3Simulation()) {
             observation.driverId = m_racerID;
             observation.traffic = traffic;
+            if (!m_obstaclesGathered) {
+                m_obstaclesGathered = true;
+                std::set<void const *> seen;
+                for (auto const &row : simulation->Roads()) {
+                    if (!row.obstacles || !seen.insert(row.obstacles.get()).second) continue;
+                    // NFS3 physics space mirrors OpenNFS world space on X.
+                    for (auto const &object : *row.obstacles)
+                        m_obstacles.emplace_back(-object.position.x, object.position.y, object.position.z, object.radius);
+                }
+                // Solid or non-road floor polygons inside the walls (closed-off lanes, islands).
+                auto const &rows = simulation->Roads();
+                m_blockedSpans.resize(rows.size());
+                for (std::size_t r = 0; r < rows.size(); ++r) {
+                    auto const &row = rows[r];
+                    float const cx = row.center[0] / 65536.f, cz = row.center[2] / 65536.f;
+                    for (auto const &polygon : row.polygons) {
+                        unsigned const surface = polygon.flags & 0xf;
+                        // Flat floor polygons only; walls and banks stand at the road limits anyway.
+                        if ((surface != 0 && surface != 0xe) || polygon.frame[4] < .7f) continue;
+                        float lo = 1e9f, hi = -1e9f;
+                        glm::vec2 loPoint{}, hiPoint{};
+                        for (auto const &v : polygon.vertices) {
+                            float const lateral = (v.x - cx) * row.frame[0] + (v.z - cz) * row.frame[2];
+                            if (lateral < lo) { lo = lateral; loPoint = {-v.x, v.z}; }
+                            if (lateral > hi) { hi = lateral; hiPoint = {-v.x, v.z}; }
+                        }
+                        if (hi > -row.leftLimit && lo < row.rightLimit)
+                            m_blockedSpans[r].emplace_back(loPoint.x, loPoint.y, hiPoint.x, hiPoint.y);
+                    }
+                }
+            }
+            observation.obstacles = m_obstacles;
+            if (m_blockedSpans.size() == m_track->Assets().virtualRoad.size()) observation.blockedSpans = m_blockedSpans;
         }
         observation.state = m_recovery.State();
         observation.maximumSteer = vehicle->assetData.physicsData.steeringClamp;

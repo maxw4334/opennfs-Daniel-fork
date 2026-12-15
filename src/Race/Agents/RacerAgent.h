@@ -35,6 +35,9 @@ namespace OpenNFS {
 
         // Identity and tracking
         uint32_t m_racerID = 0;
+        std::vector<glm::vec4> m_obstacles;
+        bool m_obstaclesGathered{};
+        std::vector<std::vector<glm::vec4>> m_blockedSpans;
         std::mt19937 m_resetRandom;
     };
 } // namespace OpenNFS

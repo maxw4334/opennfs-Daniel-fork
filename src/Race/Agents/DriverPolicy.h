@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <span>
+#include <vector>
 
 namespace OpenNFS {
     enum class RacerState {
@@ -24,6 +25,11 @@ namespace OpenNFS {
         Gear currentGear{Gear::NEUTRAL};
         unsigned driverId{};
         std::span<RaceContact const> traffic;
+        // Fixed collidable track objects (posts, poles) in world space: xyz and radius.
+        std::span<glm::vec4 const> obstacles;
+        // Per road row: solid or non-road floor polygons inside the walls (e.g. closed-off lanes),
+        // as their two cross-road extremes in world space (x, z, x, z).
+        std::span<std::vector<glm::vec4> const> blockedSpans;
     };
     struct DriverDecision {
         VehicleControls controls;
@@ -70,7 +76,9 @@ namespace OpenNFS {
             // follower and its speed limits alone.
             bool const racing = view.driverId && view.explicitReverseGear;
             float const pace = racing ? std::clamp((m_skill - .3f) / .7f, 0.f, 1.f) : 0.f;
-            float const LateralAcceleration = (4.5f + 5.f * m_skill + 3.6f * pace) * (1.f + .105f * trait(7));
+            // The racing line (below) keeps rivals off solid surfaces and posts, so Normal and Hard can
+            // carry more of the car's grip: +15% / +30% over the centre-line driver.
+            float const LateralAcceleration = (4.5f + 5.f * m_skill + 3.6f * pace) * (1.f + .3f * pace) * (1.f + .105f * trait(7));
             float const BrakingAcceleration = (6.f + 4.f * m_skill) * (1.f + .14f * trait(3));
             float const CruiseSpeed = 90.f;                            // the car's own top speed limits first
             constexpr float MinimumLookahead = 5.f, MaximumLookahead = 24.f, LookaheadSeconds = .65f;
@@ -87,7 +95,13 @@ namespace OpenNFS {
             unsigned const row = view.roadRow % count;
             // The asset loader supplies a safe driving path independently of
             // the reference line used for road indexing and collision data.
-            auto roadPoint = [&](unsigned index) { return view.road[index].position + view.road[index].drivingLineOffset; };
+            if (view.driverId && m_racingLine.size() != count) BuildRacingLine(view.road, view.obstacles, view.blockedSpans);
+            auto lineOffset = [&](unsigned index) {
+                auto offset = view.road[index].drivingLineOffset;
+                if (index < m_racingLine.size()) offset += m_racingLine[index];
+                return offset;
+            };
+            auto roadPoint = [&](unsigned index) { return view.road[index].position + lineOffset(index); };
             auto const segment = roadPoint((row + 1) % count) - roadPoint(row);
             float const lengthSquared = glm::dot(segment, segment);
             float const fraction =
@@ -124,7 +138,7 @@ namespace OpenNFS {
                         low = high = 0;
                         break;
                     }
-                    float bias = glm::dot(point.drivingLineOffset, glm::normalize(flat(point.right)));
+                    float bias = glm::dot(lineOffset(i), glm::normalize(flat(point.right)));
                     low = std::max(low, std::min(0.f, 1.65f - glm::length(point.leftWall) - bias));
                     high = std::min(high, std::max(0.f, glm::length(point.rightWall) - 1.65f - bias));
                     if (i == result.targetRow) break;
@@ -190,6 +204,92 @@ namespace OpenNFS {
         }
 
       private:
+        // A corner-cutting line: the road centre relaxed toward its neighbours (a discrete
+        // minimum-curvature line) inside the walls, so rivals use the width of the road through bends
+        // instead of tracing the centre line. Offsets are horizontal, along each row's right vector.
+        void BuildRacingLine(std::span<LibOpenNFS::TrackVRoad const> road, std::span<glm::vec4 const> obstacles,
+                             std::span<std::vector<glm::vec4> const> blockedSpans) {
+            std::size_t const n = road.size();
+            m_racingLine.assign(n, glm::vec3(0));
+            if (n < 16) return;
+            constexpr float Margin = 2.6f; // half a car plus room for traffic and errors
+            std::vector<glm::vec3> right(n), base(n);
+            std::vector<float> low(n), high(n), offset(n, 0.f);
+            for (std::size_t i = 0; i < n; ++i) {
+                glm::vec3 r{road[i].right.x, 0, road[i].right.z};
+                float const length = glm::length(r);
+                right[i] = length > .1f ? r / length : glm::vec3(0);
+                base[i] = road[i].position + road[i].drivingLineOffset;
+                float const bias = glm::dot(road[i].drivingLineOffset, right[i]);
+                low[i] = std::min(0.f, Margin - glm::length(road[i].leftWall) - bias);
+                high[i] = std::max(0.f, glm::length(road[i].rightWall) - Margin - bias);
+                if (length <= .1f) low[i] = high[i] = 0;
+            }
+            // Use only width that persists: a wall that jumps out for a few rows usually bounds a
+            // verge, car park or junction (PC Hometown row 308: 10 -> 33 m), not racing surface.
+            {
+                constexpr int Window = 6;
+                auto const rawLow = low, rawHigh = high;
+                for (std::size_t i = 0; i < n; ++i)
+                    for (int d = -Window; d <= Window; ++d) {
+                        std::size_t const j = (i + n + d) % n;
+                        low[i] = std::max(low[i], std::min(0.f, rawLow[j]));
+                        high[i] = std::min(high[i], std::max(0.f, rawHigh[j]));
+                    }
+            }
+            // Hazards are no-go intervals across each row: solid surface polygons (closed-off lanes) and
+            // fixed objects (posts), widened by a car's half-width plus margin. During smoothing a point
+            // inside one moves to its nearer edge, so the line commits to one side of a hazard rather
+            // than choosing per row (which made a slalom on Redrock Ridge).
+            std::vector<std::vector<glm::vec2>> blocked(n);
+            if (blockedSpans.size() == n)
+                for (std::size_t i = 0; i < n; ++i) {
+                    if (right[i] == glm::vec3(0)) continue;
+                    // Neighbouring rows' polygons too: rows are skewed and the car looks ahead.
+                    for (int d = -2; d <= 2; ++d)
+                        for (auto const &span : blockedSpans[(i + n + d) % n]) {
+                            float const a = glm::dot(glm::vec3(span.x, base[i].y, span.y) - base[i], right[i]);
+                            float const b = glm::dot(glm::vec3(span.z, base[i].y, span.w) - base[i], right[i]);
+                            blocked[i].emplace_back(std::min(a, b) - 1.9f, std::max(a, b) + 1.9f);
+                        }
+                }
+            for (auto const &object : obstacles) {
+                glm::vec3 const p{object.x, object.y, object.z};
+                for (std::size_t i = 0; i < n; ++i) {
+                    if (right[i] == glm::vec3(0)) continue;
+                    glm::vec3 const d = p - base[i];
+                    glm::vec3 const along = glm::normalize(glm::cross(right[i], glm::vec3(0, 1, 0)));
+                    if (std::abs(glm::dot(d, along)) > 7.f || std::abs(d.y) > 6.f) continue;
+                    float const lateral = glm::dot(d, right[i]);
+                    float const clear = 2.2f + object.w;
+                    blocked[i].emplace_back(lateral - clear, lateral + clear);
+                }
+            }
+            auto avoid = [&](std::size_t i, float value) {
+                for (int pass = 0; pass < 3; ++pass) // merged hazards can push into each other
+                    for (auto const &span : blocked[i]) {
+                        if (value <= span.x || value >= span.y) continue;
+                        bool const leftFits = span.x >= low[i], rightFits = span.y <= high[i];
+                        if (leftFits && (!rightFits || value - span.x < span.y - value)) value = span.x;
+                        else if (rightFits) value = span.y;
+                    }
+                return value;
+            };
+            // A point-to-point road must not be smoothed across its two ends.
+            bool const closed = glm::distance(road.front().position, road.back().position) < 50.f;
+            auto point = [&](std::size_t i) { return base[i] + right[i] * offset[i]; };
+            for (int iteration = 0; iteration < 600; ++iteration) {
+                int const reach = iteration < 400 ? 4 : 2; // wide first for long bends, then local
+                for (std::size_t i = 0; i < n; ++i) {
+                    if (!closed && (i < std::size_t(reach) || i + reach >= n)) continue;
+                    auto const a = point((i + n - reach) % n), b = point((i + reach) % n);
+                    float const target = glm::dot((a + b) * .5f - base[i], right[i]);
+                    offset[i] = avoid(i, std::clamp(offset[i] + (target - offset[i]) * .5f, low[i], high[i]));
+                }
+            }
+            for (std::size_t i = 0; i < n; ++i) m_racingLine[i] = right[i] * offset[i];
+        }
+        std::vector<glm::vec3> m_racingLine;
         float m_skill;
     };
 } // namespace OpenNFS

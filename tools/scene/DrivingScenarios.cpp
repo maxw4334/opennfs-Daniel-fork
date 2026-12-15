@@ -86,7 +86,10 @@ namespace OpenNFS::Tools {
                     float const lateral = glm::dot(pos - road.position, glm::normalize(road.right));
                     std::cout << "trace t=" << tick / 64.f << " row=" << r << " kmh=" << racer->vehicle->GetSpeedKmHour()
                               << " lateral=" << lateral << " height=" << pos.y - road.position.y << " walls=-"
-                              << glm::length(road.leftWall) << "/+" << glm::length(road.rightWall) << '\n';
+                              << glm::length(road.leftWall) << "/+" << glm::length(road.rightWall);
+                    if (auto const *sim = racer->vehicle->GetNFS3Simulation())
+                        std::cout << " gear=" << sim->State().powertrain.gear << " rpm=" << sim->State().powertrain.rpm;
+                    std::cout << '\n';
                 }
             }
         }

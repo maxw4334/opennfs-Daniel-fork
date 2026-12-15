@@ -31,6 +31,7 @@ namespace OpenNFS::NFS3 {
             return (m_tick & 1) == 0;
         }
         [[nodiscard]] bool RaceRunning() const { return m_tick >= 512; }
+        [[nodiscard]] std::vector<RoadRow> const &Roads() const { return *m_roads; }
         [[nodiscard]] CollisionVehicle CollisionState() const;
         void ApplyCollisionState(CollisionVehicle const &state);
         [[nodiscard]] Vector3 const &Position() const {
