@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <set>
 #include "RacerAgent.h"
 
@@ -95,10 +96,21 @@ namespace OpenNFS {
                 for (std::size_t r = 0; r < rows.size(); ++r) {
                     auto const &row = rows[r];
                     float const cx = row.center[0] / 65536.f, cz = row.center[2] / 65536.f;
+                    // NFS3 paved surfaces (those that squeal); others are verges, dirt or grass.
+                    auto paved = [](unsigned surface) {
+                        return surface == 1 || surface == 4 || surface == 7 || surface == 10 || surface == 11 || surface == 12;
+                    };
+                    bool const hasPaving = std::any_of(row.polygons.begin(), row.polygons.end(),
+                                                       [&](auto const &p) { return paved(p.flags & 0xf) && p.frame[4] >= .7f; });
                     for (auto const &polygon : row.polygons) {
                         unsigned const surface = polygon.flags & 0xf;
                         // Flat floor polygons only; walls and banks stand at the road limits anyway.
-                        if ((surface != 0 && surface != 0xe) || polygon.frame[4] < .7f) continue;
+                        if (polygon.frame[4] < .7f) continue;
+                        bool const solid = surface == 0 || surface == 0xe;
+                        // Unpaved verges (Aquatica row 409: a grass shoulder with roadside objects) are
+                        // avoided where the row has paving; the policy's 1.9 m margin is cut to ~1 m for flat ones.
+                        bool const verge = !solid && hasPaving && !paved(surface);
+                        if (!solid && !verge) continue;
                         float lo = 1e9f, hi = -1e9f;
                         glm::vec2 loPoint{}, hiPoint{};
                         for (auto const &v : polygon.vertices) {
@@ -106,12 +118,27 @@ namespace OpenNFS {
                             if (lateral < lo) { lo = lateral; loPoint = {-v.x, v.z}; }
                             if (lateral > hi) { hi = lateral; hiPoint = {-v.x, v.z}; }
                         }
+                        if (verge && polygon.frame[4] >= .95f) {
+                            // Flat verges: shrink 0.9 m from each end (unless too narrow to matter). Banks
+                            // keep the full margin (PC Rocky Pass row 338: a car climbed one and rolled).
+                            if (hi - lo < 2.f) continue;
+                            glm::vec2 const dir = (hiPoint - loPoint) / std::max(glm::length(hiPoint - loPoint), .001f);
+                            loPoint += dir * .9f;
+                            hiPoint -= dir * .9f;
+                        }
                         if (hi > -row.leftLimit && lo < row.rightLimit)
                             m_blockedSpans[r].emplace_back(loPoint.x, loPoint.y, hiPoint.x, hiPoint.y);
                     }
                 }
             }
             observation.obstacles = m_obstacles;
+            // Normal and Hard rivals get the original game's assisted grip, as NFS3's computer cars may: the owner
+            // found Hard far too easy even once rivals drove a clean racing line at the car's limit.
+            if (!m_assistDecided) {
+                m_assistDecided = true;
+                if (Config::get().race.aiSkill >= .6f) vehicle->GetNFS3Simulation()->SetAssistedGrip(true);
+            }
+            observation.assistedGrip = simulation->AssistedGrip();
             if (m_blockedSpans.size() == m_track->Assets().virtualRoad.size()) observation.blockedSpans = m_blockedSpans;
         }
         observation.state = m_recovery.State();

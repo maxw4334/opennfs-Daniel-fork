@@ -216,3 +216,16 @@ Compare with the visible deck and check row transitions in
   118 -> 145, PC Redrock Ridge 54 -> 124, PC trk002 107 -> 127, PS1 Rocky Pass 131 -> 134, PS1 Empire
   134. Normal: PC Hometown 109, PS1 Hometown 128. Zero resets on every run.
 - Next for Claude: the PS1 Empire City crate passage above.
+
+#### Claude, 2026-12-15: rivals off verges, assisted grip (build 21)
+
+- Owner's Aquatica PC video: rivals far slower than the original's. Ours had no stalls left but ran on
+  unpaved verges (Aquatica row 409, objects on the grass) and climbed a bank on PC Rocky Pass (row 338).
+  The racing line now avoids unpaved floor polygons where a row has paving (1 m margin on flat verges,
+  full margin on banks).
+- Normal and Hard rivals get the original's assisted grip (`Simulation::SetAssistedGrip`: surface
+  grip and front downforce x1.41); their planner assumes 1.25x grip with it. Easy unchanged.
+- `ONFS_AI_DEBUG=1` prints driver 1's speed plan in RaceSceneProbe.
+- **120 s, single rival, average km/h, Hard / Normal:** PC Hometown 141 / 122, PS1 Hometown 157 / 137,
+  PC Aquatica 123 / 105 (was 108 / 76), PC Redrock 132 / 114, PC Rocky Pass 127 / 107, PC Atlantica 135,
+  PC Lost Canyons 135, PC Empire 128, PS1 Rocky Pass 145 / 125, PS1 Empire 142. Zero resets on all runs.

@@ -22,6 +22,9 @@ namespace OpenNFS::NFS3 {
                    bool includeCountdown = false);
         void Reset(Vector3 const &position, Matrix3 const &basis);
         void SetWeather(Weather weather) { m_environment.weather = weather; }
+        // The original's assisted grip (surface grip and front downforce x1.41), used for hard rivals.
+        void SetAssistedGrip(bool assisted) { m_environment.assistedGrip = assisted; }
+        [[nodiscard]] bool AssistedGrip() const { return m_environment.assistedGrip; }
         void DisableAutomaticReverse() { m_parameters.directionAssist = false; }
         void Tick(DriverInput const &input, int requestedGear, bool handbrake);
         void BeginTick(DriverInput const &input, int requestedGear, bool handbrake);

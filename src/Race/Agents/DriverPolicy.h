@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <span>
+#include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 namespace OpenNFS {
@@ -30,6 +32,7 @@ namespace OpenNFS {
         // Per road row: solid or non-road floor polygons inside the walls (e.g. closed-off lanes),
         // as their two cross-road extremes in world space (x, z, x, z).
         std::span<std::vector<glm::vec4> const> blockedSpans;
+        bool assistedGrip{}; // the car's physics gives it the original's x1.41 assisted grip
     };
     struct DriverDecision {
         VehicleControls controls;
@@ -78,7 +81,7 @@ namespace OpenNFS {
             float const pace = racing ? std::clamp((m_skill - .3f) / .7f, 0.f, 1.f) : 0.f;
             // The racing line (below) keeps rivals off solid surfaces and posts, so Normal and Hard can
             // carry more of the car's grip: +15% / +30% over the centre-line driver.
-            float const LateralAcceleration = (4.5f + 5.f * m_skill + 3.6f * pace) * (1.f + .3f * pace) * (1.f + .105f * trait(7));
+            float const LateralAcceleration = (4.5f + 5.f * m_skill + 3.6f * pace) * (1.f + .3f * pace) * (view.assistedGrip ? 1.25f : 1.f) * (1.f + .105f * trait(7));
             float const BrakingAcceleration = (6.f + 4.f * m_skill) * (1.f + .14f * trait(3));
             float const CruiseSpeed = 90.f;                            // the car's own top speed limits first
             constexpr float MinimumLookahead = 5.f, MaximumLookahead = 24.f, LookaheadSeconds = .65f;
@@ -212,6 +215,11 @@ namespace OpenNFS {
             }
             if (view.explicitReverseGear && view.currentGear == Gear::REVERSE)
                 controls.gear = Gear::GEAR_1;
+            // ONFS_AI_DEBUG=1 prints the speed plan (driver 1 only) for tuning with RaceSceneProbe.
+            static bool const debug = std::getenv("ONFS_AI_DEBUG") != nullptr;
+            if (debug && view.driverId == 1)
+                std::printf("aidbg row %u v %.0f want %.0f traffic %.0f throttle %.2f brake %.2f steer %.2f\n", row, speed * 3.6f,
+                            desiredSpeed * 3.6f, trafficLimit * 3.6f, *controls.throttleAxis, *controls.brakeAxis, *controls.steeringAngle);
             return result;
         }
 
