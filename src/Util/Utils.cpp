@@ -105,6 +105,7 @@ namespace OpenNFS::Utils {
     }
 
     std::vector<NfsAssetList> PopulateAssets() {
+        LOG(INFO) << "PC track filter v1 enabled";
         std::vector<NfsAssetList> installedNFS;
 
         path basePath(RESOURCE_PATH);
