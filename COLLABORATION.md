@@ -66,6 +66,20 @@ renders a frame anywhere on a track; run it under `xvfb-run` with `LIBGL_ALWAYS_
 
 ## Reported issues
 
+- **OPEN for Claude — PS1 Empire City and Empire City (alternate), opening crate passage.**
+  Screenbits 2026-12-15_151758.mp4, NFS3 physics, Normal, six rivals.
+  Follow the opening right bend and turn left through the first gap between stacked
+  wooden crates. Alternate selected at 00:08, entry 00:29–00:30, car and camera
+  intersect the crate area around 00:31–00:33, retry 00:37–00:42. Standard selected
+  at 01:30.45, entry 01:47–01:48, car at wall 01:49–01:50, camera loses car
+  at 01:51–01:54. Owner reports the same symptom as Hometown's covered bridges.
+  Please trace car position separately from camera clipping. Compare raw wall limits,
+  DrivableExtents, final tapered widths, selected road row and ceiling flags across
+  the gap. DrivableExtents ignores vertical faces and can follow continuous paving
+  behind props. Check whether the crate walls need their own collision faces and
+  whether the passage has a valid road branch. Cause unconfirmed. Retest both
+  variants and preserve the confirmed Hometown fix.
+
 ### Screenbits 121528 — 2026-12-14 retest for Claude
 
 - **NFS III PC selector confirmed working by Dan.** Night Atlantica loads
