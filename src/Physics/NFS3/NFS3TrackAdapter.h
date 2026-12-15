@@ -187,6 +187,72 @@ namespace OpenNFS::NFS3 {
         return extents;
     }
 
+    // Height of a roof above each row (covered bridges, tunnels), from roughly horizontal track and
+    // object geometry 2.5..12 m above the road. PC NFS3 stores these as simhts.dat ceilings so a car
+    // cresting into a covered bridge is stopped by the roof; PS1 has no such file.
+    inline std::vector<std::optional<float>> RoofHeights(std::vector<LibOpenNFS::TrackVRoad> const &road,
+                                                         std::vector<LibOpenNFS::TrackBlock> const &blocks, float heightOffset) {
+        struct Tri { glm::vec3 a, b, c; };
+        std::vector<Tri> tris;
+        auto collect = [&](LibOpenNFS::TrackEntity const &entity) {
+            auto const &g = entity.geometry;
+            auto const &v = g.m_vertices;
+            glm::vec3 const offset = g.position; // object meshes are local to their placement
+            for (std::size_t i = 0; i + 2 < v.size(); i += 3) {
+                glm::vec3 const a = v[i] + offset, b = v[i + 1] + offset, c = v[i + 2] + offset;
+                glm::vec3 const n = glm::cross(b - a, c - a);
+                float const l = glm::length(n);
+                if (l > 1e-6f && std::abs(n.y / l) > .5f) tris.push_back({a, b, c});
+            }
+        };
+        for (auto const &block : blocks) {
+            for (auto const &entity : block.track) collect(entity);
+            for (auto const &entity : block.objects) collect(entity);
+        }
+        constexpr float kCell = 8.f;
+        auto key = [](int x, int z) { return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(z); };
+        std::unordered_map<long long, std::vector<std::uint32_t>> grid;
+        for (std::uint32_t t = 0; t < tris.size(); ++t) {
+            auto const &tri = tris[t];
+            int const x0 = int(std::floor(std::min({tri.a.x, tri.b.x, tri.c.x}) / kCell)), x1 = int(std::floor(std::max({tri.a.x, tri.b.x, tri.c.x}) / kCell));
+            int const z0 = int(std::floor(std::min({tri.a.z, tri.b.z, tri.c.z}) / kCell)), z1 = int(std::floor(std::max({tri.a.z, tri.b.z, tri.c.z}) / kCell));
+            if ((x1 - x0) > 16 || (z1 - z0) > 16) continue;
+            for (int x = x0; x <= x1; ++x)
+                for (int z = z0; z <= z1; ++z) grid[key(x, z)].push_back(t);
+        }
+        std::vector<std::optional<float>> roofs(road.size());
+        for (std::size_t i = 0; i < road.size(); ++i) {
+            glm::vec3 const center = road[i].position - glm::vec3(0, heightOffset, 0);
+            float const rl = glm::length(road[i].right);
+            glm::vec3 const right = rl > 1e-4f ? road[i].right / rl : glm::vec3(1, 0, 0);
+            std::optional<float> lowest;
+            int hits = 0;
+            for (float lateral : {-2.f, 0.f, 2.f}) {
+                glm::vec3 const p = center + right * lateral;
+                auto const it = grid.find(key(int(std::floor(p.x / kCell)), int(std::floor(p.z / kCell))));
+                if (it == grid.end()) continue;
+                std::optional<float> here;
+                for (auto t : it->second) {
+                    auto const &tri = tris[t];
+                    float const d = (tri.b.z - tri.c.z) * (tri.a.x - tri.c.x) + (tri.c.x - tri.b.x) * (tri.a.z - tri.c.z);
+                    if (std::abs(d) < 1e-6f) continue;
+                    float const w0 = ((tri.b.z - tri.c.z) * (p.x - tri.c.x) + (tri.c.x - tri.b.x) * (p.z - tri.c.z)) / d;
+                    float const w1 = ((tri.c.z - tri.a.z) * (p.x - tri.c.x) + (tri.a.x - tri.c.x) * (p.z - tri.c.z)) / d;
+                    float const w2 = 1 - w0 - w1;
+                    if (w0 < -1e-3f || w1 < -1e-3f || w2 < -1e-3f) continue;
+                    float const above = w0 * tri.a.y + w1 * tri.b.y + w2 * tri.c.y - p.y;
+                    if (above > 2.5f && above < 12.f && (!here || above < *here)) here = above;
+                }
+                if (here) {
+                    ++hits;
+                    lowest = lowest ? std::min(*lowest, *here) : *here;
+                }
+            }
+            if (hits >= 2) roofs[i] = lowest; // a single hit is usually a sign or wire, not a roof
+        }
+        return roofs;
+    }
+
     inline std::vector<RoadRow> RoadsFromVirtualRoad(std::vector<LibOpenNFS::TrackVRoad> const &road, float heightOffset,
                                                      std::vector<LibOpenNFS::TrackBlock> const *blocks = nullptr) {
         std::vector<RoadRow> rows(road.size());
@@ -195,6 +261,7 @@ namespace OpenNFS::NFS3 {
         auto original = [](glm::vec3 v) { return Vector3{-v.x, v.y, v.z}; };
         std::vector<Vector3> left(rows.size()), right(rows.size());
         auto const extents = blocks ? DrivableExtents(road, *blocks, heightOffset) : std::vector<std::array<float, 2>>{};
+
         for (std::size_t i = 0; i < rows.size(); ++i) {
             auto const &source = road[i];
             auto &row = rows[i];
@@ -214,7 +281,7 @@ namespace OpenNFS::NFS3 {
                 row.leftLimit = std::max(row.leftLimit, extents[i][0] - .3f);
                 row.rightLimit = std::max(row.rightLimit, extents[i][1] - .3f);
             }
-            row.wallFlags = 0xff;
+            row.wallFlags = 0x44; // walls on both sides, as most PC NFS3 rows; covered rows become 0x22 below
             float const rightLength = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
             Vector3 const unit = rightLength > 0 ? Vector3{r.x / rightLength, r.y / rightLength, r.z / rightLength} : Vector3{1, 0, 0};
             left[i] = {center.x - unit.x * row.leftLimit, center.y - unit.y * row.leftLimit, center.z - unit.z * row.leftLimit};
@@ -223,6 +290,30 @@ namespace OpenNFS::NFS3 {
         // PS1 walls can step inward by ~10 m in one row (e.g. Hometown's covered bridge), which
         // a fast car meets mid-air. PC NFS3 tapers the same spot over several rows; do likewise,
         // closing walls no faster than kTaper metres per row ahead of a narrowing.
+        if (blocks) {
+            // Covered rows get a ceiling (wall type 2 makes HasRoadCeiling apply it). Detected roofs are
+            // the pitched roof's peak; cap at 5.5 m like PC NFS3's bridge ceilings (5.25 m), and close the
+            // portal rows (4 before, 1 after) to ~4 m (Hometown's bridges are signed 11'8") so a car cresting
+            // the approach is held under the entrance instead of flying over or through the structure.
+            auto const roofs = RoofHeights(road, *blocks, heightOffset);
+            std::size_t const n = rows.size();
+            for (std::size_t i = 0; i < n; ++i) {
+                if (!roofs[i]) continue;
+                rows[i].ceilingHeight = std::min(*roofs[i], 5.5f);
+                rows[i].wallFlags = 0x22;
+            }
+            for (std::size_t i = 0; i < n; ++i) {
+                if (!roofs[i]) continue;
+                bool const startsRun = !roofs[(i + n - 1) % n], endsRun = !roofs[(i + 1) % n];
+                auto cover = [&](std::size_t r) {
+                    if (roofs[r]) return;
+                    rows[r].ceilingHeight = rows[r].ceilingHeight ? std::min(*rows[r].ceilingHeight, 4.f) : 4.f;
+                    rows[r].wallFlags = 0x22;
+                };
+                if (startsRun) for (std::size_t d = 1; d <= 4; ++d) cover((i + n - d) % n);
+                if (endsRun) cover((i + 1) % n);
+            }
+        }
         // Only real steps (> kStep metres between consecutive rows) are eased, over the two rows
         // before them. A wider look-ahead pulled walls in far from the visible kerbs (owner
         // report: invisible walls in Hometown's town section and along the canyon).

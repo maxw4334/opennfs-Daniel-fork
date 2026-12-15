@@ -9,6 +9,7 @@
 #include <NFS2/NFS2Loader.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 
@@ -31,12 +32,13 @@ int main(int argc, char **argv) {
         auto const &half = car.metadata.nfs3ModelHalfSize;
         auto body = Physics::PrepareBody(car.physicsData.mass, {half.x, half.y, half.z});
         body.suspensionStiffness = car.physicsData.originalSuspensionStiffness;
-        Physics::Simulation simulation(Physics::ParametersFromCarp(car.physicsData, Physics::Transmission::Manual, body.inverseYawInertia),
+        Physics::Simulation simulation(Physics::ParametersFromCarp(car.physicsData, std::getenv("ONFS_PROBE_AUTO") ? Physics::Transmission::Automatic : Physics::Transmission::Manual, body.inverseYawInertia),
                                        body, roads);
         // ONFS_PROBE_START_ROW starts the run further along the road (e.g. just before a bridge).
         std::size_t startRow = 0;
         if (auto const *env = std::getenv("ONFS_PROBE_START_ROW")) startRow = std::stoul(env) % roads->size();
         bool const straight = std::getenv("ONFS_PROBE_STRAIGHT") != nullptr;
+        int const throttleTicks = std::getenv("ONFS_PROBE_THROTTLE_TICKS") ? std::stoi(std::getenv("ONFS_PROBE_THROTTLE_TICKS")) : 640;
         auto const &start = roads->at(startRow);
         float const lateralStart = std::getenv("ONFS_PROBE_LATERAL") ? std::stof(std::getenv("ONFS_PROBE_LATERAL")) : 0.f;
         Physics::Vector3 const position{start.center[0] / 65536.0f + start.frame[0] * lateralStart,
@@ -63,7 +65,29 @@ int main(int argc, char **argv) {
         float worstOutside = 0, worstBelow = 0;
         for (int tick = 0; tick < 1280; ++tick) {
             bool const turning = !straight && (skids || ps1) && tick >= 320 && tick < 640;
-            simulation.Tick({static_cast<std::uint8_t>(tick < 640 ? 255 : 0), static_cast<std::uint8_t>(tick >= 640 ? 255 : 0), turning ? (ps1 ? 127 : 64) : 0}, 2,
+            // ONFS_PROBE_STEER=value:fromTick:toTick holds a steering input (-128..127) for a window.
+            int steer = turning ? (ps1 ? 127 : 64) : 0;
+            // ONFS_PROBE_FOLLOW=lane holds that lateral offset (m, negative = left) at full throttle.
+            if (auto const *follow = std::getenv("ONFS_PROBE_FOLLOW")) {
+                // Pure pursuit toward the chosen lane a speed-dependent distance ahead.
+                float const lane = std::stof(follow);
+                auto const &p = simulation.Position();
+                auto const &v = simulation.State().motion.velocity;
+                float const speed = std::sqrt(v.x * v.x + v.z * v.z);
+                std::size_t const ahead = (simulation.Contact().row + 3 + static_cast<std::size_t>(speed / 5.f)) % roads->size();
+                auto const &target = roads->at(ahead);
+                float const tx = target.center[0] / 65536.0f + target.frame[0] * lane, tz = target.center[2] / 65536.0f + target.frame[2] * lane;
+                float const hx = speed > 1 ? v.x / speed : start.frame[6], hz = speed > 1 ? v.z / speed : start.frame[8];
+                float const dx = tx - p.x, dz = tz - p.z;
+                float const cross = hx * dz - hz * dx, dot = hx * dx + hz * dz;
+                float const angle = std::atan2(cross, dot);
+                steer = static_cast<int>(std::clamp(-angle * 160.f, -127.f, 127.f));
+            }
+            if (auto const *env = std::getenv("ONFS_PROBE_STEER")) {
+                int value = 0, from = 0, to = 0;
+                if (std::sscanf(env, "%d:%d:%d", &value, &from, &to) == 3 && tick >= from && tick < to) steer = value;
+            }
+            simulation.Tick({static_cast<std::uint8_t>(tick < throttleTicks ? 255 : 0), static_cast<std::uint8_t>(tick >= throttleTicks ? 255 : 0), steer}, 2,
                             turning);
             if (skids) {
                 for (unsigned wheel = 0; wheel < 4; ++wheel) {
