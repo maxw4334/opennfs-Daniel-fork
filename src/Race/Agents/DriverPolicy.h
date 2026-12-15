@@ -141,7 +141,8 @@ namespace OpenNFS {
             float const steer = std::atan2(2.f * view.wheelbase * lateral, std::max(glm::dot(delta, delta), 1.f));
             controls.steeringAngle = std::clamp(steer, -view.maximumSteer, view.maximumSteer);
             float const topSpeed = view.maximumSpeedKmh > 0 ? view.maximumSpeedKmh / 3.6f : CruiseSpeed;
-            float desiredSpeed = std::min(topSpeed * (.88f + .12f * m_skill), trafficLimit);
+            float const reserve = view.driverId ? .012f * (1.f + trait(8)) : 0.f;
+            float desiredSpeed = std::min(topSpeed * (.88f + .12f * m_skill - reserve), trafficLimit);
             // Plan far enough ahead to brake for a bend before reaching it.
             for (float distance = BendSampleSpacing; distance <= PlanningDistance; distance += BendSampleSpacing) {
                 auto a = flat(sample(distance) - sample(distance - BendSampleSpacing));
@@ -170,7 +171,16 @@ namespace OpenNFS {
             controls.brake = blocked || error < -2.f;
             controls.accelerate = !controls.brake && error > 1.5f;
             controls.throttleAxis = blocked ? 0.f : std::clamp(error / 3.f, 0.f, 1.f);
+            if (view.driverId) {
+                float const launch = std::clamp(1.f - speed / 24.f, 0.f, 1.f);
+                controls.throttleAxis = *controls.throttleAxis * (1.f - launch * .07f * (1.f + trait(4)));
+            }
             controls.brakeAxis = blocked ? 1.f : std::clamp(-error / 4.f, 0.f, 1.f);
+            // Car::ApplyControls gives digital buttons priority over analog pedals.
+            if (view.driverId && view.explicitReverseGear) {
+                controls.accelerate = *controls.throttleAxis >= 1.f;
+                controls.brake = *controls.brakeAxis >= 1.f;
+            }
             if (view.explicitReverseGear && view.currentGear == Gear::REVERSE)
                 controls.gear = Gear::GEAR_1;
             return result;

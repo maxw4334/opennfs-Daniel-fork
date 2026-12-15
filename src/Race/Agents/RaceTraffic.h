@@ -62,7 +62,7 @@ namespace OpenNFS {
                 }
             }
             if (std::abs(current - leadOffset) < 2.5f) {
-                float headway = std::abs(target - leadOffset) >= separation ? .22f : .65f;
+                float headway = std::abs(target - leadOffset) >= separation ? .22f : .38f;
                 limit = std::max(0.f, leadSpeed + (gap - 5.f - headway * speed) * .85f);
             }
         }
