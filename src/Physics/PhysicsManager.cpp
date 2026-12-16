@@ -7,6 +7,7 @@
 
 #include "CollisionMasks.h"
 #include "NFS3/NFS3TrackAdapter.h"
+#include "NFS3/NFS3PS1Collision.h"
 #include "NFS3/NFS3Simulation.h"
 #include "NFS4/NFS4TrackAdapter.h"
 #include <cctype>
@@ -308,7 +309,15 @@ namespace OpenNFS {
                     m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromTrack(*m_track->Assets().nfs3Collision));
                 else if (m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1 && !m_track->Assets().virtualRoad.empty())
                     // The PS1 loader lifts its virtual road 0.2 m; undo that for the physics.
-                    m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromVirtualRoad(m_track->Assets().virtualRoad, 0.2f, &m_track->Assets().trackBlocks));
+                {
+                    auto strips = NFS3::RoadsFromVirtualRoad(m_track->Assets().virtualRoad, 0.2f, &m_track->Assets().trackBlocks);
+                    if (auto pc = NFS3::PCRoadsForPS1(m_track->Assets().name, strips)) {
+                        LOG(INFO) << "PS1 track " << m_track->Assets().name << " uses the matching PC NFS III road collision";
+                        m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(std::move(*pc));
+                    } else {
+                        m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(std::move(strips));
+                    }
+                }
                 else
                     throw std::invalid_argument("NFS3 physics requires an NFS3 PC or PS1 track");
             }

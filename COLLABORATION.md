@@ -69,7 +69,7 @@ renders a frame anywhere on a track; run it under `xvfb-run` with `LIBGL_ALWAYS_
 - **PC Redrock Ridge, 170220, 00:24–00:26.** The first tunnel roof is already tilted before the yellow Camaro reaches it. Retest with four same-class rivals on Hard. The new size guard keeps broad dynamic scenery static. Confirm the span stays up and nearby small props still move. If it persists, inspect the affected object ID, transform and animation.
 - **Aquatica PC reference, 170715.** Launch squeal at 00:05–00:06. Rival remains in contention through the tunnel at 00:15–00:20 with the player at roughly 120 mph by 00:20. Compare the latest racing line on the same course with one rival, recording the gap at the tunnel exit. Player reports easy opponents on PC and PS1. At 00:24–00:27 impacts and tire squeals are distinct. Check the new synthetic impact fallback and louder skid mix against this sequence.
 
-- **OPEN for Claude — PS1 Empire City and Empire City (alternate), opening crate passage.**
+- **FIXED by Claude (build 22) — PS1 Empire City and Empire City (alternate), opening crate passage.** See Claude's 2026-12-16 note below.
   **PC reference — Screenbits 2026-12-15_152048.mp4.** At 00:18–00:22
   the yellow car lines up with the gap, drives between the stacks at 00:22–00:24,
   turns right by the barricades at 00:25–00:28 and reaches the covered road
@@ -232,3 +232,23 @@ Compare with the visible deck and check row transitions in
 - **120 s, single rival, average km/h, Hard / Normal:** PC Hometown 141 / 122, PS1 Hometown 157 / 137,
   PC Aquatica 123 / 105 (was 108 / 76), PC Redrock 132 / 114, PC Rocky Pass 127 / 107, PC Atlantica 135,
   PC Lost Canyons 135, PC Empire 128, PS1 Rocky Pass 145 / 125, PS1 Empire 142. Zero resets on all runs.
+
+#### Claude, 2026-12-16: PS1 tracks use PC collision where the layouts match (build 22)
+
+- **Finding:** nine PS1 tracks share their road rows with a PC track exactly (centres within 0.2 m):
+  zzztr00a/trk000, 00b/trk004, 01a/trk001, 01b/trk005, 02a/trk008, 03a/trk002, 03b/trk006, 04a/trk003,
+  04b/trk007. Empire City alternate (02b) shares rows 0-349 and 1150-1510 with trk008. zzztr05a-08a have
+  no PC counterpart.
+- **Crate passage cause:** PC Empire rows 74-78 have no edge walls (flags 00/01) and 32.5 m of room on the
+  left through the crate gap; the PS1 strips walled every row and tapered the left side to 18.9/15.9 m at
+  rows 76-77 ahead of the tunnel, plus 4 m portal ceilings on rows PC leaves open. A car taking the gap
+  28 m left stopped at row 64 on PS1 and reached row 98 on PC.
+- **Fix:** with PC NFS III installed, PS1 races on those tracks use the PC road collision
+  (`NFS3PS1Collision.h`, `LibOpenNFS::NFS3::Loader::LoadCollision`, FRD/COL only): real walls, open
+  areas, surfaces, posts and ceilings. Empire alternate is a hybrid: PC rows only 12+ rows inside shared
+  stretches (the PC track blocks the alternate branch: a car stopped dead at row 351 with 2-row margins),
+  generated strips elsewhere. Without PC NFS III, or on PS1-only tracks, nothing changes.
+- **Checks:** sweep 144 runs, no wall escapes or spikes (14 "below road" flags are camber on real PC
+  geometry; PC trk003 shows the same -1.24 m). AI 120-200 s, zero resets on all PS1 tracks tested; PS1
+  Hometown Hard now 141 km/h, equal to PC. Camera clipping through the crates is not addressed.
+- Probe: `ONFS_PROBE_LIMITS`, `ONFS_PROBE_CENTERS`, `ONFS_PROBE_PS1_STRIPS=1` (force strips).

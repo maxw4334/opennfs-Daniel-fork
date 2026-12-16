@@ -3,6 +3,7 @@
 #include "NFS3CarpAdapter.h"
 #include "NFS3Simulation.h"
 #include "NFS3TrackAdapter.h"
+#include "NFS3PS1Collision.h"
 #include "../../src/Race/NFS3/SkidMarkSimulation.h"
 #include "../../src/Audio/NFS4/MusicSelection.h"
 #include <NFS3/NFS3Loader.h>
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <cstdlib>
 #include <iostream>
 
@@ -29,11 +31,46 @@ int main(int argc, char **argv) {
                                : LibOpenNFS::NFS3::Loader::LoadTrack(argv[3]);
         auto const roads = std::make_shared<std::vector<Physics::RoadRow>>(
             ps1 ? Physics::RoadsFromVirtualRoad(track.virtualRoad, .2f, &track.trackBlocks) : Physics::RoadsFromTrack(*track.nfs3Collision));
+        // ONFS_PROBE_PS1_STRIPS keeps the generated strips even where a matching PC track is installed.
+        if (ps1 && !std::getenv("ONFS_PROBE_PS1_STRIPS"))
+            if (auto pc = Physics::PCRoadsForPS1(std::filesystem::path(argv[3]).filename().string(), *roads)) {
+                std::cerr << "using PC collision\n";
+                *roads = std::move(*pc);
+            }
         auto const &half = car.metadata.nfs3ModelHalfSize;
         auto body = Physics::PrepareBody(car.physicsData.mass, {half.x, half.y, half.z});
         body.suspensionStiffness = car.physicsData.originalSuspensionStiffness;
         Physics::Simulation simulation(Physics::ParametersFromCarp(car.physicsData, std::getenv("ONFS_PROBE_AUTO") ? Physics::Transmission::Automatic : Physics::Transmission::Manual, body.inverseYawInertia),
                                        body, roads, std::getenv("ONFS_PROBE_COUNTDOWN") != nullptr);
+        // ONFS_PROBE_LIMITS=from-to prints PS1 raw wall data, drawn extents and final physics limits.
+        // ONFS_PROBE_CENTERS=1 prints every row centre (compare PS1 and PC layouts).
+        if (std::getenv("ONFS_PROBE_CENTERS")) {
+            for (auto const &row : *roads) std::printf("%.2f %.2f %.2f\n", row.center[0] / 65536.f, row.center[1] / 65536.f, row.center[2] / 65536.f);
+            return 0;
+        }
+        if (auto const *lim = std::getenv("ONFS_PROBE_LIMITS"); lim && !ps1) {
+            unsigned from = 0, to = 0; std::sscanf(lim, "%u-%u", &from, &to);
+            for (unsigned r = from; r <= to && r < roads->size(); ++r) {
+                auto const &row = (*roads)[r];
+                std::printf("row %u pc center %.1f %.1f final -%.1f/+%.1f walls %02x ceil %.1f\n", r, row.center[0] / 65536.f, row.center[2] / 65536.f,
+                            row.leftLimit, row.rightLimit, row.wallFlags, row.ceilingHeight ? *row.ceilingHeight : 0.f);
+            }
+            return 0;
+        }
+        if (auto const *lim = std::getenv("ONFS_PROBE_LIMITS"); lim && ps1) {
+            unsigned from = 0, to = 0; std::sscanf(lim, "%u-%u", &from, &to);
+            auto const extents = Physics::DrivableExtents(track.virtualRoad, track.trackBlocks, .2f);
+            for (unsigned r = from; r <= to && r < roads->size(); ++r) {
+                auto const &row = (*roads)[r];
+                auto const &v = track.virtualRoad[r];
+                glm::vec3 const rr = glm::normalize(glm::vec3(v.right.x, 0, v.right.z)), ff = glm::normalize(glm::vec3(v.forward.x, 0, v.forward.z));
+                std::printf("skew %.0fdeg ", glm::degrees(std::asin(std::clamp(glm::dot(rr, ff), -1.f, 1.f))));
+                std::printf("row %u center %.1f %.1f raw -%.1f/+%.1f drawn -%.1f/+%.1f final -%.1f/+%.1f walls %02x ceil %.1f\n", r, row.center[0] / 65536.f, row.center[2] / 65536.f, glm::length(v.leftWall),
+                            glm::length(v.rightWall), extents[r][0], extents[r][1], row.leftLimit, row.rightLimit, row.wallFlags,
+                            row.ceilingHeight ? *row.ceilingHeight : 0.f);
+            }
+            return 0;
+        }
         if (auto const *pp = std::getenv("ONFS_PROBE_POLYS")) {
             unsigned from = 0, to = 0; std::sscanf(pp, "%u-%u", &from, &to);
             for (unsigned r = from; r <= to && r < roads->size(); ++r) {
