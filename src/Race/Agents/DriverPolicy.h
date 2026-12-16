@@ -244,8 +244,8 @@ namespace OpenNFS {
                     // The chased car is behind: hold position and wait for it to come by, rather than
                     // driving away down the road.
                     controls = {};
-                    controls.brake = true;
-                    controls.brakeAxis = 1.f;
+                    controls.handbrake = true; // brake at a standstill would select reverse
+                    controls.brakeAxis = 0.f;
                     controls.throttleAxis = 0.f;
                     controls.steeringAngle = 0.f;
                 } else if (range < 45.f && glm::dot(toTarget, facing) > 0.f) {
@@ -260,7 +260,8 @@ namespace OpenNFS {
                         controls.throttleAxis = std::clamp((want - speed) / 3.f, 0.f, 1.f);
                         controls.brakeAxis = std::clamp((speed - want) / 3.f, 0.f, 1.f);
                         controls.accelerate = false;
-                        controls.brake = range < 7.f;
+                        controls.brake = false;
+                        controls.handbrake = range < 7.f && speed < 1.f; // hold, without selecting reverse
                     } else {
                         float const closing = targetSpeed + 8.f;
                         bool const tooFast = speed > closing + 12.f && range < 15.f;
