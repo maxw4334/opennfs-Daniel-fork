@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <set>
 #include "RacerAgent.h"
+#include "../../Util/Utils.h"
 
 #include "../../Physics/Car.h"
 #include "../../Physics/NFS3/NFS3Simulation.h"
@@ -45,9 +46,9 @@ namespace OpenNFS {
         }
 
         // A parked police car waits on the shoulder with the brake on; it does not count as stuck.
-        if (m_retired || (m_police && !m_chase)) {
+        if (m_retired) {
             // Handbrake, not the brake pedal: in the NFS III automatic box, brake held at a standstill
-            // selects reverse, and parked police drove backwards at 100 km/h.
+            // selects reverse.
             VehicleControls parked;
             parked.handbrake = true;
             parked.brakeAxis = 0.f;
@@ -55,7 +56,10 @@ namespace OpenNFS {
             vehicle->ApplyControls(parked);
             return;
         }
-
+        if (m_police && !m_chase) {
+            _Patrol();
+            return;
+        }
         auto const &transform = vehicle->GetVehicleRigidBody()->getWorldTransform();
         auto const previous = m_recovery.State();
         if (previous == RacerState::RESETTING) {
@@ -84,12 +88,54 @@ namespace OpenNFS {
         _Drive();
     }
 
-    void RacerAgent::MakePolice() {
+    void RacerAgent::MakePolice(bool reverse) {
+        m_patrolReverse = reverse;
         // Police drive at Hard and with the original's assisted grip: they are meant to be hard to
         // shake. (Rivals in the race stay on the player's physics.)
         m_police = true;
         m_driver = std::make_unique<TrackFollowingDriver>(1.f);
         if (auto *simulation = vehicle->GetNFS3Simulation()) simulation->SetAssistedGrip(true);
+    }
+
+    void RacerAgent::_Patrol() {
+        // Police cruise their own right-hand lane, with the race (m_patrolReverse false) or against it,
+        // until the race director gives them someone to chase.
+        auto const &road = m_track->Assets().virtualRoad;
+        if (road.size() < 20) return;
+        int const n = int(road.size());
+        int const row = int(m_nearestVroadID);
+        int const step = m_patrolReverse ? -1 : 1;
+        float const speed = vehicle->GetSpeedKmHour() / 3.6f;
+        int const ahead = 3 + int(speed / 5.f);
+        auto const &target = road[std::size_t(((row + step * ahead) % n + n) % n)];
+        glm::vec3 right{target.right.x, 0, target.right.z};
+        right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
+        // Keep right of centre relative to the patrol's own direction of travel.
+        float const lane = std::min(3.5f, std::max(0.f, glm::length(m_patrolReverse ? target.leftWall : target.rightWall) - 2.5f));
+        glm::vec3 const aim = target.position + target.drivingLineOffset + right * (m_patrolReverse ? -lane : lane);
+        auto const position = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
+        glm::vec3 forward = Utils::bulletToGlm(vehicle->GetVehicle()->getForwardVector());
+        forward.y = 0;
+        forward = glm::length(forward) > .01f ? glm::normalize(forward) : glm::vec3(0, 0, 1);
+        glm::vec3 delta = aim - position;
+        delta.y = 0;
+        float const lateral = forward.z * delta.x - forward.x * delta.z;
+        float wheelbase = 2.6f;
+        if (auto const *wheels = vehicle->GetVehicle(); wheels->getNumWheels() >= 4)
+            wheelbase = std::max(1.f, std::abs(wheels->getWheelInfo(0).m_chassisConnectionPointCS.z() - wheels->getWheelInfo(2).m_chassisConnectionPointCS.z()));
+        float const maxSteer = vehicle->assetData.physicsData.steeringClamp;
+        VehicleControls controls;
+        controls.steeringAngle = std::clamp(std::atan2(2.f * wheelbase * lateral, std::max(glm::dot(delta, delta), 1.f)), -maxSteer, maxSteer);
+        // Cruise at up to 75 km/h, slower into bends.
+        auto const &far = road[std::size_t(((row + step * 12) % n + n) % n)];
+        float const bend = std::acos(std::clamp(glm::dot(glm::normalize(glm::vec3(road[std::size_t(row)].forward.x, 0, road[std::size_t(row)].forward.z)),
+                                                         glm::normalize(glm::vec3(far.forward.x, 0, far.forward.z))), -1.f, 1.f));
+        float const cruise = (75.f / 3.6f) * std::clamp(1.f - bend * .8f, .4f, 1.f);
+        bool const facingAway = glm::dot(glm::normalize(delta + forward * .001f), forward) < 0.f;
+        controls.throttleAxis = facingAway ? .35f : std::clamp((cruise - speed) / 4.f, 0.f, 1.f);
+        controls.brakeAxis = speed > 3.f ? std::clamp((speed - cruise) / 6.f, 0.f, 1.f) : 0.f;
+        if (facingAway) controls.steeringAngle = lateral >= 0 ? maxSteer : -maxSteer; // turn round onto the patrol lane
+        vehicle->ApplyControls(controls);
     }
 
     RacerState RacerAgent::State() const {

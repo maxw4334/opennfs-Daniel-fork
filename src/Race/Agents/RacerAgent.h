@@ -25,7 +25,7 @@ namespace OpenNFS {
 
         // Hot Pursuit: a police car parks until the race director sets a chase target, then drives
         // the road toward it and goes straight for it at close range.
-        void MakePolice();
+        void MakePolice(bool reverse = false);
         [[nodiscard]] bool Police() const { return m_police; }
         void SetChase(std::optional<glm::vec3> target, glm::vec3 velocity = {}) { m_chase = target; m_chaseVelocity = velocity; }
         [[nodiscard]] bool Chasing() const { return m_chase.has_value(); }
@@ -40,6 +40,7 @@ namespace OpenNFS {
 
       private:
         void _Drive();
+        void _Patrol();
 
         // AI state
         std::unique_ptr<DriverPolicy> m_driver{std::make_unique<TrackFollowingDriver>(Config::get().race.aiSkill)};
@@ -47,7 +48,7 @@ namespace OpenNFS {
 
         // Identity and tracking
         uint32_t m_racerID = 0;
-        bool m_police{}, m_retired{};
+        bool m_police{}, m_retired{}, m_patrolReverse{};
         std::optional<glm::vec3> m_chase;
         glm::vec3 m_chaseVelocity{};
         std::vector<glm::vec4> m_obstacles;

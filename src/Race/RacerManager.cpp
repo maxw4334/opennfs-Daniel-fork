@@ -168,7 +168,7 @@ namespace OpenNFS {
         if (models.empty()) models.push_back("traffic/pursuit/0000");
         auto const &road = m_currentTrack->Assets().virtualRoad;
         if (road.size() < 50) return;
-        // Patrols about every 900 m of lap (at least 4), alternating road sides. The original game's own
+        // Patrols about every 900 m of lap (at least 4), alternating direction of travel. The original game's own
         // placement data is not decoded yet; this approximates its density.
         double length = 0;
         for (std::size_t r = 0; r < road.size(); ++r) length += glm::distance(road[r].position, road[(r + 1) % road.size()].position);
@@ -189,17 +189,19 @@ namespace OpenNFS {
             }
             if (!car) return;
             auto cop = std::make_shared<RacerAgent>(RacerData{"Police", car->assetData.id}, car, m_currentTrack, uint32_t(racers.size()));
-            cop->MakePolice();
+            bool const reverse = i % 2 == 1; // every other patrol drives against the race
             physicsManager.RegisterVehicle(cop->vehicle);
             unsigned const row = unsigned((road.size() * (2 * i + 1)) / (2 * kPatrols) + road.size() / 20) % road.size();
             auto const &point = road[row];
             glm::vec3 right{point.right.x, 0, point.right.z};
             right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
-            float const side = i % 2 ? -1.f : 1.f;
+            float const side = reverse ? -1.f : 1.f; // in its own right-hand lane
             float const shoulder = std::max(0.f, glm::length(side > 0 ? point.rightWall : point.leftWall) - 3.f);
             glm::vec3 const position = point.position + point.respawn + right * (side * std::min(shoulder, 7.f));
-            glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - point.forward, point.normal)))};
+            glm::vec3 const heading = reverse ? -point.forward : point.forward;
+            glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - heading, point.normal)))};
             cop->PlaceOnRoad(position, orientation, row);
+            cop->MakePolice(reverse);
             LOG(INFO) << "Police patrol " << i + 1 << ": " << car->assetData.id << " at road row " << row;
             racers.emplace_back(cop);
         }
