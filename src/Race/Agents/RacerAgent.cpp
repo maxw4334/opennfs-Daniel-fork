@@ -132,12 +132,6 @@ namespace OpenNFS {
                 }
             }
             observation.obstacles = m_obstacles;
-            // Normal and Hard rivals get the original game's assisted grip, as NFS3's computer cars may: the owner
-            // found Hard far too easy even once rivals drove a clean racing line at the car's limit.
-            if (!m_assistDecided) {
-                m_assistDecided = true;
-                if (Config::get().race.aiSkill >= .6f) vehicle->GetNFS3Simulation()->SetAssistedGrip(true);
-            }
             observation.assistedGrip = simulation->AssistedGrip();
             if (m_blockedSpans.size() == m_track->Assets().virtualRoad.size()) observation.blockedSpans = m_blockedSpans;
         }

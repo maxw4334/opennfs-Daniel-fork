@@ -252,3 +252,20 @@ Compare with the visible deck and check row transitions in
   geometry; PC trk003 shows the same -1.24 m). AI 120-200 s, zero resets on all PS1 tracks tested; PS1
   Hometown Hard now 141 km/h, equal to PC. Camera clipping through the crates is not addressed.
 - Probe: `ONFS_PROBE_LIMITS`, `ONFS_PROBE_CENTERS`, `ONFS_PROBE_PS1_STRIPS=1` (force strips).
+
+#### Claude, 2026-12-16: fair, faster rivals (build 23)
+
+- Owner: rivals a minute per lap slower; no rubber-banding, no grip/power help ("fair, but harder").
+  Gemini agreed. Removed the assisted grip added in build 21 and a catch-up experiment (never pushed).
+- The speed planner was far more cautious than the NFS3 physics: planning 2.5x the old lateral limit
+  still produced no resets. Normal / Hard now plan 1.75x / 2.5x cornering and 1.3x / 1.6x braking.
+- Rivals learn from contact: a speed loss faster than brakes allow marks the 12 rows behind as a spot
+  to take 10% slower for the rest of the race.
+- Same physics as the player. 240 s, single rival, Hard: PC Hometown 176 km/h average (~1:58 lap; was
+  2:28-2:40 in a full field), PS1 zzztr06a 168, PC Aquatica 141 (first lap scrapes at five corners),
+  PC Redrock 147. Normal: Hometown 145 (PC and PS1). Zero resets.
+- **PC Redrock rows 625-629 (open):** every car launches ~5 m into the air at 180 km/h (vertical speed
+  jumps at a polygon change, poly 8 -> 9 of row 625) and then stops dead. Physics-only (NFS3DriveProbe,
+  all lanes). Possibly the tunnel collapse area the owner reported. Not yet traced.
+- Probes: RaceSceneProbe prints impacts (`ONFS_AI_IMPACTS=1` lists rows), `ONFS_AI_LAT` / `ONFS_AI_BRK`
+  override the planner multipliers; NFS3RaceFieldProbe takes `ONFS_AI_SKILL`.

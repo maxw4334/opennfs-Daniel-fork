@@ -27,6 +27,7 @@ int main(int argc, char **argv) {
         auto &config = Config::get();
         config.resX = config.windowSizeX = width; config.resY = config.windowSizeY = height;
         config.race.nRacers = 7; config.race.automaticTransmission = false;
+        if (auto const *skill = std::getenv("ONFS_AI_SKILL")) config.race.aiSkill = std::stof(skill);
         config.display.debugOverlay = false; config.display.raceHud = true;
         config.race.physicsModel = version == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC : PhysicsModel::NFS4_PC;
         if (!glfwInit()) throw std::runtime_error("GLFW failed");
@@ -108,7 +109,8 @@ int main(int argc, char **argv) {
                 physics.InterpolateVehicleMeshes();
             }
             for (unsigned i = 1; i < field.racers.size(); ++i) {
-                std::cout << "Opponent " << i << ": displacement " << travel[i] << ", peak km/h " << speed[i] << ", forward rows " << forwardRows[i] << ", resets " << resets[i] << '\n';
+                std::cout << "Opponent " << i << ": displacement " << travel[i] << ", peak km/h " << speed[i] << ", forward rows " << forwardRows[i]
+                          << " (" << forwardRows[i] * 100 / track->Assets().virtualRoad.size() << "% lap), resets " << resets[i] << '\n';
                 if (travel[i] < 10 || speed[i] < 20) throw std::runtime_error("Opponent failed to drive");
             }
             physics.SetNFS3PostTick({});

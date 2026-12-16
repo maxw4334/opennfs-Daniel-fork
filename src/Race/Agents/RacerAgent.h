@@ -37,7 +37,6 @@ namespace OpenNFS {
         uint32_t m_racerID = 0;
         std::vector<glm::vec4> m_obstacles;
         bool m_obstaclesGathered{};
-        bool m_assistDecided{};
         std::vector<std::vector<glm::vec4>> m_blockedSpans;
         std::mt19937 m_resetRandom;
     };

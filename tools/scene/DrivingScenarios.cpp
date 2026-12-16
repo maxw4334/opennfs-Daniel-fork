@@ -65,7 +65,8 @@ namespace OpenNFS::Tools {
         unsigned const seconds = std::getenv("ONFS_AI_SECONDS") ? std::stoul(std::getenv("ONFS_AI_SECONDS")) : 60u;
         int progress = 0;
         unsigned previousRow = racer->RoadRow();
-        float peak = 0;
+        float peak = 0, lastSpeed = 0;
+        unsigned impacts = 0;
         int const rowsPerLap = int(track->Assets().virtualRoad.size());
         for (unsigned tick = 0; tick < 64 * seconds; ++tick) {
             physics.StepSimulation(1.f / 64, {racer->m_nearestTrackblockID});
@@ -75,6 +76,15 @@ namespace OpenNFS::Tools {
             progress += delta;
             previousRow = racer->RoadRow();
             peak = std::max(peak, racer->vehicle->GetSpeedKmHour());
+            // Impacts: losing more than 12 km/h in 1/16 s (hard braking is ~3 km/h).
+            if (tick % 4 == 0) {
+                float const now = racer->vehicle->GetSpeedKmHour();
+                if (lastSpeed - now > 12.f) {
+                    ++impacts;
+                    if (std::getenv("ONFS_AI_IMPACTS")) std::cout << "impact row " << racer->RoadRow() << ' ' << lastSpeed << " -> " << now << " km/h\n";
+                }
+                lastSpeed = now;
+            }
             // ONFS_AI_TRACE=from-to prints the car every 1/16 s while between those road rows.
             if (auto const *trace = std::getenv("ONFS_AI_TRACE"); trace && tick % 4 == 0) {
                 unsigned from = 0, to = 0;
@@ -97,7 +107,7 @@ namespace OpenNFS::Tools {
         std::cout << "AI opening-minute run: furthest block " << furthestBlock << ", resets " << resets << '\n';
         std::cout << "AI pace: " << seconds << " s, rows " << progress << " of " << rowsPerLap << " per lap ("
                   << float(progress) / rowsPerLap << " laps), average " << progress * 6.f / seconds * 3.6f << " km/h, peak " << peak
-                  << " km/h, resets " << resets << '\n';
+                  << " km/h, resets " << resets << ", impacts " << impacts << '\n';
         if (resets || furthestBlock < 10)
             throw std::runtime_error("AI failed to advance cleanly beyond the opening section");
     }

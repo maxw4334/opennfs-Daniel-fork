@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <span>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -81,13 +82,25 @@ namespace OpenNFS {
             float const pace = racing ? std::clamp((m_skill - .3f) / .7f, 0.f, 1.f) : 0.f;
             // The racing line (below) keeps rivals off solid surfaces and posts, so Normal and Hard can
             // carry more of the car's grip: +15% / +30% over the centre-line driver.
-            float const LateralAcceleration = (4.5f + 5.f * m_skill + 3.6f * pace) * (1.f + .3f * pace) * (view.assistedGrip ? 1.25f : 1.f) * (1.f + .105f * trait(7));
-            float const BrakingAcceleration = (6.f + 4.f * m_skill) * (1.f + .14f * trait(3));
+            // The speed planner's curvature estimate is far more cautious than the NFS3 physics needs:
+            // on PC Hometown Hard rivals planned for 3x the grip still hit nothing (141 -> 189 km/h
+            // average). Normal and Hard plan 1.75x / 2.5x cornering and 1.3x / 1.6x braking; Easy unchanged.
+            static float const latOverride = std::getenv("ONFS_AI_LAT") ? std::atof(std::getenv("ONFS_AI_LAT")) : 0.f;
+            static float const brkOverride = std::getenv("ONFS_AI_BRK") ? std::atof(std::getenv("ONFS_AI_BRK")) : 0.f;
+            float const latK = latOverride > 0 ? latOverride : 1.f + 1.5f * pace;
+            float const brkK = brkOverride > 0 ? brkOverride : 1.f + .6f * pace;
+            float const LateralAcceleration = latK * (4.5f + 5.f * m_skill + 3.6f * pace) * (1.f + .3f * pace) * (view.assistedGrip ? 1.25f : 1.f) * (1.f + .105f * trait(7));
+            float const BrakingAcceleration = brkK * (6.f + 4.f * m_skill) * (1.f + .14f * trait(3));
             float const CruiseSpeed = 90.f;                            // the car's own top speed limits first
             constexpr float MinimumLookahead = 5.f, MaximumLookahead = 24.f, LookaheadSeconds = .65f;
             constexpr float BendSampleSpacing = 8.f, PlanningDistance = 88.f;
             constexpr float FrontBumperClearance = 2.5f, RangefinderNoHit = 5.f;
             float const speed = std::max(0.f, view.speedKmh / 3.6f);
+            // Learn from contact: losing speed faster than the brakes can (a wall or kerb strike) marks
+            // the stretch just behind as a spot to take 10% slower for the rest of the race.
+            if (view.driverId && m_caution.size() == view.road.size() && m_lastSpeed - speed > 1.4f && m_lastSpeed > 15.f)
+                for (int back = 0; back < 12; ++back) m_caution[(view.roadRow + view.road.size() - back) % view.road.size()] = 1;
+            m_lastSpeed = speed;
             auto flat = [](glm::vec3 v) { return glm::vec3(v.x, 0, v.z); };
             auto const forward = flat(view.forward);
             if (glm::dot(forward, forward) < .001f) {
@@ -99,6 +112,7 @@ namespace OpenNFS {
             // The asset loader supplies a safe driving path independently of
             // the reference line used for road indexing and collision data.
             if (view.driverId && m_racingLine.size() != count) BuildRacingLine(view.road, view.obstacles, view.blockedSpans);
+            if (view.driverId && m_caution.size() != count) m_caution.assign(count, 0);
             auto lineOffset = [&](unsigned index) {
                 auto offset = view.road[index].drivingLineOffset;
                 if (index < m_racingLine.size()) offset += m_racingLine[index];
@@ -184,7 +198,10 @@ namespace OpenNFS {
                         curvature = std::clamp(arc, curvature * (.85f - .15f * pace), curvature);
                     }
                 }
-                float const cornerSpeed = std::sqrt(LateralAcceleration / std::max(curvature, .001f));
+                unsigned at = row;
+                (void)sample(distance, &at);
+                float const caution = at < m_caution.size() && m_caution[at] ? .9f : 1.f;
+                float const cornerSpeed = caution * std::sqrt(LateralAcceleration / std::max(curvature, .001f));
                 desiredSpeed = std::min(desiredSpeed, std::sqrt(cornerSpeed * cornerSpeed +
                                                                 2 * BrakingAcceleration * std::max(0.f, distance - BendSampleSpacing)));
             }
@@ -310,6 +327,8 @@ namespace OpenNFS {
             for (std::size_t i = 0; i < n; ++i) m_racingLine[i] = right[i] * offset[i];
         }
         std::vector<glm::vec3> m_racingLine;
+        std::vector<std::uint8_t> m_caution;
+        float m_lastSpeed{};
         float m_skill;
     };
 } // namespace OpenNFS

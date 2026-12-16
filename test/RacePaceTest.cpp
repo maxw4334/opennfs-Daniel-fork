@@ -40,9 +40,10 @@ int main() {
     for (float radius : {40.f, 80.f, 150.f}) {
         float easy = pace(.3f,radius), normal = pace(.65f,radius), hard = pace(1.f,radius);
         std::printf("%.0f m: %.1f %.1f %.1f km/h\n", radius, easy, normal, hard);
-        // Hard carries ~1.3x the centre-line grip since rivals follow a racing line that keeps them
-        // off solid polygons and posts (owner: AI far too easy). Upper bound guards against runaway.
-        if (radius == 80.f && (normal < 101.f || hard < 117.f || hard > 140.f)) return 1;
+        // Owner: rivals a minute a lap slower, wanted fair (no grip or power help). The planner was far
+        // more cautious than the NFS3 physics needs; Hard plans ~2.5x the old lateral limit, Normal ~1.75x.
+        // This is the planner's target on an ideal arc, not achieved speed. Upper bound guards runaway.
+        if (radius == 80.f && (normal < 125.f || hard < 190.f || hard > 240.f)) return 1;
         if (!(easy < normal && normal < hard)) return 1;
     }
 }
