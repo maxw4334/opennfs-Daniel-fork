@@ -44,6 +44,16 @@ namespace OpenNFS {
             return;
         }
 
+        // A parked police car waits on the shoulder with the brake on; it does not count as stuck.
+        if (m_police && !m_chase) {
+            VehicleControls parked;
+            parked.brake = true;
+            parked.brakeAxis = 1.f;
+            parked.throttleAxis = 0.f;
+            vehicle->ApplyControls(parked);
+            return;
+        }
+
         auto const &transform = vehicle->GetVehicleRigidBody()->getWorldTransform();
         auto const previous = m_recovery.State();
         if (previous == RacerState::RESETTING) {
@@ -70,6 +80,14 @@ namespace OpenNFS {
         if (previous != m_recovery.State())
             LOG(DEBUG) << "Racer " << m_racerID << " recovery: " << magic_enum::enum_name(m_recovery.State());
         _Drive();
+    }
+
+    void RacerAgent::MakePolice() {
+        // Police drive at Hard and with the original's assisted grip: they are meant to be hard to
+        // shake. (Rivals in the race stay on the player's physics.)
+        m_police = true;
+        m_driver = std::make_unique<TrackFollowingDriver>(1.f);
+        if (auto *simulation = vehicle->GetNFS3Simulation()) simulation->SetAssistedGrip(true);
     }
 
     RacerState RacerAgent::State() const {
@@ -151,6 +169,10 @@ namespace OpenNFS {
         std::copy_n(vehicle->rangefinderInfo.rangefinders, observation.clearance.size(), observation.clearance.begin());
         observation.explicitReverseGear = vehicle->Model() == PhysicsModel::NFS3_PC;
         observation.currentGear = vehicle->vehicleState.requestedGear;
+        if (m_chase) {
+            observation.chaseTarget = m_chase;
+            observation.chaseVelocity = m_chaseVelocity;
+        }
         auto const decision = m_driver->Decide(observation);
         if (!decision.apply)
             return;

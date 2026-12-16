@@ -19,6 +19,8 @@
 #include "CircuitTiming.h"
 #include "../UI/RacePauseMenu.h"
 #include "RacerManager.h"
+#include "PursuitDirector.h"
+#include "../Audio/SirenPlayback.h"
 #include "SkidMarkSystem.h"
 #include "VehicleParticles.h"
 
@@ -37,6 +39,8 @@ namespace OpenNFS {
         [[nodiscard]] unsigned ActiveParticleCount() const { return m_particles.ActiveCount(); }
         [[nodiscard]] bool IsFinished() const;
         [[nodiscard]] bool AssetChanged() const;
+        [[nodiscard]] int PursuitTickets() const { return m_pursuit ? m_pursuit->Tickets() : -1; }
+        [[nodiscard]] bool Arrested() const { return m_pursuit && m_pursuit->Arrested(); }
         [[nodiscard]] std::optional<RaceResults> Results() const {
             return m_finishing && m_finished ? std::optional{m_results} : std::nullopt;
         }
@@ -78,6 +82,13 @@ namespace OpenNFS {
         bool m_finishing{};
         std::vector<double> m_roadDistances;
         double m_fieldSeconds{};
+        void _UpdatePursuit(float deltaTime);
+        void _DrawPursuitHud();
+        std::unique_ptr<PursuitDirector> m_pursuit;
+        std::unique_ptr<SirenPlayback> m_siren;
+        std::unique_ptr<AudioOutput> m_sirenOutput;
+        std::string m_pursuitMessage;
+        float m_pursuitMessageSeconds{};
         NFS3::RaceStartSequence m_startSequence;
         bool m_originalStart{};
         std::unique_ptr<RaceAudio> m_audio;

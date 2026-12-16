@@ -4,6 +4,7 @@
 #include <Entities/TrackVRoad.h>
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <span>
 #include <cstdint>
 #include <cstdio>
@@ -34,6 +35,9 @@ namespace OpenNFS {
         // as their two cross-road extremes in world space (x, z, x, z).
         std::span<std::vector<glm::vec4> const> blockedSpans;
         bool assistedGrip{}; // the car's physics gives it the original's x1.41 assisted grip
+        // Hot Pursuit: where the chased car is (world space) and how it moves.
+        std::optional<glm::vec3> chaseTarget;
+        glm::vec3 chaseVelocity{};
     };
     struct DriverDecision {
         VehicleControls controls;
@@ -229,6 +233,24 @@ namespace OpenNFS {
             if (view.driverId && view.explicitReverseGear) {
                 controls.accelerate = *controls.throttleAxis >= 1.f;
                 controls.brake = *controls.brakeAxis >= 1.f;
+            }
+            if (view.chaseTarget) {
+                // Pursuit: keep the road's speed plan, but within 45 m drive straight at where the
+                // chased car will be, flat out (cops ram and box in rather than brake behind it).
+                glm::vec3 const ahead = *view.chaseTarget + view.chaseVelocity * .35f;
+                auto const toTarget = flat(ahead - view.position);
+                float const range = glm::length(flat(*view.chaseTarget - view.position));
+                if (range < 45.f && glm::dot(toTarget, facing) > 0.f) {
+                    float const side = facing.z * toTarget.x - facing.x * toTarget.z;
+                    float const aim = std::atan2(2.f * view.wheelbase * side, std::max(glm::dot(toTarget, toTarget), 1.f));
+                    controls.steeringAngle = std::clamp(aim * 1.5f, -view.maximumSteer, view.maximumSteer);
+                    float const closing = glm::length(flat(view.chaseVelocity)) + 8.f;
+                    bool const tooFast = speed > closing + 12.f && range < 15.f;
+                    controls.throttleAxis = tooFast ? 0.f : 1.f;
+                    controls.brakeAxis = 0.f;
+                    controls.accelerate = !tooFast;
+                    controls.brake = false;
+                }
             }
             if (view.explicitReverseGear && view.currentGear == Gear::REVERSE)
                 controls.gear = Gear::GEAR_1;

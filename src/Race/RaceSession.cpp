@@ -1,3 +1,5 @@
+#include <imgui.h>
+#include <cfloat>
 #include "RaceSession.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
 #include <Shared/HRZ/TrackSky.h>
@@ -64,7 +66,9 @@ namespace OpenNFS {
         std::vector<double> distances;
         std::vector<std::string> names;
         std::vector<std::array<float, 3>> colours;
-        for (auto const &racer : m_racerManager.racers) {
+        std::size_t const competitors = m_racerManager.competitors ? m_racerManager.competitors : m_racerManager.racers.size();
+        for (std::size_t competitor = 0; competitor < competitors; ++competitor) {
+            auto const &racer = m_racerManager.racers[competitor];
             auto const position = racer->vehicle->carBodyModel.position;
             float closest = std::numeric_limits<float>::max();
             double distance = 0.;
@@ -94,7 +98,12 @@ namespace OpenNFS {
         m_fieldTiming->Update(m_fieldSeconds, distances, names, colours);
         m_circuitTiming->Update(m_fieldSeconds, distances);
         m_results.racers.clear();
-        for (unsigned index = 0; index < m_racerManager.racers.size(); ++index) {
+        if (m_pursuit) {
+            m_results.hotPursuit = true;
+            m_results.tickets = m_pursuit->Tickets();
+            m_results.arrested = m_pursuit->Arrested();
+        }
+        for (unsigned index = 0; index < competitors; ++index) {
             auto const original = m_racerManager.Standing(index);
             m_results.racers.push_back({names[index], index == 0,
                 original ? *original : m_circuitTiming->Standing(index),
@@ -108,10 +117,93 @@ namespace OpenNFS {
         }
     }
 
+
+    void RaceSession::_UpdatePursuit(float deltaTime) {
+        auto &racers = m_racerManager.racers;
+        std::size_t const first = m_racerManager.competitors;
+        if (!first || first >= racers.size()) return;
+        if (!m_pursuit) {
+            m_pursuit = std::make_unique<PursuitDirector>(racers.size() - first);
+            try {
+                m_siren = std::make_unique<SirenPlayback>();
+                m_sirenOutput = std::make_unique<AudioOutput>(*m_siren, SirenPlayback::OutputRate);
+            } catch (std::exception const &error) {
+                LOG(WARNING) << "Siren unavailable: " << error.what();
+                m_siren.reset();
+            }
+        }
+        m_pursuitMessageSeconds = std::max(0.f, m_pursuitMessageSeconds - deltaTime);
+        if (deltaTime <= 0.f) {
+            if (m_siren) m_siren->Set(0, 0);
+            return;
+        }
+        std::vector<PursuitDirector::Cop> cops;
+        for (std::size_t i = first; i < racers.size(); ++i) cops.push_back({racers[i]->vehicle->carBodyModel.position});
+        auto const &player = *m_playerAgent->vehicle;
+        bool const racing = !(m_originalStart && m_startSequence.Waiting()) && !m_finishing;
+        auto const orders = m_pursuit->Update(racing ? deltaTime : 0.f, player.carBodyModel.position, std::abs(player.GetSpeedKmHour()), cops);
+        auto const *body = player.GetVehicleRigidBody();
+        auto const velocity = body->getLinearVelocity();
+        for (std::size_t i = first; i < racers.size(); ++i) {
+            auto cop = std::static_pointer_cast<RacerAgent>(racers[i]);
+            if (racing && orders.chase[i - first]) cop->SetChase(player.carBodyModel.position, {velocity.x(), velocity.y(), velocity.z()});
+            else cop->SetChase(std::nullopt);
+        }
+        if (orders.message) {
+            m_pursuitMessage = *orders.message;
+            m_pursuitMessageSeconds = 4.f;
+            LOG(INFO) << "Pursuit: " << m_pursuitMessage;
+        }
+        if (m_siren) {
+            float pan = 0.f;
+            if (orders.sirenVolume > 0) {
+                auto const &camera = _GetActiveCamera();
+                glm::vec3 const right{camera.viewMatrix[0][0], camera.viewMatrix[1][0], camera.viewMatrix[2][0]};
+                auto const offset = racers[first + orders.sirenCop]->vehicle->carBodyModel.position - camera.position;
+                float const distance = glm::length(offset);
+                if (distance > .001f) pan = glm::dot(offset, right) / distance;
+            }
+            m_siren->Set(orders.sirenVolume * Config::get().audio.effectsVolume, pan);
+        }
+        if (orders.arrested && !m_finishing) {
+            // The race ends where the player was caught; results show the arrest.
+            m_finishing = true;
+            m_playerAgent->FinishRace();
+            m_cameras.BeginFinish();
+        }
+    }
+
+    void RaceSession::_DrawPursuitHud() {
+        if (!m_pursuit) return;
+        auto *draw = ImGui::GetForegroundDrawList();
+        auto const size = ImGui::GetIO().DisplaySize;
+        float const scale = size.y / 1080.f;
+        auto text = [&](std::string const &line, float y, float height, ImU32 colour) {
+            auto *font = ImGui::GetFont();
+            auto const extent = font->CalcTextSizeA(height * scale, FLT_MAX, 0, line.c_str());
+            ImVec2 const at{(size.x - extent.x) * .5f, y * scale};
+            draw->AddText(font, height * scale, {at.x + 2 * scale, at.y + 2 * scale}, IM_COL32(0, 0, 0, 200), line.c_str());
+            draw->AddText(font, height * scale, at, colour, line.c_str());
+        };
+        bool chased = false;
+        for (std::size_t i = m_racerManager.competitors; i < m_racerManager.racers.size(); ++i)
+            chased |= std::static_pointer_cast<RacerAgent>(m_racerManager.racers[i])->Chasing();
+        std::string status = "Tickets " + std::to_string(m_pursuit->Tickets()) + "/" + std::to_string(PursuitDirector::kTickets);
+        if (chased) status = "PURSUIT   " + status;
+        // Lightbar flash on the status line while chased.
+        bool const blue = std::fmod(m_totalTime, .5f) < .25f;
+        text(status, 230, 34, chased ? (blue ? IM_COL32(80, 140, 255, 255) : IM_COL32(255, 70, 70, 255)) : IM_COL32(230, 230, 230, 200));
+        if (m_pursuit->BustProgress() > 0.05f)
+            text("Pulling over... " + std::to_string(int(m_pursuit->BustProgress() * 100)) + "%", 270, 30, IM_COL32(255, 200, 60, 255));
+        if (m_pursuitMessageSeconds > 0)
+            text(m_pursuitMessage, 160, 56, IM_COL32(255, 255, 255, 255));
+    }
+
     void RaceSession::SetPaused(bool paused) {
         m_paused = paused;
         m_inputManager.SetDrivingCapture(!paused);
         m_audio->SetPaused(paused);
+        if (m_siren && paused) m_siren->Set(0, 0);
         if (paused) m_pauseMenu.Reset();
     }
 
@@ -167,6 +259,7 @@ namespace OpenNFS {
         m_inputManager.Feedback(raceTime, m_playerAgent->vehicle->GetSpeedKmHour(),
                                 !m_paused && !m_finishing);
         _UpdateRaceField(raceTime);
+        _UpdatePursuit(raceTime);
         m_physicsManager.InterpolateVehicleMeshes();
 
         // Select and update the camera after the car pose for this frame.
@@ -214,6 +307,7 @@ namespace OpenNFS {
 
         // Draw the Game UI
         if (!m_paused) m_uiManager.Update(m_inputManager);
+        if (!m_paused) _DrawPursuitHud();
         else {
             auto view = m_cameras.Driving().View();
             auto const action = m_pauseMenu.Draw(m_userParams, view, m_inputManager.menuActions);

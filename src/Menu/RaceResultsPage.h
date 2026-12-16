@@ -30,6 +30,10 @@ namespace OpenNFS {
                 ui.SetText("resultSummary", std::format("Position {} of {}    Total {}    Best lap {}",
                     standing.position, standing.fieldSize, RaceTimeText(standing.elapsedTicks),
                     standing.bestLapTicks ? RaceTimeText(*standing.bestLapTicks) : "--:--.--"));
+                if (results.hotPursuit)
+                    ui.SetText("resultSummary", results.arrested ? std::string("ARRESTED by the police")
+                        : std::format("Position {} of {}    Total {}    Tickets {}", standing.position, standing.fieldSize,
+                                      RaceTimeText(standing.elapsedTicks), results.tickets));
                 std::string laps;
                 for (std::size_t i = 0; i < racer.lapTicks.size(); ++i) {
                     if (!laps.empty()) laps += "     ";

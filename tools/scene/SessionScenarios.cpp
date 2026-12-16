@@ -4,6 +4,7 @@
 #include "../../src/Renderer/Renderer.h"
 #include "Scenarios.h"
 #include <algorithm>
+#include <glm/gtx/quaternion.hpp>
 #include <backends/imgui_impl_opengl3.h>
 #include <chrono>
 #include <fstream>
@@ -110,6 +111,38 @@ namespace OpenNFS::Tools {
             std::cout << "Production race start: CAN, pause, stationary grid, lights and GO completed\n";
             std::cout << "Maximum live vehicle particles: " << maximumParticles << '\n';
             return true;
+        }
+        if (!options.mode.empty() && options.mode == "pursuit-session") {
+            // Hot Pursuit loop: park the player just behind the first patrol after the countdown; the
+            // cop must wake, close in and bust the stationary player (a ticket), twice, then arrest.
+            config.race.hotPursuit = true;
+            config.race.nRacers = 1;
+            auto car = CarLoader::LoadCar(carVersion, options.carName.c_str());
+            AssetData assets{carVersion, options.carName.c_str(), version, options.trackName.c_str()};
+            RaceSession session(window, logger, {}, track, car, assets);
+            auto const &road = track->Assets().virtualRoad;
+            unsigned const copRow = unsigned((road.size() * 1) / 6 + road.size() / 12) % road.size();
+            unsigned const playerRow = (copRow + road.size() - 6) % road.size();
+            auto place = [&] {
+                auto const &point = road[playerRow];
+                glm::vec3 const position = point.position + point.respawn;
+                glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - point.forward, point.normal)))};
+                car->SetPositionOnRoad(position, orientation);
+            };
+            for (int frame = 0; frame < 60 * 70; ++frame) {
+                glfwPollEvents();
+                Renderer::NewFrame();
+                if (frame == 60 * 10) place();   // after the countdown
+                session.Update(1.f / 60);
+                Renderer::EndFrame();
+                if (session.Arrested()) {
+                    std::cout << "Pursuit: arrested after " << frame / 60.f << " s\n";
+                    return true;
+                }
+                if (frame % (60 * 5) == 0)
+                    std::cout << "t=" << frame / 60 << " tickets=" << session.PursuitTickets() << '\n';
+            }
+            throw std::runtime_error("Pursuit session did not reach an arrest");
         }
         if (!options.mode.empty() && options.mode == "pause-session") {
             auto car = CarLoader::LoadCar(carVersion, options.carName.c_str());

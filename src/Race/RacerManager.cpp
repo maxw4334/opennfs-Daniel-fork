@@ -24,6 +24,8 @@ namespace OpenNFS {
         this->_InitialisePlayerVehicle(playerAgent, physicsManager);
         this->_SpawnRacers(physicsManager);
         this->_PlaceStartingGrid();
+        competitors = racers.size();
+        if (Config::get().race.hotPursuit && playerAgent->vehicle->GetNFS3Simulation()) this->_SpawnPolice(physicsManager);
         if (playerAgent->vehicle->GetNFS3Simulation()) {
             physicsManager.SetNFS3ControlTick([this] {
                 if (!m_simulationEnabled) return;
@@ -109,7 +111,9 @@ namespace OpenNFS {
 
     // Construct and register opponents; grid placement needs the complete field.
     void RacerManager::_SpawnRacers(PhysicsManager &physicsManager) {
-        if (Config::get().race.nRacers == 0)
+        // Hot Pursuit races one rival, as NFS III does; the police join after the grid.
+        unsigned const rivals = Config::get().race.hotPursuit ? std::min<unsigned>(Config::get().race.nRacers, 1) : Config::get().race.nRacers;
+        if (rivals == 0)
             return;
 
         // Fallback to default racer data if loading failed
@@ -120,10 +124,10 @@ namespace OpenNFS {
 
         auto const &player = racers.front()->vehicle;
         auto const catalog = LoadOpponentCatalog(player->assetData.tag);
-        auto const roster = SelectOpponentRoster(catalog, player->assetData.id, Config::get().race.opponents, Config::get().race.nRacers);
+        auto const roster = SelectOpponentRoster(catalog, player->assetData.id, Config::get().race.opponents, rivals);
         std::map<std::string, std::shared_ptr<Car>> templates;
         templates[player->assetData.id] = player;
-        for (uint32_t racerIdx = 0; racerIdx < Config::get().race.nRacers; ++racerIdx) {
+        for (uint32_t racerIdx = 0; racerIdx < rivals; ++racerIdx) {
             uint32_t const racerDataIdx = racerIdx % m_racerData.size();
             auto &racerVehicle = templates[roster[racerIdx]];
             if (!racerVehicle) {
@@ -152,6 +156,48 @@ namespace OpenNFS {
             auto racer{std::make_shared<RacerAgent>(m_racerData[racerDataIdx], racerVehicle, m_currentTrack, racerIdx + 1)};
             physicsManager.RegisterVehicle(racer->vehicle);
             racers.emplace_back(racer);
+        }
+    }
+
+    void RacerManager::_SpawnPolice(PhysicsManager &physicsManager) {
+        auto const &player = racers.front()->vehicle;
+        auto const catalog = LoadOpponentCatalog(player->assetData.tag);
+        std::vector<std::string> models;
+        for (auto const &car : catalog)
+            if (car->police) models.push_back(car->id);
+        if (models.empty()) models.push_back("traffic/pursuit/0000");
+        auto const &road = m_currentTrack->Assets().virtualRoad;
+        if (road.size() < 50) return;
+        // Three patrols spread around the lap, parked on the right shoulder facing the race direction.
+        constexpr unsigned kPatrols = 3;
+        for (unsigned i = 0; i < kPatrols; ++i) {
+            std::shared_ptr<Car> car;
+            for (std::size_t attempt = 0; attempt < models.size() && !car; ++attempt) {
+                auto const &id = models[(i + attempt) % models.size()];
+                try {
+                    auto candidate = CarLoader::LoadCar(player->assetData.tag, id);
+                    auto const &size = candidate->assetData.metadata.nfs3ModelHalfSize;
+                    auto const body = NFS3::PrepareBody(candidate->assetData.physicsData.mass, {size.x, size.y, size.z});
+                    (void)NFS3::ParametersFromCarp(candidate->assetData.physicsData, NFS3::Transmission::Automatic, body.inverseYawInertia);
+                    car = candidate;
+                } catch (std::exception const &error) {
+                    LOG(WARNING) << "Police car " << id << " unusable: " << error.what();
+                }
+            }
+            if (!car) return;
+            auto cop = std::make_shared<RacerAgent>(RacerData{"Police", car->assetData.id}, car, m_currentTrack, uint32_t(racers.size()));
+            cop->MakePolice();
+            physicsManager.RegisterVehicle(cop->vehicle);
+            unsigned const row = unsigned((road.size() * (2 * i + 1)) / (2 * kPatrols) + road.size() / 12) % road.size();
+            auto const &point = road[row];
+            glm::vec3 right{point.right.x, 0, point.right.z};
+            right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
+            float const shoulder = std::max(0.f, glm::length(point.rightWall) - 3.f);
+            glm::vec3 const position = point.position + point.respawn + right * std::min(shoulder, 7.f);
+            glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - point.forward, point.normal)))};
+            cop->PlaceOnRoad(position, orientation, row);
+            LOG(INFO) << "Police patrol " << i + 1 << ": " << car->assetData.id << " at road row " << row;
+            racers.emplace_back(cop);
         }
     }
 

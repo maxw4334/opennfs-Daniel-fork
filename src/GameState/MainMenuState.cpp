@@ -73,14 +73,18 @@ namespace OpenNFS {
             }},
             {"onPlay", [this] { m_pendingPage = "mainMenu"; }},
             {"onRaceAgain", [this] { m_nextState = GameState::RaceLoad; }},
-            {"onRaceMode", [this] { m_context.hotPursuit = m_uiManager->GetSelection("raceMode") == 1; RefreshSummary(); }},
+            {"onRaceMode", [this] {
+                m_context.hotPursuit = m_uiManager->GetSelection("raceMode") == 1;
+                Config::get().race.hotPursuit = m_context.hotPursuit;
+                RefreshSummary();
+            }},
             {"onQuickRace", [this] { m_pendingPage = "raceSetup"; }},
             {"onOnePlayer", [this] { m_pendingPage = "raceSetup"; }},
             {"onMultiplayer", [this] { m_pendingPage = "multiplayer"; }},
             {"onTheme", [this] {
                 m_context.classicMenu = m_uiManager->GetSelection("theme") == 1;
                 Config::get().classicMenu = m_context.classicMenu;
-                if (m_context.classicMenu) m_context.hotPursuit = false;
+                if (m_context.classicMenu) m_context.hotPursuit = Config::get().race.hotPursuit = false;
                 m_pendingPage = "settings";
             }},
             {"onMusicVolume", [this] { Config::get().audio.musicVolume = m_uiManager->GetValue("musicVolume"); }},
@@ -312,7 +316,7 @@ namespace OpenNFS {
         m_uiManager->SetOptions("raceMode", {"Single Race", "Hot Pursuit"}, m_context.hotPursuit ? 1 : 0);
         if (!m_context.classicMenu && (m_context.menuPage == "mainMenu" || m_context.menuPage == "raceSetup"))
             m_uiManager->SetText("title", m_context.hotPursuit ? "Hot Pursuit" : "Quick race");
-        m_uiManager->SetText("modeHint", m_context.hotPursuit ? "Pursuit gameplay is not available yet." : "");
+        m_uiManager->SetText("modeHint", m_context.hotPursuit ? "One rival, police on the course. Two tickets, then arrest. NFS III physics." : "");
         std::vector<std::string> opponents;
         for (int i = 0; i < 8; ++i) opponents.push_back("Opponents: " + std::to_string(i));
         m_uiManager->SetOptions("opponents", std::move(opponents), Config::get().race.nRacers);
@@ -320,7 +324,7 @@ namespace OpenNFS {
         m_uiManager->SetText("carName", carFound ? carName : "Select a car");
         m_uiManager->SetText("trackName", trackFound ? TrackMenuValue(selection.trackTag, selection.track, "name", selection.track) : "Select a track");
         m_uiManager->SetText("opponents", "Opponents: " + std::to_string(Config::get().race.nRacers));
-        m_uiManager->SetEnabled("race", carFound && trackFound && !m_context.hotPursuit);
+        m_uiManager->SetEnabled("race", carFound && trackFound);
         if (!m_context.classicMenu && carFound && !m_showroom && m_uiManager->GetElementWithID("showroomViewport")) {
             m_showroom = std::make_shared<VehicleSelection>(m_context.window, m_context.installedNFS, m_context.LoadMenuCar(), true);
             glfwSetWindowUserPointer(m_context.window.get(), &m_inputManager);

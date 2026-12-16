@@ -32,6 +32,7 @@ namespace OpenNFS {
         OpponentSettings opponents;
         bool automaticTransmission{true}, raceWeather{}, raceNight{};
         float aiSkill{.65f}; // opponents: 0 = easy, .65 = normal, 1 = hard
+        bool hotPursuit{};   // police patrol the course (NFS III physics)
         bool preferOriginalPhysics{true};
         PhysicsModel physicsModel{PhysicsModel::NFS3_PC};
         void ResolvePhysics(NFSVersion car, NFSVersion track) {

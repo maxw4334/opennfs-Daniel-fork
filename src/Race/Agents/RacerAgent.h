@@ -3,6 +3,7 @@
 #include "CarAgent.h"
 #include "DriverPolicy.h"
 #include "RecoveryController.h"
+#include <optional>
 #include <random>
 #include <vector>
 #include <stdexcept>
@@ -22,6 +23,13 @@ namespace OpenNFS {
         RacerState State() const;
         void SetDriverPolicy(std::unique_ptr<DriverPolicy> policy);
 
+        // Hot Pursuit: a police car parks until the race director sets a chase target, then drives
+        // the road toward it and goes straight for it at close range.
+        void MakePolice();
+        [[nodiscard]] bool Police() const { return m_police; }
+        void SetChase(std::optional<glm::vec3> target, glm::vec3 velocity = {}) { m_chase = target; m_chaseVelocity = velocity; }
+        [[nodiscard]] bool Chasing() const { return m_chase.has_value(); }
+
         std::vector<RaceContact> traffic;
         uint32_t m_futureVroadID = 0;
         glm::vec3 targetVroadPosition;
@@ -35,6 +43,9 @@ namespace OpenNFS {
 
         // Identity and tracking
         uint32_t m_racerID = 0;
+        bool m_police{};
+        std::optional<glm::vec3> m_chase;
+        glm::vec3 m_chaseVelocity{};
         std::vector<glm::vec4> m_obstacles;
         bool m_obstaclesGathered{};
         std::vector<std::vector<glm::vec4>> m_blockedSpans;
