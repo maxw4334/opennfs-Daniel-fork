@@ -316,7 +316,7 @@ namespace OpenNFS {
         m_uiManager->SetOptions("raceMode", {"Single Race", "Hot Pursuit"}, m_context.hotPursuit ? 1 : 0);
         if (!m_context.classicMenu && (m_context.menuPage == "mainMenu" || m_context.menuPage == "raceSetup"))
             m_uiManager->SetText("title", m_context.hotPursuit ? "Hot Pursuit" : "Quick race");
-        m_uiManager->SetText("modeHint", m_context.hotPursuit ? "One rival, police on the course. Two tickets, then arrest. NFS III physics." : "");
+        m_uiManager->SetText("modeHint", m_context.hotPursuit ? "Up to 3 rivals, police patrolling the course. Two tickets, then arrest. NFS III physics." : "");
         std::vector<std::string> opponents;
         for (int i = 0; i < 8; ++i) opponents.push_back("Opponents: " + std::to_string(i));
         m_uiManager->SetOptions("opponents", std::move(opponents), Config::get().race.nRacers);

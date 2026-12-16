@@ -210,11 +210,7 @@ namespace OpenNFS {
             draw->AddText(font, height * scale, {at.x + 2 * scale, at.y + 2 * scale}, IM_COL32(0, 0, 0, 200), line.c_str());
             draw->AddText(font, height * scale, at, colour, line.c_str());
         };
-        bool chased = false;
-        for (std::size_t i = m_racerManager.competitors; i < m_racerManager.racers.size(); ++i)
-            chased |= std::static_pointer_cast<RacerAgent>(m_racerManager.racers[i])->ChasingPosition() &&
-                      glm::distance(*std::static_pointer_cast<RacerAgent>(m_racerManager.racers[i])->ChasingPosition(),
-                                    m_playerAgent->vehicle->carBodyModel.position) < 1.f;
+        bool const chased = m_pursuit->Chased(0);
         std::string status = "Tickets " + std::to_string(m_pursuit->Tickets()) + "/" + std::to_string(PursuitDirector::kTickets);
         if (chased) status = "PURSUIT   " + status;
         // Lightbar flash on the status line while chased.

@@ -116,6 +116,10 @@ namespace OpenNFS {
         [[nodiscard]] int Tickets(std::size_t racer = 0) const { return std::min(m_racers.at(racer).busts, kTickets); }
         [[nodiscard]] float BustProgress(std::size_t racer = 0) const { return m_racers.at(racer).bust / kBustSeconds; }
         [[nodiscard]] bool Arrested(std::size_t racer = 0) const { return m_racers.at(racer).arrested; }
+        // Whether any cop is chasing this racer right now (HUD, radio).
+        [[nodiscard]] bool Chased(std::size_t racer = 0) const {
+            return std::any_of(m_cops.begin(), m_cops.end(), [&](auto const &cop) { return cop.target == int(racer); });
+        }
 
       private:
         struct CopState { int target{-1}; float lost{}, chased{}, rest{}; glm::vec3 post{}; bool posted{}; };
