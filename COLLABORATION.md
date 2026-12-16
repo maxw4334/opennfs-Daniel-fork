@@ -303,3 +303,9 @@ Compare with the visible deck and check row transitions in
 - **PC Redrock rows 625-629:** not a bug. A 5.3 m ramp beside the road (polygon 9 of row 625) launched
   the probe's lane follower; rivals' line avoids that unpaved surface.
 - `NFS3PropImpactTest` requires tall PC signs knockable: the 4 m structure rule is PS1-only now.
+
+### GPT — NFS III PC pursuit sound and tires
+- Listened to decoded English PC banks. gen.bnk slot 42 is the tire squeal, 40 was rumble. Leave other formats alone pending separate checks.
+- RaceSession loads siren.bnk loops 0/1 and speech/english copspch, off and disp banks. Radio uses live player pursuit, speed, hard hits, backup, loss, reacquisition, tickets and arrest. Nearby rival pursuits still drive the siren. Generated wail remains a missing-bank fallback.
+- Pending triggers for authored landmark phrases, roadblocks and spikes. Need location mapping and deployment events before announcing these. No police AI edits.
+- Run PursuitAudioTest with the gamedata/audio directory as sole argument for real-bank coverage. In Windows check hard launch after countdown, patrol pass, close yelp and bullhorn, then tickets and arrest. Check ending camera allows final line to finish.

@@ -127,6 +127,10 @@ namespace OpenNFS {
             m_pursuit = std::make_unique<PursuitDirector>(racers.size() - first, first);
             try {
                 m_siren = std::make_unique<SirenPlayback>();
+                if (m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
+                    m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().name);
+                    if (!m_siren->radio.Ready()) LOG(WARNING) << "Incomplete PC police audio banks";
+                }
                 m_sirenOutput = std::make_unique<AudioOutput>(*m_siren, SirenPlayback::OutputRate);
             } catch (std::exception const &error) {
                 LOG(WARNING) << "Siren unavailable: " << error.what();
@@ -170,7 +174,22 @@ namespace OpenNFS {
                 float const distance = glm::length(offset);
                 if (distance > .001f) pan = glm::dot(offset, right) / distance;
             }
-            m_siren->Set(orders.sirenVolume * Config::get().audio.effectsVolume, pan);
+            if (racing && m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
+                int nearest = -1;
+                float range = std::numeric_limits<float>::max();
+                unsigned pursuing = 0;
+                for (std::size_t i=0; i<orders.target.size(); ++i) {
+                    if (orders.target[i]!=0) continue;
+                    ++pursuing;
+                    float d = glm::distance(cops[i],cars.front().position);
+                    if (d<range) { nearest=int(i); range=d; }
+                }
+                auto const *sim = m_playerAgent->vehicle->GetNFS3Simulation();
+                m_siren->radio.Update(deltaTime,nearest,range,cars.front().kmh,
+                                      m_pursuit->Tickets(),m_pursuit->Arrested(),pursuing,
+                                      sim && sim->PeakImpact()>7.f, !orders.arrested.empty());
+            }
+            m_siren->Set(orders.sirenVolume, pan); // AudioOutput applies effects volume.
         }
         if (m_pursuit->Arrested(0) && !m_finishing) {
             m_finishing = true;

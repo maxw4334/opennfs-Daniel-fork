@@ -146,7 +146,8 @@ namespace OpenNFS {
             try {
                 if (psTrack)
                     m_skidAudio = std::make_unique<SkidPlayback>(PS1::Bank(psRoot / "zgen.bnk").Load(SkidPlayback::AsphaltSkidSlot), m_racerManager.racers.size());
-                else m_skidAudio = std::make_unique<SkidPlayback>(directory / "gen.bnk", m_racerManager.racers.size());
+                else m_skidAudio = std::make_unique<SkidPlayback>(directory / "gen.bnk", m_racerManager.racers.size(),
+                    m_track->Assets().nfsVersion == NFSVersion::NFS_3 ? SkidPlayback::PcSquealSlot : SkidPlayback::AsphaltSkidSlot);
                 m_skidOutput = std::make_unique<AudioOutput>(*m_skidAudio, SkidPlayback::OutputRate);
             } catch (std::exception const &error) {
                 LOG(WARNING) << "Skid audio unavailable: " << error.what();

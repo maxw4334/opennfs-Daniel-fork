@@ -28,6 +28,7 @@ namespace OpenNFS::NFS3 {
         void DisableAutomaticReverse() { m_parameters.directionAssist = false; }
         void Tick(DriverInput const &input, int requestedGear, bool handbrake);
         // Drained by presentation on the game thread once per frame.
+        [[nodiscard]] float PeakImpact() const { return m_impact; }
         float TakeImpact() const {
             float value = m_impact;
             m_impact = 0;
