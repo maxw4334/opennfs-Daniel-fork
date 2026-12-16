@@ -169,7 +169,8 @@ namespace OpenNFS {
                     auto line = ChooseRaceLine(view.traffic, view.position, glm::normalize(flat(segment)), right,
                                                glm::dot(view.position - origin, right), 1.35f * trait(5), low, high, speed);
                     result.targetPosition += right * line.offset;
-                    trafficLimit = line.speedLimit;
+                    // Police in pursuit do not queue behind traffic.
+                    if (!view.chaseTarget) trafficLimit = line.speedLimit;
                 }
             }
             auto const delta = flat(result.targetPosition - view.position);

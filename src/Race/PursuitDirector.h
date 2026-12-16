@@ -19,6 +19,11 @@ namespace OpenNFS {
         static constexpr float kBustSeconds = 2.f;
         static constexpr float kCooldownSeconds = 8.f; // the ticketed racer is left alone this long
         static constexpr int kTickets = 2;
+        // A cop breaks off after chasing this long or this far from its post, and rests before it
+        // will start another chase (owner: cops must give up at some point).
+        static constexpr float kMaxChaseSeconds = 45.f;
+        static constexpr float kMaxChaseDistance = 1500.f;
+        static constexpr float kRestSeconds = 25.f;
 
         struct Car { glm::vec3 position{}; float kmh{}; };
         struct Orders {
@@ -39,16 +44,27 @@ namespace OpenNFS {
             float nearestToPlayer = 1e9f;
             for (std::size_t c = 0; c < cops.size() && c < m_cops.size(); ++c) {
                 auto &cop = m_cops[c];
+                if (!cop.posted) { cop.post = cops[c]; cop.posted = true; }
+                cop.rest = std::max(0.f, cop.rest - seconds);
                 if (cop.target >= 0 && !available(std::size_t(cop.target))) cop.target = -1;
+                if (cop.target >= 0) {
+                    cop.chased += seconds;
+                    if (cop.chased > kMaxChaseSeconds || glm::distance(cops[c], cop.post) > kMaxChaseDistance) {
+                        if (cop.target == 0) orders.message = "The police broke off the chase";
+                        cop.target = -1;
+                        cop.rest = kRestSeconds;
+                    }
+                }
                 int nearest = -1;
                 float best = kWakeRange;
                 for (std::size_t r = 0; r < racers.size(); ++r) {
                     float const d = glm::distance(racers[r].position, cops[c]);
                     if (available(r) && d < best) { best = d; nearest = int(r); }
                 }
-                if (cop.target < 0 && nearest >= 0) {
+                if (cop.target < 0 && nearest >= 0 && cop.rest <= 0) {
                     cop.target = nearest;
                     cop.lost = 0;
+                    cop.chased = 0;
                     if (nearest == 0 && !m_announced) { orders.message = "Police in pursuit!"; m_announced = true; }
                 } else if (cop.target >= 0) {
                     float const d = glm::distance(racers[cop.target].position, cops[c]);
@@ -102,7 +118,7 @@ namespace OpenNFS {
         [[nodiscard]] bool Arrested(std::size_t racer = 0) const { return m_racers.at(racer).arrested; }
 
       private:
-        struct CopState { int target{-1}; float lost{}; };
+        struct CopState { int target{-1}; float lost{}, chased{}, rest{}; glm::vec3 post{}; bool posted{}; };
         struct RacerState { float bust{}, cooldown{}; int busts{}; bool arrested{}; };
         std::vector<CopState> m_cops;
         std::vector<RacerState> m_racers;

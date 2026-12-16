@@ -32,5 +32,17 @@ int main() {
         for (int i = 0; i < 100; ++i) director.Update(.1f, {{racers[0].position, 150}, {{0, 0, 9000}, 0}}, cops);
     }
     if (!director.Arrested(1) || director.Arrested(0)) return 6;
-    std::cout << "Pursuit rules: per-racer chase, tickets and arrest\n";
+    // Break-off: a cop chasing a racer it cannot catch gives up after 45 s and rests.
+    {
+        PursuitDirector chase(1, 1);
+        std::vector<glm::vec3> cop{{0, 0, 0}};
+        std::vector<PursuitDirector::Car> car{{{0, 0, 30}, 150}};
+        auto o = chase.Update(.1f, car, cop);
+        if (o.target[0] != 0) return 7;
+        for (int i = 0; i < 460; ++i) o = chase.Update(.1f, car, cop);
+        if (o.target[0] != -1) return 8;
+        for (int i = 0; i < 100; ++i) o = chase.Update(.1f, car, cop);
+        if (o.target[0] != -1) return 9; // still resting
+    }
+    std::cout << "Pursuit rules: per-racer chase, tickets, arrest, break-off\n";
 }

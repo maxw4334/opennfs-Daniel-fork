@@ -111,8 +111,8 @@ namespace OpenNFS {
 
     // Construct and register opponents; grid placement needs the complete field.
     void RacerManager::_SpawnRacers(PhysicsManager &physicsManager) {
-        // Hot Pursuit races the chosen field too (up to 7 rivals); the police join after the grid.
-        unsigned const rivals = Config::get().race.nRacers;
+        // Hot Pursuit: up to 3 rivals until there are enough police for a full field (owner).
+        unsigned const rivals = Config::get().race.hotPursuit ? std::min<unsigned>(Config::get().race.nRacers, 3) : Config::get().race.nRacers;
         if (rivals == 0)
             return;
 
