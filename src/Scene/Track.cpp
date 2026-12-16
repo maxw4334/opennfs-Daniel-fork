@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "Track.h"
 #include "NFS3Prop.h"
 
@@ -36,9 +37,12 @@ namespace OpenNFS {
         perTrackblockEntities.resize(m_assets.trackBlocks.size());
         for (auto &trackBlock : m_assets.trackBlocks) {
             for (auto &trackObject : trackBlock.objects) {
-                if (m_assets.nfsVersion == NFSVersion::NFS_3 && trackObject.dynamic &&
-                    IsStructuralSpan(trackObject.geometry.m_vertices))
+                // A structure-sized object is never a knockable prop, in any game: PS1 NFS III marks
+                // parts of Hometown's covered bridges knockable (type 2) and they fell on their own.
+                if (trackObject.dynamic && IsStructuralSpan(trackObject.geometry.m_vertices)) {
                     trackObject.dynamic = false;
+                    ++m_staticStructures;
+                }
                 // Animated entities go to the global vector
                 auto &entityList{trackObject.animKeyframes.empty() ? perTrackblockEntities.at(trackBlock.id) : globalEntities};
                 entityList.emplace_back(std::make_shared<Entity>(trackObject));
@@ -54,8 +58,13 @@ namespace OpenNFS {
             }
         }
         for (auto &trackGlobalObject : m_assets.globalObjects) {
+            if (trackGlobalObject.dynamic && IsStructuralSpan(trackGlobalObject.geometry.m_vertices)) {
+                trackGlobalObject.dynamic = false;
+                ++m_staticStructures;
+            }
             globalEntities.emplace_back(std::make_shared<Entity>(trackGlobalObject));
         }
+        if (m_staticStructures) LOG(INFO) << "Kept " << m_staticStructures << " structure-sized track objects static";
 
         // Enable all models to ensure GL Buffers are generated for track
         for (auto const &trackBlockEntities : perTrackblockEntities) {

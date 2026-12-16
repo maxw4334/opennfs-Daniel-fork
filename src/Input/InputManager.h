@@ -67,6 +67,7 @@ namespace OpenNFS {
         PadFeedback m_feedback;
         bool m_sdlActive{};
         MenuPad m_menuPad;
+        bool m_menuStickArmed{};
         void ScanGamepad(bool menu);
         int m_gamepadId{-1};
         unsigned char m_padPrev[GLFW_GAMEPAD_BUTTON_LAST + 1]{};

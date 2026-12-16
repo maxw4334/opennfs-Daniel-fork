@@ -39,5 +39,6 @@ namespace OpenNFS {
 
         std::string assetPath;
         std::map<uint32_t, GLTexture> textureMap;
+        unsigned m_staticStructures{};
     };
 } // namespace OpenNFS

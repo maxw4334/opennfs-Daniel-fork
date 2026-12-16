@@ -53,11 +53,22 @@ namespace OpenNFS {
             auto const &assets = m_versions[m_version];
             m_context.loadedAssets.carTag = assets.tag;
             for (auto const &id : assets.cars) {
-                if (id.empty() || id.starts_with('.') || id.starts_with("traffic") || id == "knoc") continue;
+                // Every drivable car is listed, cheat cars included: traffic and pursuit cars and the EA
+                // Knockout. Only helicopters stay out.
+                if (id.empty() || id.starts_with('.') || id.find("choppers") != std::string::npos) continue;
                 auto data = std::make_shared<CarMenuData>(assets.tag, id);
-                if (assets.tag == NFSVersion::NFS_3 || assets.tag == NFSVersion::NFS_4 || assets.tag == NFSVersion::MCO)
-                    data = CarLoader::LoadCarMenuData(assets.tag, id);
-                if (!data) continue;
+                if (assets.tag == NFSVersion::NFS_3 || assets.tag == NFSVersion::NFS_4 || assets.tag == NFSVersion::MCO) {
+                    std::shared_ptr<CarMenuData> loaded;
+                    try { loaded = CarLoader::LoadCarMenuData(assets.tag, id); } catch (std::exception const &) {}
+                    // Traffic cars carry no menu data; list them under a readable name.
+                    if (loaded) data = loaded;
+                    else if (!id.starts_with("traffic/")) continue;
+                }
+                if (data->carName.empty() && id.starts_with("traffic/")) {
+                    bool const pursuit = id.find("pursuit") != std::string::npos;
+                    auto const number = id.substr(id.find_last_of('/') + 1);
+                    data->carName = std::string(pursuit ? "Pursuit car " : "Traffic car ") + std::to_string(std::atoi(number.c_str()) + 1);
+                }
                 if (data->carName.empty()) data->carName = id;
                 m_cars.push_back(data);
             }

@@ -269,3 +269,17 @@ Compare with the visible deck and check row transitions in
   all lanes). Possibly the tunnel collapse area the owner reported. Not yet traced.
 - Probes: RaceSceneProbe prints impacts (`ONFS_AI_IMPACTS=1` lists rows), `ONFS_AI_LAT` / `ONFS_AI_BRK`
   override the planner multipliers; NFS3RaceFieldProbe takes `ONFS_AI_SKILL`.
+
+#### Claude, 2026-12-16: bridges, HSV, garage, pause stick (build 23)
+
+- **PS1 covered bridges collapsing:** 5.2 m tall, 0.5 m wide bridge boards are knockable (PS1 type 2)
+  and toppled under gravity. `IsStructuralSpan` now also treats anything 4 m tall as structure, applies
+  to every game (40 objects on PS1 Hometown), and knockable props start asleep in Bullet until hit.
+- **HSV VT GTS (hgts) garbled:** its car00.tga is stored top-down (descriptor 0x28); NFS III ignores the
+  TGA origin flag, stb honours it. `ImageLoader::LoadNFS3CarTexture` flips such files back (NFS3/NFS4).
+- **Garage:** lists every drivable car including traffic (17, "Traffic car N"), pursuit (6) and the EA
+  Knockout. Helicopters excluded. Rivals still come from the regular catalog.
+- **Pause menu camera switch:** the left stick (steering) also moves through menus; held while pausing
+  it changed the first row, the camera view. The menu now ignores the stick until it is centred once.
+- Owner requests queued: AI traffic; Hot Pursuit (cops, siren/lightbar, bust timer, tickets first,
+  then roadblocks and spikes, per Gemini's scope); PS1 hidden cars ("GEO vehicle missing its body").

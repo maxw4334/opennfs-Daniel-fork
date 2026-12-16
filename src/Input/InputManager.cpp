@@ -129,13 +129,19 @@ namespace OpenNFS {
         }
         auto held = [&](int b) { return pad.buttons[b] == GLFW_PRESS; };
         if (menu && glfwGetWindowAttrib(m_window.get(), GLFW_FOCUSED)) {
+            // A stick still steering when the menu opens must not move through it: the pause menu's
+            // first row is the camera view, and steering on switched it (owner report). Ignore the stick
+            // until it has been centred once after the menu opened; the D-pad always works.
+            float const stickX = pad.axes[GLFW_GAMEPAD_AXIS_LEFT_X], stickY = pad.axes[GLFW_GAMEPAD_AXIS_LEFT_Y];
+            if (std::abs(stickX) < .3f && std::abs(stickY) < .3f) m_menuStickArmed = true;
             menuActions = m_menuPad.Poll(
                 {held(GLFW_GAMEPAD_BUTTON_DPAD_UP), held(GLFW_GAMEPAD_BUTTON_DPAD_DOWN),
                  held(GLFW_GAMEPAD_BUTTON_DPAD_LEFT), held(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT),
                  held(GLFW_GAMEPAD_BUTTON_A), held(GLFW_GAMEPAD_BUTTON_B)},
-                pad.axes[GLFW_GAMEPAD_AXIS_LEFT_X], pad.axes[GLFW_GAMEPAD_AXIS_LEFT_Y], glfwGetTime());
+                m_menuStickArmed ? stickX : 0.f, m_menuStickArmed ? stickY : 0.f, glfwGetTime());
         } else {
             m_menuPad = {};
+            m_menuStickArmed = false;
         }
         auto pressed = [&](int b) { return held(b) && !m_padPrev[b]; };
 

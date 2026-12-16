@@ -84,6 +84,9 @@ struct PSH {
 class ImageLoader {
   public:
     static GLuint LoadImage(std::string const &imagePath, int *width, int *height, GLint wrapParam, GLint sampleParam, bool optional = false);
+    // NFS III reads car00.tga rows bottom-up whatever the TGA origin flag says; mods saved top-down
+    // (e.g. the HSV VT GTS) are mapped for that, so undo stb's honouring of the flag.
+    static GLuint LoadNFS3CarTexture(std::string const &imagePath, int *width, int *height);
     static bool SaveImage(char const *szPathName, void const *lpBits, uint16_t w, uint16_t h);
     static bool LoadBmpCustomAlpha(char const *fname, std::vector<uint8_t> &bits, GLsizei *width_, GLsizei *height_, uint8_t alphaColour);
     static bool LoadBmpWithAlpha(char const *fname, char const *afname, std::vector<uint8_t> &bits, GLsizei *width_, GLsizei *height_);

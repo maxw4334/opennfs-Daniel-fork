@@ -557,8 +557,7 @@ namespace OpenNFS {
 
         if (assetData.tag == NFSVersion::NFS_3 || assetData.tag == NFSVersion::NFS_4) {
             carTexturePath << "/car00.tga";
-            renderInfo.textureID =
-                ImageLoader::LoadImage(carTexturePath.str(), &width, &height, GL_CLAMP_TO_BORDER, GL_LINEAR_MIPMAP_LINEAR);
+            renderInfo.textureID = ImageLoader::LoadNFS3CarTexture(carTexturePath.str(), &width, &height);
         } else if (assetData.tag == NFSVersion::MCO) {
             std::stringstream car_alpha_texture_path;
             carTexturePath << "/Textures/0000.BMP";

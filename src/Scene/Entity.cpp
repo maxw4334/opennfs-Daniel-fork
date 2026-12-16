@@ -73,6 +73,9 @@ namespace OpenNFS {
             btRigidBody::btRigidBodyConstructionInfo(entityMass, m_collision.motion.get(), m_collision.shape.get(), localInertia));
         m_collision.body->setFriction(1.f);
         m_collision.body->setUserPointer(this);
+        // Knockable props rest until something hits them. Awake, a tall thin one placed on its end (PS1
+        // Hometown's 5 m covered-bridge boards) toppled under gravity alone and the bridge "collapsed".
+        if (trackEntity->dynamic) m_collision.body->setActivationState(ISLAND_SLEEPING);
     }
 
     void Entity::AnchorProp(bool anchored) {

@@ -14,7 +14,8 @@ namespace OpenNFS {
             hi = glm::max(hi, p);
         }
         auto size = hi - lo;
-        return std::max(size.x, size.z) >= 8.f ||
+        // Tall pieces are structure too: PS1 Hometown's covered bridges have 5.2 m boards marked knockable.
+        return std::max(size.x, size.z) >= 8.f || size.y >= 4.f ||
                (std::min(size.x, size.z) >= 3.f && std::max(size.x, size.z) >= 5.f);
     }
 }

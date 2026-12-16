@@ -1,4 +1,7 @@
 #include "ImageLoader.h"
+#include <vector>
+#include <cstring>
+#include <fstream>
 
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb/stb_image.h>
@@ -28,6 +31,37 @@ GLuint ImageLoader::LoadImage(std::string const &imagePath, int *width, int *hei
 
     LOG(DEBUG) << "Loaded image from: " << imagePath << " (" << *width << "x" << *height << ")";
 
+    return textureID;
+}
+
+GLuint ImageLoader::LoadNFS3CarTexture(std::string const &imagePath, int *width, int *height) {
+    std::ifstream file(imagePath, std::ios::binary);
+    unsigned char header[18]{};
+    file.read(reinterpret_cast<char *>(header), sizeof(header));
+    bool const topDown = file.gcount() == 18 && (header[17] & 0x20);
+    if (!topDown) return LoadImage(imagePath, width, height, GL_CLAMP_TO_BORDER, GL_LINEAR_MIPMAP_LINEAR);
+    int nChannels;
+    unsigned char *image{stbi_load(imagePath.c_str(), width, height, &nChannels, STBI_rgb_alpha)};
+    CHECK_F(image != nullptr, "Failed to load texture %s", imagePath.c_str());
+    std::size_t const row = std::size_t(*width) * 4;
+    std::vector<unsigned char> swap(row);
+    for (int y = 0; y < *height / 2; ++y) {
+        auto *a = image + std::size_t(y) * row, *b = image + std::size_t(*height - 1 - y) * row;
+        std::memcpy(swap.data(), a, row);
+        std::memcpy(a, b, row);
+        std::memcpy(b, swap.data(), row);
+    }
+    GLuint textureID;
+    glGenTextures(1, &textureID);
+    glBindTexture(GL_TEXTURE_2D, textureID);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, *width, *height, 0, GL_RGBA, GL_UNSIGNED_BYTE, image);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    stbi_image_free(image);
     return textureID;
 }
 
