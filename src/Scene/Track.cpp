@@ -39,7 +39,8 @@ namespace OpenNFS {
             for (auto &trackObject : trackBlock.objects) {
                 // A structure-sized object is never a knockable prop, in any game: PS1 NFS III marks
                 // parts of Hometown's covered bridges knockable (type 2) and they fell on their own.
-                if (trackObject.dynamic && IsStructuralSpan(trackObject.geometry.m_vertices)) {
+                if (trackObject.dynamic && (m_assets.nfsVersion == NFSVersion::NFS_3_PS1 ? IsPS1Structure(trackObject.geometry.m_vertices)
+                                                                                           : IsStructuralSpan(trackObject.geometry.m_vertices))) {
                     trackObject.dynamic = false;
                     ++m_staticStructures;
                 }
@@ -58,7 +59,8 @@ namespace OpenNFS {
             }
         }
         for (auto &trackGlobalObject : m_assets.globalObjects) {
-            if (trackGlobalObject.dynamic && IsStructuralSpan(trackGlobalObject.geometry.m_vertices)) {
+            if (trackGlobalObject.dynamic && (m_assets.nfsVersion == NFSVersion::NFS_3_PS1 ? IsPS1Structure(trackGlobalObject.geometry.m_vertices)
+                                                                                                 : IsStructuralSpan(trackGlobalObject.geometry.m_vertices))) {
                 trackGlobalObject.dynamic = false;
                 ++m_staticStructures;
             }
