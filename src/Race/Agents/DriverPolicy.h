@@ -252,12 +252,23 @@ namespace OpenNFS {
                     float const side = facing.z * toTarget.x - facing.x * toTarget.z;
                     float const aim = std::atan2(2.f * view.wheelbase * side, std::max(glm::dot(toTarget, toTarget), 1.f));
                     controls.steeringAngle = std::clamp(aim * 1.5f, -view.maximumSteer, view.maximumSteer);
-                    float const closing = glm::length(flat(view.chaseVelocity)) + 8.f;
-                    bool const tooFast = speed > closing + 12.f && range < 15.f;
-                    controls.throttleAxis = tooFast ? 0.f : 1.f;
-                    controls.brakeAxis = 0.f;
-                    controls.accelerate = !tooFast;
-                    controls.brake = false;
+                    float const targetSpeed = glm::length(flat(view.chaseVelocity));
+                    if (targetSpeed < 30.f / 3.6f && range < 30.f) {
+                        // Pulling a slow or stopped car over: close in and stop ~7 m behind it rather
+                        // than ram it down the road (which kept a stopped player from being busted).
+                        float const want = std::clamp((range - 7.f) * 1.2f, 0.f, 12.f) + targetSpeed;
+                        controls.throttleAxis = std::clamp((want - speed) / 3.f, 0.f, 1.f);
+                        controls.brakeAxis = std::clamp((speed - want) / 3.f, 0.f, 1.f);
+                        controls.accelerate = false;
+                        controls.brake = range < 7.f;
+                    } else {
+                        float const closing = targetSpeed + 8.f;
+                        bool const tooFast = speed > closing + 12.f && range < 15.f;
+                        controls.throttleAxis = tooFast ? 0.f : 1.f;
+                        controls.brakeAxis = 0.f;
+                        controls.accelerate = !tooFast;
+                        controls.brake = false;
+                    }
                 }
             }
             if (view.explicitReverseGear && view.currentGear == Gear::REVERSE)

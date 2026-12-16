@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <imgui.h>
 #include <cfloat>
 #include "RaceSession.h"
@@ -148,6 +149,18 @@ namespace OpenNFS {
             auto cop = std::static_pointer_cast<RacerAgent>(racers[i]);
             if (racing && orders.chase[i - first]) cop->SetChase(player.carBodyModel.position, {velocity.x(), velocity.y(), velocity.z()});
             else cop->SetChase(std::nullopt);
+        }
+        if (static bool const debug = std::getenv("ONFS_PURSUIT_DEBUG") != nullptr; debug && racing) {
+            static float since = 0;
+            if ((since += deltaTime) >= 1.f) {
+                since = 0;
+                for (std::size_t i = first; i < racers.size(); ++i) {
+                    auto const &cop = static_cast<RacerAgent const &>(*racers[i]);
+                    std::printf("cop %zu range %.1f m speed %.0f km/h chase %d state %d row %u | player %.0f km/h row %u\n", i - first,
+                                glm::distance(cop.vehicle->carBodyModel.position, player.carBodyModel.position), cop.vehicle->GetSpeedKmHour(),
+                                int(orders.chase[i - first]), int(cop.State()), cop.RoadRow(), player.GetSpeedKmHour(), m_playerAgent->RoadRow());
+                }
+            }
         }
         if (orders.message) {
             m_pursuitMessage = *orders.message;
