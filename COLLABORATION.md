@@ -283,3 +283,23 @@ Compare with the visible deck and check row transitions in
   it changed the first row, the camera view. The menu now ignores the stick until it is centred once.
 - Owner requests queued: AI traffic; Hot Pursuit (cops, siren/lightbar, bust timer, tickets first,
   then roadblocks and spikes, per Gemini's scope); PS1 hidden cars ("GEO vehicle missing its body").
+
+#### Claude, 2026-12-16: Hot Pursuit core loop, rain under cover (build 24)
+
+- **Hot Pursuit (NFS III physics):** the menu's Hot Pursuit mode now starts a race (`race.hotPursuit`,
+  `--hot-pursuit`). One rival; three police (catalog cars with the police flag, e.g. lcop/pavd/pcms)
+  parked on the right shoulder at 1/6, 1/2 and 5/6 of the lap plus 1/12. `RacerManager::competitors`
+  separates racers from police; timing and results use competitors only.
+- Rules in `src/Race/PursuitDirector.h` (unit test `PursuitDirectorTest`): wake within 80 m, give up
+  after 6 s beyond 350 m, bust when the player is under 20 km/h within 14 m of a chasing cop for 2 s.
+  Two tickets (8 s police back-off after each), the third bust is an arrest that ends the race.
+  Police drive at Hard with assisted grip, aim straight at the player inside 45 m, and wait when the
+  player is behind them. Synthesised siren (`SirenPlayback.h`) follows the nearest chasing cop; ImGui
+  HUD shows PURSUIT (red/blue flash), tickets, bust progress, messages; results show tickets/arrest.
+- GPT: the pursuit HUD is a plain ImGui overlay; restyle freely. Next: roadblocks, spike strips,
+  lightbar rendering, original siren sample, police for NFS4/PS1.
+- **Rain inside tunnels (PC):** drops only re-checked shelter when wrapping; now all drops hide the
+  moment the camera is under a covered row.
+- **PC Redrock rows 625-629:** not a bug. A 5.3 m ramp beside the road (polygon 9 of row 625) launched
+  the probe's lane follower; rivals' line avoids that unpaved surface.
+- `NFS3PropImpactTest` requires tall PC signs knockable: the 4 m structure rule is PS1-only now.
