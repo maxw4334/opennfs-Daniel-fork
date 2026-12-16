@@ -21,6 +21,7 @@
 #include "RacerManager.h"
 #include "PursuitDirector.h"
 #include "../Audio/SirenPlayback.h"
+#include "../Audio/OneShotBank.h"
 #include "SkidMarkSystem.h"
 #include "VehicleParticles.h"
 
@@ -86,6 +87,10 @@ namespace OpenNFS {
         void _DrawPursuitHud();
         std::unique_ptr<PursuitDirector> m_pursuit;
         std::unique_ptr<SirenPlayback> m_siren;
+        // Radar detector: NFS III's chirp (gen.bnk slot 5) repeats faster as the nearest cop closes in.
+        std::unique_ptr<OneShotBank> m_radarSound;
+        std::unique_ptr<AudioOutput> m_radarOutput;
+        float m_radarLevel{}, m_radarTimer{};
         std::unique_ptr<AudioOutput> m_sirenOutput;
         std::string m_pursuitMessage;
         float m_pursuitMessageSeconds{};

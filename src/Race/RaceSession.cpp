@@ -126,6 +126,14 @@ namespace OpenNFS {
         if (!m_pursuit) {
             m_pursuit = std::make_unique<PursuitDirector>(racers.size() - first, first);
             try {
+                LibOpenNFS::Shared::EaSoundBank bank(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/gen.bnk");
+                m_radarSound = std::make_unique<OneShotBank>(bank);
+                m_radarOutput = std::make_unique<AudioOutput>(*m_radarSound, OneShotBank::OutputRate);
+            } catch (std::exception const &error) {
+                LOG(WARNING) << "Radar detector sound unavailable: " << error.what();
+                m_radarSound.reset();
+            }
+            try {
                 m_siren = std::make_unique<SirenPlayback>();
                 if (m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
                     m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().name);
@@ -149,6 +157,21 @@ namespace OpenNFS {
         for (std::size_t i = first; i < racers.size(); ++i) cops.push_back(racers[i]->vehicle->carBodyModel.position);
         bool const racing = !(m_originalStart && m_startSequence.Waiting()) && !m_finishing;
         auto const orders = m_pursuit->Update(racing ? deltaTime : 0.f, cars, cops);
+        // Radar detector: nearest police car, chasing or patrolling, within 600 m.
+        {
+            float nearest = 1e9f;
+            for (auto const &cop : cops) nearest = std::min(nearest, glm::distance(cop, cars[0].position));
+            float const level = racing ? std::clamp(1.f - nearest / 600.f, 0.f, 1.f) : 0.f;
+            m_radarLevel += (level - m_radarLevel) * std::min(1.f, deltaTime * 6.f);
+            if (level > 0.f) {
+                float const interval = 1.2f - 1.08f * level;
+                if ((m_radarTimer += deltaTime) >= interval) {
+                    m_radarTimer = 0.f;
+                    float const gain = std::clamp(.55f * Config::get().audio.effectsVolume, 0.f, 1.f);
+                    if (m_radarSound) (void)m_radarSound->Play(5, gain);
+                }
+            } else m_radarTimer = 0.f;
+        }
         for (std::size_t i = first; i < racers.size(); ++i) {
             auto cop = std::static_pointer_cast<RacerAgent>(racers[i]);
             int const target = orders.target[i - first];
@@ -211,11 +234,25 @@ namespace OpenNFS {
             draw->AddText(font, height * scale, at, colour, line.c_str());
         };
         bool const chased = m_pursuit->Chased(0);
+        // Radar detector bar under the mirror: ten lamps, green to amber to red.
+        {
+            constexpr int lamps = 10;
+            float const width = 360.f * scale, height = 14.f * scale, gap = 4.f * scale;
+            float const lampWidth = (width - gap * (lamps - 1)) / lamps;
+            float const x0 = (size.x - width) * .5f, y0 = 205.f * scale;
+            draw->AddRectFilled({x0 - 6 * scale, y0 - 5 * scale}, {x0 + width + 6 * scale, y0 + height + 5 * scale}, IM_COL32(0, 0, 0, 150), 4 * scale);
+            int const lit = int(std::ceil(m_radarLevel * lamps - .05f));
+            for (int i = 0; i < lamps; ++i) {
+                ImU32 const on = i < 5 ? IM_COL32(60, 220, 80, 255) : i < 8 ? IM_COL32(255, 190, 40, 255) : IM_COL32(255, 60, 50, 255);
+                float const x = x0 + i * (lampWidth + gap);
+                draw->AddRectFilled({x, y0}, {x + lampWidth, y0 + height}, i < lit ? on : IM_COL32(60, 60, 60, 160), 2 * scale);
+            }
+        }
         std::string status = "Tickets " + std::to_string(m_pursuit->Tickets()) + "/" + std::to_string(PursuitDirector::kTickets);
         if (chased) status = "PURSUIT   " + status;
         // Lightbar flash on the status line while chased.
         bool const blue = std::fmod(m_totalTime, .5f) < .25f;
-        text(status, 230, 34, chased ? (blue ? IM_COL32(80, 140, 255, 255) : IM_COL32(255, 70, 70, 255)) : IM_COL32(230, 230, 230, 200));
+        text(status, 235, 34, chased ? (blue ? IM_COL32(80, 140, 255, 255) : IM_COL32(255, 70, 70, 255)) : IM_COL32(230, 230, 230, 200));
         if (m_pursuit->BustProgress() > 0.05f)
             text("Pulling over... " + std::to_string(int(m_pursuit->BustProgress() * 100)) + "%", 270, 30, IM_COL32(255, 200, 60, 255));
         if (m_pursuitMessageSeconds > 0)
