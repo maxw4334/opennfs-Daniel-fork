@@ -155,7 +155,17 @@ int main(int argc, char **argv) {
                 if (std::sscanf(env, "%d:%d:%d", &value, &from, &to) == 3 && tick >= from && tick < to) steer = value;
             }
             int const throttleFrom = std::getenv("ONFS_PROBE_THROTTLE_FROM") ? std::atoi(std::getenv("ONFS_PROBE_THROTTLE_FROM")) : 0;
-            simulation.Tick({static_cast<std::uint8_t>(tick < throttleTicks && tick >= throttleFrom ? 255 : 0), static_cast<std::uint8_t>(tick >= throttleTicks ? 255 : 0), steer}, 2,
+            // ONFS_PROBE_SHIFT=1: manual box, shift up 150 rpm short of the redline.
+            static int requested = 2, lastShift = -100;
+            if (std::getenv("ONFS_PROBE_SHIFT")) {
+                auto const &pt = simulation.State().powertrain;
+                if (tick - lastShift > 32 && pt.shiftTicks == 0 && pt.rpm > simulation.Parameters().powertrain.redlineRPM - 150 &&
+                    requested < simulation.Parameters().powertrain.gearCount - 1 && pt.gear == requested) {
+                    ++requested;
+                    lastShift = tick;
+                }
+            }
+            simulation.Tick({static_cast<std::uint8_t>(tick < throttleTicks && tick >= throttleFrom ? 255 : 0), static_cast<std::uint8_t>(tick >= throttleTicks ? 255 : 0), steer}, std::getenv("ONFS_PROBE_SHIFT") ? requested : 2,
                             turning);
             if (skids) {
                 for (unsigned wheel = 0; wheel < 4; ++wheel) {
