@@ -6,85 +6,106 @@
 #include <vector>
 
 namespace OpenNFS {
-    // Hot Pursuit rules, independent of rendering and physics so they can be tested on their own.
-    // Police wake when the player passes close, chase until they lose the player, and bust a player
-    // who stops near a chasing cop. Two busts are tickets; the third is an arrest, ending the race.
+    // Hot Pursuit rules for any number of racers (index 0 = player), independent of rendering and
+    // physics. Police wake when a racer passes close, chase the nearest racer in range, and bust a
+    // racer who is slow near a chasing cop. Two busts are tickets; the third is an arrest.
     class PursuitDirector {
       public:
-        static constexpr float kWakeRange = 80.f;       // m: a parked cop starts a chase
-        static constexpr float kLoseRange = 350.f;      // m: beyond this for kLoseSeconds the cop gives up
+        static constexpr float kWakeRange = 80.f;
+        static constexpr float kLoseRange = 350.f;
         static constexpr float kLoseSeconds = 6.f;
-        static constexpr float kBustRange = 14.f;       // m: a chasing cop this close...
-        static constexpr float kBustSpeed = 20.f;       // km/h: ...while the player is this slow...
-        static constexpr float kBustSeconds = 2.f;      // ...for this long is a bust
-        static constexpr float kCooldownSeconds = 8.f;  // after a ticket the police back off
-        static constexpr int kTickets = 2;              // tickets before the next bust is an arrest
+        static constexpr float kBustRange = 14.f;
+        static constexpr float kBustSpeed = 20.f;      // km/h
+        static constexpr float kBustSeconds = 2.f;
+        static constexpr float kCooldownSeconds = 8.f; // the ticketed racer is left alone this long
+        static constexpr int kTickets = 2;
 
-        struct Cop {
-            glm::vec3 position{};
-            bool chasing{};
-        };
+        struct Car { glm::vec3 position{}; float kmh{}; };
         struct Orders {
-            std::vector<bool> chase;      // per cop: chase the player this frame
-            std::optional<std::string> message;
-            bool arrested{};
-            float sirenVolume{};          // 0..1 from the nearest chasing cop
-            std::size_t sirenCop{};       // which cop the siren is on
+            std::vector<int> target;          // per cop: racer to chase, or -1 (parked)
+            std::optional<std::string> message;  // for the player's HUD
+            std::vector<std::size_t> arrested;   // racers arrested this frame
+            float sirenVolume{};
+            std::size_t sirenCop{};
         };
 
-        explicit PursuitDirector(std::size_t cops) : m_states(cops) {}
+        PursuitDirector(std::size_t cops, std::size_t racers) : m_cops(cops), m_racers(racers) {}
 
-        Orders Update(float seconds, glm::vec3 player, float playerKmh, std::vector<Cop> const &cops) {
+        Orders Update(float seconds, std::vector<Car> const &racers, std::vector<glm::vec3> const &cops) {
             Orders orders;
-            orders.chase.resize(cops.size());
-            m_cooldown = std::max(0.f, m_cooldown - seconds);
-            float nearestChasing = 1e9f;
-            for (std::size_t i = 0; i < cops.size() && i < m_states.size(); ++i) {
-                auto &state = m_states[i];
-                float const range = glm::distance(player, cops[i].position);
-                if (m_cooldown > 0) state.chasing = false;
-                else if (!state.chasing && range < kWakeRange) {
-                    state.chasing = true;
-                    state.lost = 0;
-                    if (!m_announced) { orders.message = "Police in pursuit!"; m_announced = true; }
-                } else if (state.chasing) {
-                    state.lost = range > kLoseRange ? state.lost + seconds : 0.f;
-                    if (state.lost > kLoseSeconds) {
-                        state.chasing = false;
-                        orders.message = "You lost the police";
+            orders.target.assign(cops.size(), -1);
+            for (auto &racer : m_racers) racer.cooldown = std::max(0.f, racer.cooldown - seconds);
+            auto available = [&](std::size_t r) { return r < racers.size() && !m_racers[r].arrested && m_racers[r].cooldown <= 0; };
+            float nearestToPlayer = 1e9f;
+            for (std::size_t c = 0; c < cops.size() && c < m_cops.size(); ++c) {
+                auto &cop = m_cops[c];
+                if (cop.target >= 0 && !available(std::size_t(cop.target))) cop.target = -1;
+                int nearest = -1;
+                float best = kWakeRange;
+                for (std::size_t r = 0; r < racers.size(); ++r) {
+                    float const d = glm::distance(racers[r].position, cops[c]);
+                    if (available(r) && d < best) { best = d; nearest = int(r); }
+                }
+                if (cop.target < 0 && nearest >= 0) {
+                    cop.target = nearest;
+                    cop.lost = 0;
+                    if (nearest == 0 && !m_announced) { orders.message = "Police in pursuit!"; m_announced = true; }
+                } else if (cop.target >= 0) {
+                    float const d = glm::distance(racers[cop.target].position, cops[c]);
+                    cop.lost = d > kLoseRange ? cop.lost + seconds : 0.f;
+                    if (cop.lost > kLoseSeconds) {
+                        if (cop.target == 0) orders.message = "You lost the police";
+                        cop.target = -1;
                     }
                 }
-                orders.chase[i] = state.chasing && !m_arrested;
-                if (state.chasing && range < nearestChasing) { nearestChasing = range; orders.sirenCop = i; }
-            }
-            if (nearestChasing < 1e8f) orders.sirenVolume = std::clamp(1.f - nearestChasing / 250.f, .05f, 1.f);
-            if (m_arrested) { orders.sirenVolume = 0; return orders; }
-            bool const cornered = nearestChasing < kBustRange && playerKmh < kBustSpeed;
-            m_bust = cornered ? m_bust + seconds : std::max(0.f, m_bust - seconds);
-            if (m_bust >= kBustSeconds) {
-                m_bust = 0;
-                ++m_busts;
-                if (m_busts > kTickets) {
-                    m_arrested = true;
-                    orders.arrested = true;
-                    orders.message = "ARRESTED";
-                } else {
-                    m_cooldown = kCooldownSeconds;
-                    orders.message = "BUSTED! Ticket " + std::to_string(m_busts) + " of " + std::to_string(kTickets);
+                orders.target[c] = cop.target;
+                if (cop.target == 0) {
+                    float const d = glm::distance(racers[0].position, cops[c]);
+                    if (d < nearestToPlayer) { nearestToPlayer = d; orders.sirenCop = c; }
                 }
-                std::fill(orders.chase.begin(), orders.chase.end(), false);
+            }
+            // The siren is heard from any chasing cop near the player camera, not only the player's.
+            for (std::size_t c = 0; c < cops.size() && c < m_cops.size() && !racers.empty(); ++c)
+                if (m_cops[c].target >= 0) {
+                    float const d = glm::distance(racers[0].position, cops[c]);
+                    if (d < nearestToPlayer) { nearestToPlayer = d; orders.sirenCop = c; }
+                }
+            if (nearestToPlayer < 1e8f) orders.sirenVolume = std::clamp(1.f - nearestToPlayer / 250.f, 0.f, 1.f);
+            for (std::size_t r = 0; r < racers.size() && r < m_racers.size(); ++r) {
+                auto &racer = m_racers[r];
+                if (racer.arrested) continue;
+                float nearest = 1e9f;
+                for (std::size_t c = 0; c < cops.size() && c < m_cops.size(); ++c)
+                    if (m_cops[c].target == int(r)) nearest = std::min(nearest, glm::distance(racers[r].position, cops[c]));
+                bool const cornered = nearest < kBustRange && racers[r].kmh < kBustSpeed;
+                racer.bust = cornered ? racer.bust + seconds : std::max(0.f, racer.bust - seconds);
+                if (racer.bust < kBustSeconds) continue;
+                racer.bust = 0;
+                ++racer.busts;
+                if (racer.busts > kTickets) {
+                    racer.arrested = true;
+                    orders.arrested.push_back(r);
+                    if (r == 0) orders.message = "ARRESTED";
+                    else if (!orders.message) orders.message = "A rival was arrested";
+                } else {
+                    racer.cooldown = kCooldownSeconds;
+                    if (r == 0) orders.message = "BUSTED! Ticket " + std::to_string(racer.busts) + " of " + std::to_string(kTickets);
+                    else if (!orders.message) orders.message = "A rival was ticketed";
+                }
+                for (std::size_t c = 0; c < m_cops.size(); ++c)
+                    if (m_cops[c].target == int(r)) { m_cops[c].target = -1; if (c < orders.target.size()) orders.target[c] = -1; }
             }
             return orders;
         }
-        [[nodiscard]] int Tickets() const { return std::min(m_busts, kTickets); }
-        [[nodiscard]] float BustProgress() const { return m_bust / kBustSeconds; }
-        [[nodiscard]] bool Arrested() const { return m_arrested; }
+        [[nodiscard]] int Tickets(std::size_t racer = 0) const { return std::min(m_racers.at(racer).busts, kTickets); }
+        [[nodiscard]] float BustProgress(std::size_t racer = 0) const { return m_racers.at(racer).bust / kBustSeconds; }
+        [[nodiscard]] bool Arrested(std::size_t racer = 0) const { return m_racers.at(racer).arrested; }
 
       private:
-        struct State { bool chasing{}; float lost{}; };
-        std::vector<State> m_states;
-        float m_bust{}, m_cooldown{};
-        int m_busts{};
-        bool m_arrested{}, m_announced{};
+        struct CopState { int target{-1}; float lost{}; };
+        struct RacerState { float bust{}, cooldown{}; int busts{}; bool arrested{}; };
+        std::vector<CopState> m_cops;
+        std::vector<RacerState> m_racers;
+        bool m_announced{};
     };
 } // namespace OpenNFS

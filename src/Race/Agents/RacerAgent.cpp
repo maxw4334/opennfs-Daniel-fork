@@ -45,7 +45,7 @@ namespace OpenNFS {
         }
 
         // A parked police car waits on the shoulder with the brake on; it does not count as stuck.
-        if (m_police && !m_chase) {
+        if (m_retired || (m_police && !m_chase)) {
             // Handbrake, not the brake pedal: in the NFS III automatic box, brake held at a standstill
             // selects reverse, and parked police drove backwards at 100 km/h.
             VehicleControls parked;

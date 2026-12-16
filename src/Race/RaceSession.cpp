@@ -101,8 +101,8 @@ namespace OpenNFS {
         m_results.racers.clear();
         if (m_pursuit) {
             m_results.hotPursuit = true;
-            m_results.tickets = m_pursuit->Tickets();
-            m_results.arrested = m_pursuit->Arrested();
+            m_results.tickets = m_pursuit->Tickets(0);
+            m_results.arrested = m_pursuit->Arrested(0);
         }
         for (unsigned index = 0; index < competitors; ++index) {
             auto const original = m_racerManager.Standing(index);
@@ -124,7 +124,7 @@ namespace OpenNFS {
         std::size_t const first = m_racerManager.competitors;
         if (!first || first >= racers.size()) return;
         if (!m_pursuit) {
-            m_pursuit = std::make_unique<PursuitDirector>(racers.size() - first);
+            m_pursuit = std::make_unique<PursuitDirector>(racers.size() - first, first);
             try {
                 m_siren = std::make_unique<SirenPlayback>();
                 m_sirenOutput = std::make_unique<AudioOutput>(*m_siren, SirenPlayback::OutputRate);
@@ -138,30 +138,24 @@ namespace OpenNFS {
             if (m_siren) m_siren->Set(0, 0);
             return;
         }
-        std::vector<PursuitDirector::Cop> cops;
-        for (std::size_t i = first; i < racers.size(); ++i) cops.push_back({racers[i]->vehicle->carBodyModel.position});
-        auto const &player = *m_playerAgent->vehicle;
+        std::vector<PursuitDirector::Car> cars;
+        for (std::size_t i = 0; i < first; ++i)
+            cars.push_back({racers[i]->vehicle->carBodyModel.position, std::abs(racers[i]->vehicle->GetSpeedKmHour())});
+        std::vector<glm::vec3> cops;
+        for (std::size_t i = first; i < racers.size(); ++i) cops.push_back(racers[i]->vehicle->carBodyModel.position);
         bool const racing = !(m_originalStart && m_startSequence.Waiting()) && !m_finishing;
-        auto const orders = m_pursuit->Update(racing ? deltaTime : 0.f, player.carBodyModel.position, std::abs(player.GetSpeedKmHour()), cops);
-        auto const *body = player.GetVehicleRigidBody();
-        auto const velocity = body->getLinearVelocity();
+        auto const orders = m_pursuit->Update(racing ? deltaTime : 0.f, cars, cops);
         for (std::size_t i = first; i < racers.size(); ++i) {
             auto cop = std::static_pointer_cast<RacerAgent>(racers[i]);
-            if (racing && orders.chase[i - first]) cop->SetChase(player.carBodyModel.position, {velocity.x(), velocity.y(), velocity.z()});
-            else cop->SetChase(std::nullopt);
+            int const target = orders.target[i - first];
+            if (racing && target >= 0) {
+                auto const &chased = *racers[std::size_t(target)]->vehicle;
+                auto const v = chased.GetVehicleRigidBody()->getLinearVelocity();
+                cop->SetChase(chased.carBodyModel.position, {v.x(), v.y(), v.z()});
+            } else cop->SetChase(std::nullopt);
         }
-        if (static bool const debug = std::getenv("ONFS_PURSUIT_DEBUG") != nullptr; debug && racing) {
-            static float since = 0;
-            if ((since += deltaTime) >= 1.f) {
-                since = 0;
-                for (std::size_t i = first; i < racers.size(); ++i) {
-                    auto const &cop = static_cast<RacerAgent const &>(*racers[i]);
-                    std::printf("cop %zu range %.1f m speed %.0f km/h chase %d state %d row %u | player %.0f km/h row %u\n", i - first,
-                                glm::distance(cop.vehicle->carBodyModel.position, player.carBodyModel.position), cop.vehicle->GetSpeedKmHour(),
-                                int(orders.chase[i - first]), int(cop.State()), cop.RoadRow(), player.GetSpeedKmHour(), m_playerAgent->RoadRow());
-                }
-            }
-        }
+        for (auto const index : orders.arrested)
+            if (index > 0) std::static_pointer_cast<RacerAgent>(racers[index])->Retire();
         if (orders.message) {
             m_pursuitMessage = *orders.message;
             m_pursuitMessageSeconds = 4.f;
@@ -178,8 +172,7 @@ namespace OpenNFS {
             }
             m_siren->Set(orders.sirenVolume * Config::get().audio.effectsVolume, pan);
         }
-        if (orders.arrested && !m_finishing) {
-            // The race ends where the player was caught; results show the arrest.
+        if (m_pursuit->Arrested(0) && !m_finishing) {
             m_finishing = true;
             m_playerAgent->FinishRace();
             m_cameras.BeginFinish();
@@ -200,7 +193,9 @@ namespace OpenNFS {
         };
         bool chased = false;
         for (std::size_t i = m_racerManager.competitors; i < m_racerManager.racers.size(); ++i)
-            chased |= std::static_pointer_cast<RacerAgent>(m_racerManager.racers[i])->Chasing();
+            chased |= std::static_pointer_cast<RacerAgent>(m_racerManager.racers[i])->ChasingPosition() &&
+                      glm::distance(*std::static_pointer_cast<RacerAgent>(m_racerManager.racers[i])->ChasingPosition(),
+                                    m_playerAgent->vehicle->carBodyModel.position) < 1.f;
         std::string status = "Tickets " + std::to_string(m_pursuit->Tickets()) + "/" + std::to_string(PursuitDirector::kTickets);
         if (chased) status = "PURSUIT   " + status;
         // Lightbar flash on the status line while chased.

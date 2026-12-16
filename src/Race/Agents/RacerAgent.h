@@ -29,6 +29,10 @@ namespace OpenNFS {
         [[nodiscard]] bool Police() const { return m_police; }
         void SetChase(std::optional<glm::vec3> target, glm::vec3 velocity = {}) { m_chase = target; m_chaseVelocity = velocity; }
         [[nodiscard]] bool Chasing() const { return m_chase.has_value(); }
+        [[nodiscard]] std::optional<glm::vec3> ChasingPosition() const { return m_chase; }
+        // Arrested in Hot Pursuit: pull over and stay stopped for the rest of the race.
+        void Retire() { m_retired = true; }
+        [[nodiscard]] bool Retired() const { return m_retired; }
 
         std::vector<RaceContact> traffic;
         uint32_t m_futureVroadID = 0;
@@ -43,7 +47,7 @@ namespace OpenNFS {
 
         // Identity and tracking
         uint32_t m_racerID = 0;
-        bool m_police{};
+        bool m_police{}, m_retired{};
         std::optional<glm::vec3> m_chase;
         glm::vec3 m_chaseVelocity{};
         std::vector<glm::vec4> m_obstacles;

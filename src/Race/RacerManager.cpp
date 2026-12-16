@@ -111,8 +111,8 @@ namespace OpenNFS {
 
     // Construct and register opponents; grid placement needs the complete field.
     void RacerManager::_SpawnRacers(PhysicsManager &physicsManager) {
-        // Hot Pursuit races one rival, as NFS III does; the police join after the grid.
-        unsigned const rivals = Config::get().race.hotPursuit ? std::min<unsigned>(Config::get().race.nRacers, 1) : Config::get().race.nRacers;
+        // Hot Pursuit races the chosen field too (up to 7 rivals); the police join after the grid.
+        unsigned const rivals = Config::get().race.nRacers;
         if (rivals == 0)
             return;
 
@@ -168,8 +168,11 @@ namespace OpenNFS {
         if (models.empty()) models.push_back("traffic/pursuit/0000");
         auto const &road = m_currentTrack->Assets().virtualRoad;
         if (road.size() < 50) return;
-        // Three patrols spread around the lap, parked on the right shoulder facing the race direction.
-        constexpr unsigned kPatrols = 3;
+        // Patrols about every 900 m of lap (at least 4), alternating road sides. The original game's own
+        // placement data is not decoded yet; this approximates its density.
+        double length = 0;
+        for (std::size_t r = 0; r < road.size(); ++r) length += glm::distance(road[r].position, road[(r + 1) % road.size()].position);
+        unsigned const kPatrols = std::clamp(unsigned(length / 900.0), 4u, 12u);
         for (unsigned i = 0; i < kPatrols; ++i) {
             std::shared_ptr<Car> car;
             for (std::size_t attempt = 0; attempt < models.size() && !car; ++attempt) {
@@ -188,12 +191,13 @@ namespace OpenNFS {
             auto cop = std::make_shared<RacerAgent>(RacerData{"Police", car->assetData.id}, car, m_currentTrack, uint32_t(racers.size()));
             cop->MakePolice();
             physicsManager.RegisterVehicle(cop->vehicle);
-            unsigned const row = unsigned((road.size() * (2 * i + 1)) / (2 * kPatrols) + road.size() / 12) % road.size();
+            unsigned const row = unsigned((road.size() * (2 * i + 1)) / (2 * kPatrols) + road.size() / 20) % road.size();
             auto const &point = road[row];
             glm::vec3 right{point.right.x, 0, point.right.z};
             right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
-            float const shoulder = std::max(0.f, glm::length(point.rightWall) - 3.f);
-            glm::vec3 const position = point.position + point.respawn + right * std::min(shoulder, 7.f);
+            float const side = i % 2 ? -1.f : 1.f;
+            float const shoulder = std::max(0.f, glm::length(side > 0 ? point.rightWall : point.leftWall) - 3.f);
+            glm::vec3 const position = point.position + point.respawn + right * (side * std::min(shoulder, 7.f));
             glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - point.forward, point.normal)))};
             cop->PlaceOnRoad(position, orientation, row);
             LOG(INFO) << "Police patrol " << i + 1 << ": " << car->assetData.id << " at road row " << row;
