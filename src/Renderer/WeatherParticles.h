@@ -67,6 +67,11 @@ namespace OpenNFS::WeatherEffects {
             auto &field = m_fields.at(view);
             if (WeatherSubtract(tick, m_lastUpdate.at(view)) <= 1) return;
             m_lastUpdate[view] = tick;
+            // Under cover, hide every drop at once. Drops only re-check shelter when they wrap around
+            // the box, so ones already falling kept raining inside tunnels and covered bridges
+            // (owner report). Leaving cover, drops reappear as they wrap, like rain past a tunnel mouth.
+            if (sheltered)
+                for (std::size_t i = 0; i < density; ++i) field.history[i].sheltered = true;
             // Original 004dcdf0 default rain vector after fixed-point and
             // trigonometric conversion; the small X component is intentional.
             constexpr WeatherPoint rainDisplacement{1.1681955669473609e-7f, -1.1999969482421875f, -0.29998779296875f};

@@ -240,7 +240,15 @@ namespace OpenNFS {
                 glm::vec3 const ahead = *view.chaseTarget + view.chaseVelocity * .35f;
                 auto const toTarget = flat(ahead - view.position);
                 float const range = glm::length(flat(*view.chaseTarget - view.position));
-                if (range < 45.f && glm::dot(toTarget, facing) > 0.f) {
+                if (range < 120.f && glm::dot(toTarget, facing) < -5.f) {
+                    // The chased car is behind: hold position and wait for it to come by, rather than
+                    // driving away down the road.
+                    controls = {};
+                    controls.brake = true;
+                    controls.brakeAxis = 1.f;
+                    controls.throttleAxis = 0.f;
+                    controls.steeringAngle = 0.f;
+                } else if (range < 45.f && glm::dot(toTarget, facing) > 0.f) {
                     float const side = facing.z * toTarget.x - facing.x * toTarget.z;
                     float const aim = std::atan2(2.f * view.wheelbase * side, std::max(glm::dot(toTarget, toTarget), 1.f));
                     controls.steeringAngle = std::clamp(aim * 1.5f, -view.maximumSteer, view.maximumSteer);

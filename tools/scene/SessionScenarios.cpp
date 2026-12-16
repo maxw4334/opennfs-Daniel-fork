@@ -113,7 +113,7 @@ namespace OpenNFS::Tools {
             return true;
         }
         if (!options.mode.empty() && options.mode == "pursuit-session") {
-            // Hot Pursuit loop: park the player just behind the first patrol after the countdown; the
+            // Hot Pursuit loop: park the player just past the first patrol after the countdown; the
             // cop must wake, close in and bust the stationary player (a ticket), twice, then arrest.
             config.race.hotPursuit = true;
             config.race.nRacers = 1;
@@ -122,7 +122,7 @@ namespace OpenNFS::Tools {
             RaceSession session(window, logger, {}, track, car, assets);
             auto const &road = track->Assets().virtualRoad;
             unsigned const copRow = unsigned((road.size() * 1) / 6 + road.size() / 12) % road.size();
-            unsigned const playerRow = (copRow + road.size() - 6) % road.size();
+            unsigned const playerRow = (copRow + 8) % road.size(); // just past the patrol, as after overtaking it
             auto place = [&] {
                 auto const &point = road[playerRow];
                 glm::vec3 const position = point.position + point.respawn;
