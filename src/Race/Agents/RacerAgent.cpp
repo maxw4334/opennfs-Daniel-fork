@@ -127,9 +127,9 @@ namespace OpenNFS {
         VehicleControls controls;
         controls.steeringAngle = std::clamp(std::atan2(2.f * wheelbase * lateral, std::max(glm::dot(delta, delta), 1.f)), -maxSteer, maxSteer);
         // Cruise at up to 75 km/h, slower into bends.
-        auto const &far = road[std::size_t(((row + step * 12) % n + n) % n)];
+        auto const &ahead12 = road[std::size_t(((row + step * 12) % n + n) % n)];
         float const bend = std::acos(std::clamp(glm::dot(glm::normalize(glm::vec3(road[std::size_t(row)].forward.x, 0, road[std::size_t(row)].forward.z)),
-                                                         glm::normalize(glm::vec3(far.forward.x, 0, far.forward.z))), -1.f, 1.f));
+                                                         glm::normalize(glm::vec3(ahead12.forward.x, 0, ahead12.forward.z))), -1.f, 1.f));
         float const cruise = (75.f / 3.6f) * std::clamp(1.f - bend * .8f, .4f, 1.f);
         bool const facingAway = glm::dot(glm::normalize(delta + forward * .001f), forward) < 0.f;
         controls.throttleAxis = facingAway ? .35f : std::clamp((cruise - speed) / 4.f, 0.f, 1.f);
