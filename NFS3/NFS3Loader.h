@@ -1,4 +1,6 @@
 #pragma once
+#include "CollisionData.h"
+#include <memory>
 
 #include <cstdint>
 #include <cstdlib>
@@ -35,6 +37,8 @@ namespace LibOpenNFS::NFS3 {
         static Track LoadTrack(std::string const &trackBasePath, Shared::TrackConditions conditions = {},
                                RaceIntroContext intro = {});
 
+        // Road collision only (FRD, COL, simhts.dat), without textures or models.
+        static std::shared_ptr<CollisionData const> LoadCollision(std::string const &trackBasePath);
         static FedataFile LoadCarMenuData(std::string const &carBasePath, std::string const &carOutPath);
         static TextFile LoadMenuText(std::string const &textBasePath);
         static LibOpenNFS::Shared::FshTexture LoadTrackPreviewImage(std::string const &artBasePath, std::string const &trackId);

@@ -68,6 +68,54 @@ namespace LibOpenNFS::NFS3 {
         return Car(carData, NFSVersion::NFS_3, carName, carPhysicsData);
     }
 
+    namespace {
+        std::shared_ptr<CollisionData> BuildCollision(FrdFile const &frdFile, ColFile const &colFile, std::string const &trackBasePath) {
+            auto collision = std::make_shared<CollisionData>();
+            collision->virtualRoad = colFile.vroad;
+            std::ifstream heights(trackBasePath + "/simhts.dat", std::ios::binary | std::ios::ate);
+            if (heights) {
+                auto const length = static_cast<std::streamoff>(heights.tellg());
+                ASSERT(length >= 0 && length % sizeof(float) == 0, "Malformed NFS3 simhts.dat");
+                collision->ceilingHeights.resize(static_cast<std::size_t>(length) / sizeof(float));
+                heights.seekg(0);
+                heights.read(reinterpret_cast<char *>(collision->ceilingHeights.data()), length);
+                ASSERT(heights.good(), "Could not read NFS3 simhts.dat");
+                for (float height : collision->ceilingHeights)
+                    ASSERT(std::isfinite(height), "Nonfinite NFS3 ceiling height");
+            }
+            collision->objectMeshes = colFile.struct3D;
+            collision->objects = colFile.object;
+            collision->extraObjects = colFile.object2;
+            collision->blockObjects = frdFile.extraObjectBlocks;
+            collision->blocks.reserve(frdFile.trackBlocks.size());
+            for (std::size_t i = 0; i < frdFile.trackBlocks.size(); ++i) {
+                auto const &source = frdFile.trackBlocks[i];
+                CollisionBlock block;
+                block.vertices = source.vert;
+                block.positions = source.posData;
+                block.polygonRoad = source.polyData;
+                block.roadFrames = source.vroadData;
+                block.objectReferences = source.xobj;
+                block.polygons = frdFile.polygonBlocks.at(i).poly;
+                std::copy(std::begin(source.nbdData), std::end(source.nbdData), block.neighbours.begin());
+                block.firstPosition = source.nStartPos;
+                collision->blocks.push_back(std::move(block));
+                collision->polygonObjects.push_back(frdFile.polygonBlocks.at(i).obj);
+            }
+            return collision;
+        }
+    } // namespace
+
+    std::shared_ptr<CollisionData const> Loader::LoadCollision(std::string const &trackBasePath) {
+        std::string trackName = std::filesystem::path(trackBasePath).filename().string();
+        if (auto const pos = trackName.find("k0"); pos != std::string::npos) trackName.replace(pos, 2, "");
+        FrdFile frdFile;
+        ColFile colFile;
+        if (!FrdFile::Load(trackBasePath + "/" + trackName + ".frd", frdFile)) return nullptr;
+        if (!ColFile::Load(trackBasePath + "/" + trackName + ".col", colFile)) return nullptr;
+        return BuildCollision(frdFile, colFile, trackBasePath);
+    }
+
     Track Loader::LoadTrack(std::string const &trackBasePath, Shared::TrackConditions conditions, RaceIntroContext intro) {
         LogInfo("Loading Track located at %s", trackBasePath.c_str());
         std::filesystem::path p(trackBasePath);
@@ -121,38 +169,7 @@ namespace LibOpenNFS::NFS3 {
         track.globalObjects = _ParseCOLModels(colFile, track, frdFile.textureBlocks);
         track.virtualRoad = _ParseVirtualRoad(colFile);
 
-        auto collision = std::make_shared<CollisionData>();
-        collision->virtualRoad = colFile.vroad;
-        std::ifstream heights(trackBasePath + "/simhts.dat", std::ios::binary | std::ios::ate);
-        if (heights) {
-            auto const length = static_cast<std::streamoff>(heights.tellg());
-            ASSERT(length >= 0 && length % sizeof(float) == 0, "Malformed NFS3 simhts.dat");
-            collision->ceilingHeights.resize(static_cast<std::size_t>(length) / sizeof(float));
-            heights.seekg(0);
-            heights.read(reinterpret_cast<char *>(collision->ceilingHeights.data()), length);
-            ASSERT(heights.good(), "Could not read NFS3 simhts.dat");
-            for (float height : collision->ceilingHeights)
-                ASSERT(std::isfinite(height), "Nonfinite NFS3 ceiling height");
-        }
-        collision->objectMeshes = colFile.struct3D;
-        collision->objects = colFile.object;
-        collision->extraObjects = colFile.object2;
-        collision->blockObjects = frdFile.extraObjectBlocks;
-        collision->blocks.reserve(frdFile.trackBlocks.size());
-        for (std::size_t i = 0; i < frdFile.trackBlocks.size(); ++i) {
-            auto const &source = frdFile.trackBlocks[i];
-            CollisionBlock block;
-            block.vertices = source.vert;
-            block.positions = source.posData;
-            block.polygonRoad = source.polyData;
-            block.roadFrames = source.vroadData;
-            block.objectReferences = source.xobj;
-            block.polygons = frdFile.polygonBlocks.at(i).poly;
-            std::copy(std::begin(source.nbdData), std::end(source.nbdData), block.neighbours.begin());
-            block.firstPosition = source.nStartPos;
-            collision->blocks.push_back(std::move(block));
-            collision->polygonObjects.push_back(frdFile.polygonBlocks.at(i).obj);
-        }
+        auto collision = BuildCollision(frdFile, colFile, trackBasePath);
         for (auto const &source : collision->virtualRoad) {
             RoadEnvironment row;
             row.fixedPosition = {source.refPt.x, source.refPt.y, source.refPt.z};
