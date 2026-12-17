@@ -37,6 +37,7 @@ namespace OpenNFS {
         PursuitDirector(std::size_t cops, std::size_t racers) : m_cops(cops), m_racers(racers) {}
 
         Orders Update(float seconds, std::vector<Car> const &racers, std::vector<glm::vec3> const &cops) {
+            bool const wasChased=Chased();
             Orders orders;
             orders.target.assign(cops.size(), -1);
             for (auto &racer : m_racers) racer.cooldown = std::max(0.f, racer.cooldown - seconds);
@@ -65,7 +66,6 @@ namespace OpenNFS {
                     cop.target = nearest;
                     cop.lost = 0;
                     cop.chased = 0;
-                    if (nearest == 0 && !m_announced) { orders.message = "Police in pursuit!"; m_announced = true; }
                 } else if (cop.target >= 0) {
                     float const d = glm::distance(racers[cop.target].position, cops[c]);
                     cop.lost = d > kLoseRange ? cop.lost + seconds : 0.f;
@@ -111,6 +111,11 @@ namespace OpenNFS {
                 for (std::size_t c = 0; c < m_cops.size(); ++c)
                     if (m_cops[c].target == int(r)) { m_cops[c].target = -1; if (c < orders.target.size()) orders.target[c] = -1; }
             }
+            if (Chased()) {
+                if (!wasChased) orders.message="Police in pursuit!";
+                else if (orders.message=="You lost the police" || orders.message=="The police broke off the chase")
+                    orders.message.reset();
+            }
             return orders;
         }
         [[nodiscard]] int Tickets(std::size_t racer = 0) const { return std::min(m_racers.at(racer).busts, kTickets); }
@@ -126,6 +131,5 @@ namespace OpenNFS {
         struct RacerState { float bust{}, cooldown{}; int busts{}; bool arrested{}; };
         std::vector<CopState> m_cops;
         std::vector<RacerState> m_racers;
-        bool m_announced{};
     };
 } // namespace OpenNFS

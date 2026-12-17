@@ -1,6 +1,8 @@
 #pragma once
 #include "../SampleVoice.h"
 #include <array>
+#include "PursuitSpeech.h"
+#include <cstdint>
 #include <atomic>
 #include <filesystem>
 #include <optional>
@@ -10,17 +12,25 @@ namespace OpenNFS::NFS3 {
     // One dispatcher and three officer voices per track family. Bank and slot
     // form a 10-bit clip ID. Only the game thread schedules transmissions.
     class PoliceRadio {
-        static constexpr unsigned Dispatch = 128, Officer = 256;
-        std::array<std::optional<PcmSample>, 640> clips{};
-        std::atomic<unsigned> pending{};
-        unsigned sequence{}, gap{};
+        static constexpr unsigned Dispatch = 128, Officer = 256, Description = 640;
+        std::array<std::optional<PcmSample>, 768> clips{};
+        std::atomic<std::uint64_t> pending{};
+        std::uint64_t sequence{};
+        unsigned gap{};
         SampleVoice speech;
-        int unit{-1}, tickets{};
-        unsigned serial{}, lastSpeed{}, warnings{};
-        float delay{}, hornDelay{}, highestMph{180.f};
-        bool arrested{}, seen{}, backup{}, crash{};
-        void Say(unsigned first, unsigned second = 0, unsigned third = 0) {
-            pending.store((first+1) | (second ? (second+1)<<10 : 0) | (third ? (third+1)<<20 : 0));
+        int tickets{}, speaker{-1};
+        unsigned serial{}, warnings{}, reported{};
+        float delay{}, hornDelay{}, backupDelay{}, highestMph{180.f}, previousKmh{}, blind{};
+        bool arrested{}, horn{}, backup{};
+        static constexpr auto Stop = ~std::uint64_t{};
+        void Say(std::initializer_list<unsigned> ids) {
+            std::uint64_t order=0;
+            unsigned shift=0;
+            for (auto id:ids) if (id<clips.size() && clips[id] && shift<60) {
+                order|=std::uint64_t(id+1)<<shift;
+                shift+=10;
+            }
+            pending.store(order ? order : Stop);
         }
         void Read(std::filesystem::path const &file, unsigned base) {
             try {
@@ -36,7 +46,18 @@ namespace OpenNFS::NFS3 {
         }
       public:
         std::optional<PcmSample> wail, yelp;
-        void Load(std::filesystem::path const &root, std::string const &track) {
+        void Load(std::filesystem::path const &root, std::string const &track,
+                  std::string const &car={}, std::string const &paint="nc") {
+            auto loadDescription=[&](auto const &archive) {
+                try {
+                    return ReadDescription(archive,paint,[&](auto const &file) {
+                        Read(file,Description);
+                        return HasDescription();
+                    });
+                } catch (std::exception const &) { return false; }
+            };
+            if (car.empty() || !loadDescription(root.parent_path()/"carmodel"/car/"ipspche.viv"))
+                loadDescription(root/"sfx/ipspche.viv");
             for (auto file : {"siren.bnk","siren3d.bnk"}) {
                 try {
                     LibOpenNFS::Shared::EaSoundBank bank(root/"sfx"/file);
@@ -60,67 +81,99 @@ namespace OpenNFS::NFS3 {
         }
         bool Ready() const { return wail && clips[0] && clips[Dispatch+36] && clips[Officer+16]; }
 
-        // Follow the closest unit pursuing the player. A rival's arrest
-        // must never trigger the player's ticket or arrest dialogue.
+        bool HasDescription() const { return clips[Description] && clips[Description+16]; }
+        static constexpr float SightRange=120.f, HornRange=28.f;
+        // visible contains only unobstructed units targeting the player.
         void Update(float dt, int cop, float metres, float kmh, int count, bool busted, unsigned pursuing,
-                    bool hit=false, bool rivalArrest=false) {
+                    bool hit=false, bool rivalArrest=false, unsigned visible=0) {
             if (arrested) return;
-            unsigned const voice = Officer+128*(unsigned(std::max(unit,0))%3);
+            float drop=previousKmh-kmh;
+            previousKmh=kmh;
+            delay-=dt;
+            hornDelay-=dt;
+            backupDelay-=dt;
             if (busted || count>tickets) {
-                Say(busted ? 32+serial%3 : 16+(warnings++)%4);
+                Say({busted ? 32+serial%3 : 16+(warnings++)%4});
                 tickets=count;
                 arrested=busted;
-                unit=-1;
-                seen=false;
+                reported=0;
+                delay=blind=0;
+                speaker=-1;
+                horn=false;
                 ++serial;
                 return;
             }
-            if (rivalArrest && unit<0 && cop<0) {
-                Say(Officer+44+serial++%4,Dispatch+32);
+            if (!pursuing) {
+                if (reported) {
+                    unsigned voice=Officer+128*(unsigned(std::max(0,speaker))%3);
+                    Say({voice+32+serial++%4,Dispatch+32});
+                } else if (rivalArrest) Say({Officer+44+serial++%4,Dispatch+32});
+                reported=0;
+                delay=blind=0;
+                speaker=-1;
+                horn=false;
                 return;
             }
-            if (cop<0) {
-                if (unit>=0) Say(voice+32+serial++%4,Dispatch+32+unsigned(unit)%2);
-                unit=-1;
+            if (cop<0 || cop>=32 || metres>SightRange) visible=0;
+            else visible|=1u<<cop;
+            if (speaker>=0 && (!(visible&(1u<<speaker)) || (horn && (cop!=speaker || metres>HornRange)))) {
+                pending.store(Stop);
+                horn=false;
+                speaker=-1;
+                delay=0;
+            }
+            if (!visible) { blind+=dt; return; }
+            bool regained=blind>3.f;
+            blind=0;
+            unsigned fresh=visible & ~reported;
+            if (delay>0) return; // impacts during other calls expire immediately
+            if (fresh || regained) {
+                int caller=cop;
+                if (fresh && !(fresh&(1u<<cop))) {
+                    caller=0;
+                    while (!(fresh&(1u<<caller))) ++caller;
+                }
+                unsigned id=unsigned(caller)%8, voice=Officer+128*(id%3);
+                unsigned token=Description+16*(1+id%3);
+                speaker=caller;
+                horn=false;
+                if (!reported) {
+                    float mph=kmh/1.609344f;
+                    unsigned speed=mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
+                    // Clock once at initial contact. Never poll speed during the chase.
+                    Say({voice+16+id,clips[token] ? token : voice+39,speed ? voice+speed : 1023,
+                         Dispatch+16,Dispatch+20+id,Description});
+                    delay=9.f;
+                    hornDelay=0;
+                    backupDelay=16.f;
+                    backup=false;
+                } else {
+                    token+=fresh ? 1 : 2;
+                    Say({voice+16+id,clips[token] ? token : voice+36+serial%3});
+                    delay=4.f;
+                }
+                reported|=1u<<caller;
                 return;
             }
-            if (unit<0) {
-                unit=cop;
-                unsigned const id=unsigned(unit)%8, start=Officer+128*(id%3);
-                Say(start+16+id,Dispatch+36+id,start+(seen ? 36+serial%3 : 39));
-                seen=true;
-                delay=4.f;
-                hornDelay=0;
-                lastSpeed=0;
-                backup=crash=false;
-                return;
-            }
-            crash |= hit;
-            delay-=dt;
-            hornDelay-=dt;
-            if (delay>0) return;
-            float const mph = kmh/1.609344f;
-            unsigned speed = mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
-            if (crash) {
-                Say(voice+26+serial++%2,Dispatch+32);
-                crash=false;
-            } else if (metres<38 && hornDelay<=0) {
-                Say(serial++%10);
+            unsigned voice=Officer+128*(unsigned(cop)%3);
+            if (hit && drop>=18.f) {
+                Say({voice+26+serial++%2,Dispatch+32});
+                horn=false;
+            } else if (metres<=HornRange && hornDelay<=0) {
+                Say({serial++%10});
+                horn=true;
                 hornDelay=14.f;
-            } else if (speed>lastSpeed) {
-                lastSpeed=speed;
-                Say(voice+speed, Dispatch+32+serial%2);
-            } else if (pursuing==1 && !backup) {
+            } else if (pursuing==1 && backupDelay<=0 && !backup) {
                 backup=true;
-                Say(voice+40+serial%4, Dispatch+20+unsigned(unit)%8, Dispatch+48+serial%4);
-            } else {
-                return;
-            }
+                horn=false;
+                Say({voice+40+serial%4, Dispatch+20+unsigned(cop)%8, Dispatch+48+serial%4});
+            } else return;
+            speaker=cop;
             delay=7.f;
         }
         void Mix(std::span<float> stereo, unsigned rate) noexcept {
             if (auto next=pending.exchange(0)) {
-                sequence=next;
+                sequence=next==Stop ? 0 : next;
                 speech.Stop();
                 gap=0;
             }

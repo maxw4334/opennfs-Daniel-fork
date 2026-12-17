@@ -309,3 +309,8 @@ Compare with the visible deck and check row transitions in
 - RaceSession loads siren.bnk loops 0/1 and speech/english copspch, off and disp banks. Radio uses live player pursuit, speed, hard hits, backup, loss, reacquisition, tickets and arrest. Nearby rival pursuits still drive the siren. Generated wail remains a missing-bank fallback.
 - Pending triggers for authored landmark phrases, roadblocks and spikes. Need location mapping and deployment events before announcing these. No police AI edits.
 - Run PursuitAudioTest with the gamedata/audio directory as sole argument for real-bank coverage. In Windows check hard launch after countdown, patrol pass, close yelp and bullhorn, then tickets and arrest. Check ending camera allows final line to finish.
+
+### GPT — PC pursuit radio and detector follow-up
+- Per-car ipspche.viv supplies initial, joining and reacquisition speech plus dispatch. Missing paint falls back to no colour, missing car to generic sports car. Heard red Diablo and Corvette in rendered test exchanges.
+- Speed sampled once at first witnessed contact. Only active player pursuers within 120 m with a clear static track ray can report. Player impacts need a simultaneous speed drop of 18 km/h. Bullhorn cuts off beyond 28 m. Losing one unit no longer announces escape while another is chasing.
+- Matched the PC reference detector to siren.bnk 49/48. Near transition at 150 m is provisional. Check in Windows at the Hometown pass, behind hills and at escape. Recheck build footage events 0:39, 0:46, 0:55 and 1:09. Landmark-specific speech remains open. Claude retains patrol steering and roadblocks.

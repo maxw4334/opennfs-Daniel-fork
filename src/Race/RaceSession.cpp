@@ -1,4 +1,5 @@
 #include <cstdio>
+#include "../Physics/CollisionMasks.h"
 #include <imgui.h>
 #include <cfloat>
 #include "RaceSession.h"
@@ -126,8 +127,10 @@ namespace OpenNFS {
         if (!m_pursuit) {
             m_pursuit = std::make_unique<PursuitDirector>(racers.size() - first, first);
             try {
-                LibOpenNFS::Shared::EaSoundBank bank(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/gen.bnk");
-                m_radarSound = std::make_unique<OneShotBank>(bank);
+                LibOpenNFS::Shared::EaSoundBank bank(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/siren.bnk");
+                std::vector<PcmSample> chirps;
+                for (auto slot : {49,48}) chirps.push_back(PcmSample::FromBank(bank,slot));
+                m_radarSound = std::make_unique<OneShotBank>(std::move(chirps));
                 m_radarOutput = std::make_unique<AudioOutput>(*m_radarSound, OneShotBank::OutputRate);
             } catch (std::exception const &error) {
                 LOG(WARNING) << "Radar detector sound unavailable: " << error.what();
@@ -136,7 +139,9 @@ namespace OpenNFS {
             try {
                 m_siren = std::make_unique<SirenPlayback>();
                 if (m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
-                    m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().name);
+                    auto const colour=m_playerAgent->vehicle->vehicleState.colour;
+                    m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().name,
+                                        m_playerAgent->vehicle->assetPath, NFS3::PaintCode(colour.r,colour.g,colour.b));
                     if (!m_siren->radio.Ready()) LOG(WARNING) << "Incomplete PC police audio banks";
                 }
                 m_sirenOutput = std::make_unique<AudioOutput>(*m_siren, SirenPlayback::OutputRate);
@@ -167,8 +172,8 @@ namespace OpenNFS {
                 float const interval = 1.2f - 1.08f * level;
                 if ((m_radarTimer += deltaTime) >= interval) {
                     m_radarTimer = 0.f;
-                    float const gain = std::clamp(.55f * Config::get().audio.effectsVolume, 0.f, 1.f);
-                    if (m_radarSound) (void)m_radarSound->Play(5, gain);
+                    // AudioOutput applies the effects slider.
+                    if (m_radarSound) (void)m_radarSound->Play(nearest<150.f ? 1 : 0, .55f);
                 }
             } else m_radarTimer = 0.f;
         }
@@ -200,17 +205,27 @@ namespace OpenNFS {
             if (racing && m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
                 int nearest = -1;
                 float range = std::numeric_limits<float>::max();
-                unsigned pursuing = 0;
+                unsigned pursuing = 0, visible = 0;
+                auto eye=[](glm::vec3 p) { return btVector3(p.x,p.y+1.1f,p.z); };
+                auto const playerEye=eye(cars.front().position);
                 for (std::size_t i=0; i<orders.target.size(); ++i) {
                     if (orders.target[i]!=0) continue;
                     ++pursuing;
                     float d = glm::distance(cops[i],cars.front().position);
+                    if (d>NFS3::PoliceRadio::SightRange || i>=32) continue;
+                    auto const from=eye(cops[i]);
+                    btCollisionWorld::ClosestRayResultCallback sight(from,playerEye);
+                    sight.m_collisionFilterGroup=COL_RAY;
+                    sight.m_collisionFilterMask=COL_TRACK;
+                    m_physicsManager.GetDynamicsWorld()->rayTest(from,playerEye,sight);
+                    if (sight.hasHit()) continue;
+                    visible|=1u<<i;
                     if (d<range) { nearest=int(i); range=d; }
                 }
                 auto const *sim = m_playerAgent->vehicle->GetNFS3Simulation();
                 m_siren->radio.Update(deltaTime,nearest,range,cars.front().kmh,
                                       m_pursuit->Tickets(),m_pursuit->Arrested(),pursuing,
-                                      sim && sim->PeakImpact()>7.f, !orders.arrested.empty());
+                                      sim && sim->PeakImpact()>7.f, !orders.arrested.empty(),visible);
             }
             m_siren->Set(orders.sirenVolume, pan); // AudioOutput applies effects volume.
         }

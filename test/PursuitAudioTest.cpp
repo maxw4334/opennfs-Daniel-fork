@@ -27,9 +27,27 @@ int main(int argc, char **argv) {
     if (render(skid,800)!=0) return 3;
     skid.Update(0,.8f,7,0);
     if(render(skid,80)<.04f) return 4;
+    {
+        SirenPlayback p;
+        p.radio.Load(root,"trk000","diab","rd");
+        auto &r=p.radio;
+        r.Update(.1f,0,180,220,0,false,1);
+        if (render(p,20)!=0) return 13;
+        r.Update(.1f,0,65,220,0,false,1);
+        if (render(p,30)<.02f) return 14;
+        r.Update(.1f,-1,65,80,0,false,1,true);
+        if (render(p,500)!=0) return 15; // occluded, no delayed wreck
+        r.Update(10,1,30,240,0,false,2);
+        if (render(p,400)<.02f) return 16; // joining
+        r.Update(5,1,21,240,0,false,2);
+        if (render(p,25)<.02f) return 17;
+        r.Update(.02f,1,33,240,0,false,2);
+        if (render(p,100)!=0) return 18; // close command cut off
+    }
     for(int i=0;i<9;++i) {
         SirenPlayback player;
-        player.radio.Load(root,"trk00"+std::to_string(i));
+        player.radio.Load(root,"trk00"+std::to_string(i),i%2 ? "corv" : "diab","bk");
+        if (!player.radio.HasDescription()) return 11;
         if (!player.radio.Ready()) return 5;
         player.Set(.8f,.4f);
         if(render(player,500)<.03f) return 6;
@@ -37,11 +55,13 @@ int main(int argc, char **argv) {
         render(player,50);
         for(int j=0;j<3;++j) {
             auto cue=[&](float dt,int cop,int tickets,bool arrest) {
-                player.radio.Update(dt,cop,10,210,tickets,arrest,1);
+                player.radio.Update(dt,cop,10,210,tickets,arrest,cop<0 ? 0 : 1);
                 return render(player,500)>.02f;
             };
-            if(!cue(.1f,j,j,false) || !cue(5,j,j,false) || !cue(8,j,j,false)) return 7;
-            player.radio.Update(8,j,50,60,j,false,1,true);
+            if(!cue(.1f,j,j,false) || !cue(10,j,j,false) || !cue(8,j,j,false)) return 7;
+            player.radio.Update(8,j,70,250,j,false,1,true);
+            if(render(player,100)>.0001f) return 12; // neither speed escalation nor phantom crash
+            player.radio.Update(.02f,j,50,60,j,false,1,true);
             if(render(player,500)<.02f) return 10;
             if(!cue(.1f,-1,j,false) || !cue(.1f,j,j,false)) return 8;
             if(!cue(.1f,-1,std::min(j+1,2),j==2)) return 9;
