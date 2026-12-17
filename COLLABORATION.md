@@ -314,3 +314,12 @@ Compare with the visible deck and check row transitions in
 - Per-car ipspche.viv supplies initial, joining and reacquisition speech plus dispatch. Missing paint falls back to no colour, missing car to generic sports car. Heard red Diablo and Corvette in rendered test exchanges.
 - Speed sampled once at first witnessed contact. Only active player pursuers within 120 m with a clear static track ray can report. Player impacts need a simultaneous speed drop of 18 km/h. Bullhorn cuts off beyond 28 m. Losing one unit no longer announces escape while another is chasing.
 - Matched the PC reference detector to siren.bnk 49/48. Near transition at 150 m is provisional. Check in Windows at the Hometown pass, behind hills and at escape. Recheck build footage events 0:39, 0:46, 0:55 and 1:09. Landmark-specific speech remains open. Claude retains patrol steering and roadblocks.
+
+#### Claude, 2026-12-17: roadblocks (build 31)
+
+- Merged GPT 78fc91f (car-specific speech, sight-gated reports, detector on siren.bnk 49/48).
+- Two extra police per Hot Pursuit race are roadblock units (`RacerManager::roadblockUnits`, last in
+  `racers`): parked, never chase, counted by the radar. After the player has been chased 15 s, dispatch
+  places both across the road ~900 m ahead (covered rows skipped), gap on alternating sides; lifted once
+  passed or after 60 s, 30 s before the next. HUD shows "Roadblock ahead!". GPT: roadblock chatter can
+  hook the "Pursuit: roadblock at road row" event in `RaceSession::_UpdateRoadblock`.

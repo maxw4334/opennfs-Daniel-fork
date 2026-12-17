@@ -124,8 +124,9 @@ namespace OpenNFS {
         auto &racers = m_racerManager.racers;
         std::size_t const first = m_racerManager.competitors;
         if (!first || first >= racers.size()) return;
+        std::size_t const patrolEnd = racers.size() - m_racerManager.roadblockUnits;
         if (!m_pursuit) {
-            m_pursuit = std::make_unique<PursuitDirector>(racers.size() - first, first);
+            m_pursuit = std::make_unique<PursuitDirector>(patrolEnd - first, first);
             try {
                 LibOpenNFS::Shared::EaSoundBank bank(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/siren.bnk");
                 std::vector<PcmSample> chirps;
@@ -158,14 +159,17 @@ namespace OpenNFS {
         std::vector<PursuitDirector::Car> cars;
         for (std::size_t i = 0; i < first; ++i)
             cars.push_back({racers[i]->vehicle->carBodyModel.position, std::abs(racers[i]->vehicle->GetSpeedKmHour())});
-        std::vector<glm::vec3> cops;
-        for (std::size_t i = first; i < racers.size(); ++i) cops.push_back(racers[i]->vehicle->carBodyModel.position);
+        std::vector<glm::vec3> cops, allPolice;
+        for (std::size_t i = first; i < racers.size(); ++i) {
+            allPolice.push_back(racers[i]->vehicle->carBodyModel.position);
+            if (i < patrolEnd) cops.push_back(allPolice.back());
+        }
         bool const racing = !(m_originalStart && m_startSequence.Waiting()) && !m_finishing;
         auto const orders = m_pursuit->Update(racing ? deltaTime : 0.f, cars, cops);
         // Radar detector: nearest police car, chasing or patrolling, within 600 m.
         {
             float nearest = 1e9f;
-            for (auto const &cop : cops) nearest = std::min(nearest, glm::distance(cop, cars[0].position));
+            for (auto const &cop : allPolice) nearest = std::min(nearest, glm::distance(cop, cars[0].position));
             float const level = racing ? std::clamp(1.f - nearest / 600.f, 0.f, 1.f) : 0.f;
             m_radarLevel += (level - m_radarLevel) * std::min(1.f, deltaTime * 6.f);
             if (level > 0.f) {
@@ -177,7 +181,7 @@ namespace OpenNFS {
                 }
             } else m_radarTimer = 0.f;
         }
-        for (std::size_t i = first; i < racers.size(); ++i) {
+        for (std::size_t i = first; i < patrolEnd; ++i) {
             auto cop = std::static_pointer_cast<RacerAgent>(racers[i]);
             int const target = orders.target[i - first];
             if (racing && target >= 0) {
@@ -229,11 +233,69 @@ namespace OpenNFS {
             }
             m_siren->Set(orders.sirenVolume, pan); // AudioOutput applies effects volume.
         }
+        _UpdateRoadblock(racing ? deltaTime : 0.f);
         if (m_pursuit->Arrested(0) && !m_finishing) {
             m_finishing = true;
             m_playerAgent->FinishRace();
             m_cameras.BeginFinish();
         }
+    }
+
+
+    void RaceSession::_UpdateRoadblock(float deltaTime) {
+        auto &racers = m_racerManager.racers;
+        std::size_t const units = m_racerManager.roadblockUnits;
+        auto const &road = m_track->Assets().virtualRoad;
+        if (units < 2 || deltaTime <= 0.f || road.size() < 50 || m_roadDistances.size() != road.size() + 1) return;
+        std::size_t const n = road.size();
+        unsigned const playerRow = m_playerAgent->RoadRow() % unsigned(n);
+        m_roadblockCooldown = std::max(0.f, m_roadblockCooldown - deltaTime);
+        m_chasedSeconds = m_pursuit->Chased(0) ? m_chasedSeconds + deltaTime : 0.f;
+        if (m_roadblockRow) {
+            // Lift once the player is well past it (or after a minute) and wait before the next one.
+            unsigned const ahead = (*m_roadblockRow + unsigned(n) - playerRow) % unsigned(n);
+            m_roadblockSeconds += deltaTime;
+            if ((ahead > n / 2 && ahead < n - 2) || m_roadblockSeconds > 60.f) {
+                m_roadblockRow.reset();
+                m_roadblockCooldown = 30.f;
+            }
+            return;
+        }
+        if (m_chasedSeconds < 15.f || m_roadblockCooldown > 0.f) return;
+        // About 900 m ahead along the road; skip covered rows (bridges, tunnels).
+        auto const &environment = m_track->Assets().environmentRoad;
+        unsigned row = playerRow;
+        double travelled = 0;
+        while (travelled < 900.0) {
+            travelled += m_roadDistances[row + 1] - m_roadDistances[row];
+            row = (row + 1) % unsigned(n);
+        }
+        for (unsigned tries = 0; tries < 40 && row < environment.size() && (environment[row].leftCovered || environment[row].rightCovered); ++tries)
+            row = (row + 1) % unsigned(n);
+        auto const &point = road[row];
+        glm::vec3 right{point.right.x, 0, point.right.z};
+        if (glm::length(right) < .1f) return;
+        right = glm::normalize(right);
+        float const left = glm::length(point.leftWall), rightWidth = glm::length(point.rightWall);
+        // Two cruisers side by side across the road, leaving a gap of about two car widths on one side.
+        bool const gapLeft = (m_roadblockCount++ % 2) == 0;
+        float const span = 4.8f, gap = 4.5f;
+        float const start = gapLeft ? -left + gap + span * .5f : rightWidth - gap - span * .5f;
+        float const step = gapLeft ? span : -span;
+        for (std::size_t k = 0; k < 2; ++k) {
+            auto &unit = static_cast<RacerAgent &>(*racers[racers.size() - units + k]);
+            float const lateral = std::clamp(start + step * float(k), -left + 2.f, rightWidth - 2.f);
+            glm::vec3 const position = point.position + point.respawn + right * lateral;
+            // Parked across the lanes, angled slightly as police cars stop.
+            glm::vec3 const facing = glm::normalize(right * (k == 0 ? 1.f : -1.f) + glm::vec3(point.forward) * .35f);
+            glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - facing, point.normal)))};
+            unit.PlaceOnRoad(position, orientation, row);
+        }
+        m_roadblockRow = row;
+        m_roadblockSeconds = 0.f;
+        m_pursuitMessage = "Roadblock ahead!";
+        m_pursuitMessageSeconds = 3.f;
+        LOG(INFO) << "Pursuit: roadblock at road row " << row;
     }
 
     void RaceSession::_DrawPursuitHud() {

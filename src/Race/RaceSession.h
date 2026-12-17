@@ -91,6 +91,11 @@ namespace OpenNFS {
         std::unique_ptr<OneShotBank> m_radarSound;
         std::unique_ptr<AudioOutput> m_radarOutput;
         float m_radarLevel{}, m_radarTimer{};
+        // Roadblock: two parked units placed across the road ahead of a chased player.
+        void _UpdateRoadblock(float deltaTime);
+        float m_chasedSeconds{}, m_roadblockSeconds{}, m_roadblockCooldown{};
+        std::optional<unsigned> m_roadblockRow;
+        unsigned m_roadblockCount{};
         std::unique_ptr<AudioOutput> m_sirenOutput;
         std::string m_pursuitMessage;
         float m_pursuitMessageSeconds{};

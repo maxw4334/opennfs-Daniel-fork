@@ -173,7 +173,10 @@ namespace OpenNFS {
         double length = 0;
         for (std::size_t r = 0; r < road.size(); ++r) length += glm::distance(road[r].position, road[(r + 1) % road.size()].position);
         unsigned const kPatrols = std::clamp(unsigned(length / 900.0), 4u, 12u);
-        for (unsigned i = 0; i < kPatrols; ++i) {
+        // Plus two roadblock units: parked until dispatch moves them across the road ahead of a chase.
+        constexpr unsigned kRoadblockUnits = 2;
+        for (unsigned i = 0; i < kPatrols + kRoadblockUnits; ++i) {
+            bool const roadblock = i >= kPatrols;
             std::shared_ptr<Car> car;
             for (std::size_t attempt = 0; attempt < models.size() && !car; ++attempt) {
                 auto const &id = models[(i + attempt) % models.size()];
@@ -189,9 +192,10 @@ namespace OpenNFS {
             }
             if (!car) return;
             auto cop = std::make_shared<RacerAgent>(RacerData{"Police", car->assetData.id}, car, m_currentTrack, uint32_t(racers.size()));
-            bool const reverse = i % 2 == 1; // every other patrol drives against the race
+            bool const reverse = !roadblock && i % 2 == 1; // every other patrol drives against the race
             physicsManager.RegisterVehicle(cop->vehicle);
-            unsigned const row = unsigned((road.size() * (2 * i + 1)) / (2 * kPatrols) + road.size() / 20) % road.size();
+            unsigned const row = roadblock ? unsigned(road.size() / 2 + (i - kPatrols) * 3) % road.size()
+                                           : unsigned((road.size() * (2 * i + 1)) / (2 * kPatrols) + road.size() / 20) % road.size();
             auto const &point = road[row];
             glm::vec3 right{point.right.x, 0, point.right.z};
             right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
@@ -202,7 +206,11 @@ namespace OpenNFS {
             glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - heading, point.normal)))};
             cop->PlaceOnRoad(position, orientation, row);
             cop->MakePolice(reverse);
-            LOG(INFO) << "Police patrol " << i + 1 << ": " << car->assetData.id << " at road row " << row;
+            if (roadblock) {
+                cop->Retire(); // parked until placed in a roadblock
+                ++roadblockUnits;
+            }
+            LOG(INFO) << (roadblock ? "Roadblock unit " : "Police patrol ") << i + 1 << ": " << car->assetData.id << " at road row " << row;
             racers.emplace_back(cop);
         }
     }

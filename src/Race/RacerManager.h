@@ -37,6 +37,8 @@ namespace OpenNFS {
         std::vector<std::shared_ptr<CarAgent>> racers;
         // Racers [0, competitors) race; any after them are Hot Pursuit police.
         std::size_t competitors{};
+        // The last roadblockUnits racers are parked police used only for roadblocks (they never chase).
+        std::size_t roadblockUnits{};
 
       private:
         void _InitialisePlayerVehicle(std::shared_ptr<PlayerAgent> const &playerAgent, PhysicsManager &physicsManager);
