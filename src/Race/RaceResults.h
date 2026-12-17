@@ -9,6 +9,8 @@ namespace OpenNFS {
         bool player{};
         RaceStanding standing;
         std::vector<int> lapTicks;
+        int tickets{};       // Hot Pursuit
+        bool arrested{};
     };
     // Owns its data so it survives race/physics teardown and menu transitions.
     struct RaceResults {

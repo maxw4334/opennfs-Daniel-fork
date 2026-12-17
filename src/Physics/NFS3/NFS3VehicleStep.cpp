@@ -93,7 +93,8 @@ namespace OpenNFS::NFS3 {
         DampNearStop(motion, me);
         PowertrainEnvironment const pe{motion.localVelocity.z, s.signedPlanarSpeed, s.slipRatio,
                                        s.inputs.normalizedThrottle, s.inputs.throttle, s.inputs.brake, e.airborne, e.weather};
-        float const traction = StepPowertrain(p.powertrain, d, s.powertrain, pe, p.automatic);
+        float traction = StepPowertrain(p.powertrain, d, s.powertrain, pe, p.automatic);
+        if (e.drivePower != 1.f && s.inputs.normalizedThrottle > 0 && traction * motion.localVelocity.z >= 0) traction *= e.drivePower;
         float const frontTraction = traction * p.frontDriveRatio;
         if (e.airborne || e.handlingDisabled || e.roadNormalY < 0.5f) {
             s.tires.frontSkid = s.tires.rearSkid = 0;

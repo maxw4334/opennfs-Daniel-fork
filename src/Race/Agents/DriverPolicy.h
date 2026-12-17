@@ -236,27 +236,45 @@ namespace OpenNFS {
                 controls.brake = *controls.brakeAxis >= 1.f;
             }
             if (view.chaseTarget) {
-                // Pursuit: keep the road's speed plan, but within 45 m drive straight at where the
-                // chased car will be, flat out (cops ram and box in rather than brake behind it).
-                glm::vec3 const ahead = *view.chaseTarget + view.chaseVelocity * .35f;
-                auto const toTarget = flat(ahead - view.position);
-                float const range = glm::length(flat(*view.chaseTarget - view.position));
-                if (range < 300.f && glm::dot(toTarget, facing) < -5.f) {
-                    // The chased car is behind (an oncoming patrol it just passed, or one it overtook):
-                    // turn round toward it at low speed rather than drive away down the road.
-                    float const side = facing.z * toTarget.x - facing.x * toTarget.z;
+                // Police takedown driving.
+                glm::vec3 const targetVelocity = flat(view.chaseVelocity);
+                float const targetSpeed = glm::length(targetVelocity);
+                auto const toCar = flat(*view.chaseTarget - view.position);
+                float const range = glm::length(toCar);
+                glm::vec3 const targetForward = targetSpeed > 2.f ? targetVelocity / targetSpeed : facing;
+                glm::vec3 const targetRight{targetForward.z, 0, -targetForward.x};
+                bool const headOn = glm::dot(targetForward, facing) < -.5f && glm::dot(toCar, facing) > 0.f;
+                auto steerAt = [&](glm::vec3 point, float gain) {
+                    auto const to = flat(point - view.position);
+                    float const side = facing.z * to.x - facing.x * to.z;
+                    float const aim = std::atan2(2.f * view.wheelbase * side, std::max(glm::dot(to, to), 1.f));
+                    controls.steeringAngle = std::clamp(aim * gain, -view.maximumSteer, view.maximumSteer);
+                };
+                auto flatOut = [&] {
+                    controls.throttleAxis = 1.f;
+                    controls.brakeAxis = 0.f;
+                    controls.accelerate = true;
+                    controls.brake = false;
+                    controls.handbrake = false;
+                };
+                if (headOn && range < 160.f) {
+                    // Oncoming: aim for where the car will be when they meet and slam into it.
+                    float const closing = std::max(targetSpeed + speed, 5.f);
+                    float const meet = std::clamp(range / closing, 0.f, 2.5f);
+                    steerAt(*view.chaseTarget + targetVelocity * meet, 1.6f);
+                    flatOut();
+                } else if (glm::dot(toCar, facing) < -3.f && range < 300.f) {
+                    // The car is behind (it just went past): handbrake round toward it, then go.
+                    float const side = facing.z * toCar.x - facing.x * toCar.z;
                     controls = {};
                     controls.steeringAngle = side >= 0 ? view.maximumSteer : -view.maximumSteer;
-                    controls.throttleAxis = speed > 8.f ? 0.f : .45f;
-                    controls.brakeAxis = speed > 8.f ? .6f : 0.f;
-                } else if (range < 45.f && glm::dot(toTarget, facing) > 0.f) {
-                    float const side = facing.z * toTarget.x - facing.x * toTarget.z;
-                    float const aim = std::atan2(2.f * view.wheelbase * side, std::max(glm::dot(toTarget, toTarget), 1.f));
-                    controls.steeringAngle = std::clamp(aim * 1.5f, -view.maximumSteer, view.maximumSteer);
-                    float const targetSpeed = glm::length(flat(view.chaseVelocity));
+                    controls.handbrake = speed > 4.f;
+                    controls.throttleAxis = speed > 22.f ? 0.f : .8f;
+                    controls.brakeAxis = 0.f;
+                } else if (range < 60.f && glm::dot(toCar, facing) > 0.f) {
                     if (targetSpeed < 30.f / 3.6f && range < 30.f) {
-                        // Pulling a slow or stopped car over: close in and stop ~7 m behind it rather
-                        // than ram it down the road (which kept a stopped player from being busted).
+                        // Pulling a slow or stopped car over: stop ~7 m behind it rather than shove it away.
+                        steerAt(*view.chaseTarget, 1.5f);
                         float const want = std::clamp((range - 7.f) * 1.2f, 0.f, 12.f) + targetSpeed;
                         controls.throttleAxis = std::clamp((want - speed) / 3.f, 0.f, 1.f);
                         controls.brakeAxis = std::clamp((speed - want) / 3.f, 0.f, 1.f);
@@ -264,12 +282,22 @@ namespace OpenNFS {
                         controls.brake = false;
                         controls.handbrake = range < 7.f && speed < 1.f; // hold, without selecting reverse
                     } else {
-                        float const closing = targetSpeed + 8.f;
-                        bool const tooFast = speed > closing + 12.f && range < 15.f;
-                        controls.throttleAxis = tooFast ? 0.f : 1.f;
-                        controls.brakeAxis = 0.f;
-                        controls.accelerate = !tooFast;
-                        controls.brake = false;
+                        // Takedown: odd units go for a rear corner (PIT), even units for the nose to box
+                        // the car in; both lead the target by a fraction of a second.
+                        bool const blocker = view.driverId % 2 == 0;
+                        float const sideSign = (view.driverId / 2) % 2 ? 1.f : -1.f;
+                        glm::vec3 const lead = *view.chaseTarget + targetVelocity * .25f;
+                        glm::vec3 const aim = blocker ? lead + targetForward * 6.f
+                                                      : lead + targetRight * (1.1f * sideSign) - targetForward * 1.2f;
+                        steerAt(aim, 1.8f);
+                        flatOut();
+                    }
+                } else if (range < 160.f && glm::dot(toCar, facing) > 0.f) {
+                    // Closing from behind: drive at the car flat out, past the road's speed plan when the
+                    // road ahead allows.
+                    if (desiredSpeed > speed * .95f || range < 90.f) {
+                        steerAt(*view.chaseTarget + targetVelocity * .4f, 1.2f);
+                        flatOut();
                     }
                 }
             }

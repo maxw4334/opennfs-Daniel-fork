@@ -52,6 +52,8 @@ namespace OpenNFS::NFS3 {
         bool assistedGrip{};
         bool gripCheat{};
         bool specialHandling{};
+        // Not in the original: police pursuit power (scales drive force on throttle; 1 = off).
+        float drivePower{1};
     };
 
     struct DriverInput {

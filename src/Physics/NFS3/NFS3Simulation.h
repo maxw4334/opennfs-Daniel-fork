@@ -25,6 +25,8 @@ namespace OpenNFS::NFS3 {
         // The original's assisted grip (surface grip and front downforce x1.41), used for hard rivals.
         void SetAssistedGrip(bool assisted) { m_environment.assistedGrip = assisted; }
         [[nodiscard]] bool AssistedGrip() const { return m_environment.assistedGrip; }
+        // Police only: extra drive force in pursuit (not in the original physics).
+        void SetDrivePower(float scale) { m_environment.drivePower = scale; }
         void DisableAutomaticReverse() { m_parameters.directionAssist = false; }
         void Tick(DriverInput const &input, int requestedGear, bool handbrake);
         // Drained by presentation on the game thread once per frame.

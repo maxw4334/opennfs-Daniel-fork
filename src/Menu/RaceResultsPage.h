@@ -25,7 +25,9 @@ namespace OpenNFS {
             ui.SetText(id + "Name", racer.player ? "YOU" : racer.name);
             ui.SetText(id + "Laps", std::format("{}/{}", racer.lapTicks.size(), standing.lapCount));
             ui.SetText(id + "Best", standing.bestLapTicks ? RaceTimeText(*standing.bestLapTicks) : "--:--.--");
-            ui.SetText(id + "Total", standing.finished ? RaceTimeText(standing.elapsedTicks) : "Unfinished");
+            ui.SetText(id + "Total", racer.arrested ? "Arrested" : standing.finished ? RaceTimeText(standing.elapsedTicks) : "Unfinished");
+            if (results.hotPursuit && !racer.player && racer.tickets > 0)
+                ui.SetText(id + "Name", std::format("{}  ({} ticket{})", racer.name, racer.tickets, racer.tickets == 1 ? "" : "s"));
             if (racer.player) {
                 ui.SetText("resultSummary", std::format("Position {} of {}    Total {}    Best lap {}",
                     standing.position, standing.fieldSize, RaceTimeText(standing.elapsedTicks),

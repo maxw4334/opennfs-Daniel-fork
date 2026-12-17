@@ -110,6 +110,10 @@ namespace OpenNFS {
             m_results.racers.push_back({names[index], index == 0,
                 original ? *original : m_circuitTiming->Standing(index),
                 original ? m_racerManager.LapTicks(index) : m_circuitTiming->LapTicks(index)});
+            if (m_pursuit) {
+                m_results.racers.back().tickets = m_pursuit->Tickets(index);
+                m_results.racers.back().arrested = m_pursuit->Arrested(index);
+            }
         }
         if (!m_finishing && !m_results.racers.empty() && m_results.racers.front().standing.finished) {
             m_finishing = true;
@@ -255,7 +259,14 @@ namespace OpenNFS {
             // Lift once the player is well past it (or after a minute) and wait before the next one.
             unsigned const ahead = (*m_roadblockRow + unsigned(n) - playerRow) % unsigned(n);
             m_roadblockSeconds += deltaTime;
-            if ((ahead > n / 2 && ahead < n - 2) || m_roadblockSeconds > 60.f) {
+            // Warn when it comes into view (~350 m), not when dispatch places it.
+            double const metresAhead = ahead < n / 2 ? m_roadDistances[(playerRow + ahead) % n] - m_roadDistances[playerRow] : 0.0;
+            if (!m_roadblockWarned && ahead < n / 2 && (metresAhead < 0 ? metresAhead + m_roadDistances.back() : metresAhead) < 350.0) {
+                m_roadblockWarned = true;
+                m_pursuitMessage = "Roadblock ahead!";
+                m_pursuitMessageSeconds = 3.f;
+            }
+            if ((ahead > n / 2 && ahead < n - 2) || m_roadblockSeconds > 60.f || m_chasedSeconds <= 0.f) {
                 m_roadblockRow.reset();
                 m_roadblockCooldown = 30.f;
             }
@@ -279,7 +290,7 @@ namespace OpenNFS {
         float const left = glm::length(point.leftWall), rightWidth = glm::length(point.rightWall);
         // Two cruisers side by side across the road, leaving a gap of about two car widths on one side.
         bool const gapLeft = (m_roadblockCount++ % 2) == 0;
-        float const span = 4.8f, gap = 4.5f;
+        float const span = 4.6f, gap = 3.2f; // a one-car gap to thread
         float const start = gapLeft ? -left + gap + span * .5f : rightWidth - gap - span * .5f;
         float const step = gapLeft ? span : -span;
         for (std::size_t k = 0; k < 2; ++k) {
@@ -293,8 +304,7 @@ namespace OpenNFS {
         }
         m_roadblockRow = row;
         m_roadblockSeconds = 0.f;
-        m_pursuitMessage = "Roadblock ahead!";
-        m_pursuitMessageSeconds = 3.f;
+        m_roadblockWarned = false;
         LOG(INFO) << "Pursuit: roadblock at road row " << row;
     }
 

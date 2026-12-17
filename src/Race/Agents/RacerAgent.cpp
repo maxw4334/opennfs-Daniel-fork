@@ -88,6 +88,15 @@ namespace OpenNFS {
         _Drive();
     }
 
+    void RacerAgent::SetChase(std::optional<glm::vec3> target, glm::vec3 velocity) {
+        m_chase = target;
+        m_chaseVelocity = velocity;
+        // Pursuing police get 30% more drive force so they can close after a flyby (owner: cops must
+        // be tougher). Patrols and rivals keep the original power.
+        if (m_police)
+            if (auto *simulation = vehicle->GetNFS3Simulation()) simulation->SetDrivePower(target ? 1.3f : 1.f);
+    }
+
     void RacerAgent::MakePolice(bool reverse) {
         m_patrolReverse = reverse;
         // Police drive at Hard and with the original's assisted grip: they are meant to be hard to
