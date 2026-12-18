@@ -3,6 +3,7 @@
 #include <imgui.h>
 #include <cfloat>
 #include "RaceSession.h"
+#include "PursuitSight.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
 #include <Shared/HRZ/TrackSky.h>
 #include <Shared/ParticleAssets.h>
@@ -145,7 +146,7 @@ namespace OpenNFS {
                 m_siren = std::make_unique<SirenPlayback>();
                 if (m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
                     auto const colour=m_playerAgent->vehicle->vehicleState.colour;
-                    m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().name,
+                    m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().tag,
                                         m_playerAgent->vehicle->assetPath, NFS3::PaintCode(colour.r,colour.g,colour.b));
                     if (!m_siren->radio.Ready()) LOG(WARNING) << "Incomplete PC police audio banks";
                 }
@@ -233,6 +234,9 @@ namespace OpenNFS {
                     ++pursuing;
                     float d = glm::distance(cops[i],cars.front().position);
                     if (d>NFS3::PoliceRadio::SightRange || i>=32) continue;
+                    glm::vec3 const height{0,1.1f,0};
+                    if (!ClearRoadSight(m_track->Assets().virtualRoad,racers[first+i]->RoadRow(),
+                                        m_playerAgent->RoadRow(),cops[i]+height,cars.front().position+height)) continue;
                     auto const from=eye(cops[i]);
                     btCollisionWorld::ClosestRayResultCallback sight(from,playerEye);
                     sight.m_collisionFilterGroup=COL_RAY;

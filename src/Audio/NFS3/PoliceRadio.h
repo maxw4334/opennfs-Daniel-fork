@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace OpenNFS::NFS3 {
     // One dispatcher and three officer voices per track family. Bank and slot
@@ -17,13 +18,16 @@ namespace OpenNFS::NFS3 {
         // One producer (race thread), one consumer (audio callback). Keep
         // the complete exchange together, including the dispatcher's reply.
         struct Call {
-            std::array<unsigned,7> ids{};
-            unsigned count{}, hornToken{};
+            std::array<unsigned,8> ids{};
+            unsigned count{}, hornToken{}, witness{};
             bool loss{};
         };
         std::array<Call,5> queue{};
         std::atomic<unsigned> head{}, tail{}, hornGeneration{1}, arrestClip{};
         std::atomic<bool> chasing{};
+        std::atomic<unsigned> inView{};
+        unsigned lastPlace{}, placeReports{};
+        bool clocked{};
         Call active{};
         unsigned cursor{}, gap{};
         SampleVoice speech;
@@ -32,7 +36,7 @@ namespace OpenNFS::NFS3 {
         float delay{}, hornDelay{}, backupDelay{}, highestMph{180.f}, previousKmh{}, blind{}, lossDelay{};
         bool arrested{}, horn{}, backup{};
         int hornUnit{-1};
-        void Say(std::initializer_list<unsigned> ids, bool command=false, bool loss=false) {
+        void Say(std::initializer_list<unsigned> ids, bool command=false, bool loss=false, unsigned witness=0) {
             auto write=tail.load(std::memory_order_relaxed);
             auto next=(write+1)%queue.size();
             if (next==head.load(std::memory_order_acquire)) return;
@@ -42,6 +46,7 @@ namespace OpenNFS::NFS3 {
             if (!call.count) return;
             if (command) call.hornToken=hornGeneration.load();
             call.loss=loss;
+            call.witness=witness;
             queue[write]=call;
             tail.store(next,std::memory_order_release);
         }
@@ -83,9 +88,8 @@ namespace OpenNFS::NFS3 {
             }
             auto dir = root/"speech"/"english";
             Read(dir/"copspch.bnk",0);
-            int index = track.size()==6 && track.starts_with("trk00") && track.back()>='0' && track.back()<='8'
-                        ? track.back()-'0' : 0;
-            trackIndex=track=="trk00"+std::to_string(index) ? index : -1;
+            trackIndex=TrackIndex(track);
+            int index=std::max(0,trackIndex);
             std::string family = std::to_string(index==8 ? 8 : index%4);
             // Slot 63 says 180 mph in the Hometown family and 160 elsewhere.
             highestMph = family=="0" ? 180.f : 160.f;
@@ -96,6 +100,15 @@ namespace OpenNFS::NFS3 {
         bool Ready() const { return wail && clips[0] && clips[Dispatch+36] && clips[Officer+16]; }
 
         bool HasDescription() const { return clips[Description] && clips[Description+16]; }
+        // NFS3Loader stores tr02 in name and trk002 in tag.
+        static constexpr int TrackIndex(std::string_view track) {
+            if ((track.size()==6 && track.starts_with("trk00")) ||
+                (track.size()==4 && track.starts_with("tr0"))) {
+                if (track.back()>='0' && track.back()<='8') return track.back()-'0';
+            }
+            return -1;
+        }
+        unsigned PlaceReports() const { return placeReports; }
         static constexpr float SightRange=120.f, HornRange=28.f;
         // PC FRD nStartPos ranges around identifiable texture groups.
         // Return no clip outside mapped stretches, including custom tracks.
@@ -110,12 +123,19 @@ namespace OpenNFS::NFS3 {
                 if (row>=720 && row<776) return 68; // EA sign, 21/22
                 if (row>=920 && row<1080) return 70; // boardwalk planks, 129/130
             }
+            if (track==7) {
+                if (row>=592 && row<652) return 68; // Summit tunnel
+                if (row>=872 && row<1185) return 74; // switchbacks, multiple hairpin signs
+            }
             return 0;
         }
         // visible contains only unobstructed units targeting the player.
         void Update(float dt, int cop, float metres, float kmh, int count, bool busted, unsigned pursuing,
                     bool hit=false, bool rivalArrest=false, unsigned visible=0, unsigned row=~0u) {
             if (arrested) return;
+            if (!pursuing || cop<0 || cop>=32 || metres>SightRange) visible=0;
+            else visible|=1u<<cop;
+            inView.store(visible);
             chasing.store(pursuing && !busted && count==tickets);
             lossDelay-=dt;
             if (hornUnit>=0 && (!pursuing || cop!=hornUnit || metres>HornRange || busted || count>tickets)) {
@@ -134,6 +154,8 @@ namespace OpenNFS::NFS3 {
                 else Say({16+(warnings++)%4});
                 tickets=count;
                 arrested=busted;
+                lastPlace=0;
+                clocked=false;
                 reported=0;
                 delay=blind=0;
                 speaker=-1;
@@ -147,20 +169,23 @@ namespace OpenNFS::NFS3 {
                     unsigned voice=Officer+128*(unsigned(std::max(0,speaker))%3);
                     Say({voice+32+serial++%4,Dispatch+32},false,true);
                 } else if (rivalArrest) Say({Officer+44+serial++%4,Dispatch+32});
+                lastPlace=0;
+                clocked=false;
                 reported=0;
                 delay=blind=0;
                 speaker=-1;
                 horn=false;
                 return;
             }
-            if (cop<0 || cop>=32 || metres>SightRange) visible=0;
-            else visible|=1u<<cop;
             if (!visible) { blind+=dt; return; }
             bool regained=blind>3.f;
             blind=0;
             unsigned fresh=visible & ~reported;
             if (delay>0) return; // impacts during other calls expire immediately
-            if (fresh || regained) {
+            unsigned location=Landmark(trackIndex,row);
+            float mph=kmh/1.609344f;
+            unsigned speed=clocked ? 0 : mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
+            if (fresh || regained || (location && location!=lastPlace)) {
                 int caller=cop;
                 if (fresh && !(fresh&(1u<<cop))) {
                     caller=0;
@@ -168,23 +193,25 @@ namespace OpenNFS::NFS3 {
                 }
                 unsigned id=unsigned(caller)%8, voice=Officer+128*(id%3);
                 unsigned token=Description+16*(1+id%3);
-                unsigned location=Landmark(trackIndex,row);
+                if (location && clips[voice+location]) {
+                    lastPlace=location;
+                    ++placeReports;
+                }
+                if (speed) clocked=true;
                 unsigned place=location ? voice+location : 1023;
                 speaker=caller;
                 horn=false;
                 if (!reported) {
-                    float mph=kmh/1.609344f;
-                    unsigned speed=mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
-                    // Clock once at initial contact. Never poll speed during the chase.
                     Say({voice+16+id,clips[token] ? token : voice+39,place,speed ? voice+speed : 1023,
-                         Dispatch+16,Dispatch+20+id,Description});
+                         Dispatch+16,Dispatch+20+id,Description,location ? Dispatch+location : 1023});
                     delay=9.f;
                     hornDelay=0;
                     backupDelay=16.f;
                     backup=false;
                 } else {
                     token+=fresh ? 1 : 2;
-                    Say({voice+16+id,clips[token] ? token : voice+36+serial%3,place,Dispatch+32+id%2});
+                    Say({voice+16+id,clips[token] ? token : voice+36+serial%3,place,
+                         speed ? voice+speed : 1023,Dispatch+32+id%2},false,false,fresh ? 0 : 1u<<caller);
                     delay=4.f;
                 }
                 reported|=1u<<caller;
@@ -236,6 +263,8 @@ namespace OpenNFS::NFS3 {
                 head.store((read+1)%queue.size(),std::memory_order_release);
                 if (call.hornToken && call.hornToken!=hornGeneration.load()) continue;
                 if (call.loss && chasing.load()) continue;
+                // Revalidate queued "in sight" calls before starting, never mid-sentence.
+                if (call.witness && !(call.witness & inView.load())) continue;
                 active=call;
                 cursor=0;
             }
