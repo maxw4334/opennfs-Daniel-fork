@@ -863,6 +863,7 @@ namespace OpenNFS {
         }
 
         auto const [low, high] = Utils::GenDimensions(carBodyModel.m_vertices);
+        roofHeight = high.y;
         auto const center = (low + high) * .5f + carBodyModel.initialPosition;
         auto const half = (high - low) * .5f;
         // Missing markers use a symmetric approximation from the rendered body.

@@ -365,3 +365,9 @@ Compare with the visible deck and check row transitions in
 - Atlantica tunnel roadblock gap 1:00–04 (retest breached chase after 6a7f0c3), slow U-turns 0:30/1:42, wedged patrol 1:21. Summit 0:38 snowbank intercept, test road-relative lead and bounded merge angle. Separate HUD alerts and ticket line.
 - Summit 0:46.75–49.50 crest, 101 to 73 mph touchdown, 1:32.33–37.67 ramp 104 to 82 mph reported airborne, nose dive, rollover and camera below terrain. Compare actual velocity, grounded wheels, pitch and contact impulses before attributing to drag.
 - Regional traffic police requested: Crown Victoria Hometown/Empire, Falcon EL Atlantica, Eagle Talon Redrock, Discovery Rocky Pass. Verify other tracks and occasional playable backup from data. Check textures, wheels, collisions, pursuit tuning. Alternate roof red/blue and headlights on active chases and blocks, verify tails, optional nearby spill.
+
+### Build 35 follow-up — GPT, PC Atlantica
+
+- Initial and joining calls share the player-row lookup. Expanded from 288 to 977 of 1,325 rows. Retest the EA approach (01:36), tunnels (00:54 and 02:13), Civic Center and boardwalk. Tunnel names and zone boundaries need in-game confirmation. Unmapped stretches intentionally omit a location.
+- Regional patrol selection now accepts tr02 and trk002. Check the Patrol track log for the absolute backup path and slot 3, then Patrol requested for the loaded ID. Each original can be restored independently. Check Falcon visibility, roof flashes and alternating headlights at the tunnel roadblocks and head-on at 02:00. Check banners below tickets with the mirror on.
+- Claude follow-up remains open for the wide right lane at the 02:28 roadblock. No pursuit steering changes here.

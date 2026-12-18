@@ -1,4 +1,5 @@
 #include "RacerManager.h"
+#include "PcTrackId.h"
 
 #include <fstream>
 #include <json/json.hpp>
@@ -217,15 +218,12 @@ namespace OpenNFS {
                          << "; using " << (carmodel / "traffic/pursuit").string()
                          << " (the modern patch puts playable pursuit cars there, not the regional cruisers)";
         }
-        int family = 0;
-        // NFS III PC tracks are named trk00N on disk and tr0N once loaded.
-        auto const &trackName = m_currentTrack->Assets().name;
-        if (!trackName.empty() && trackName.starts_with("tr") && std::isdigit(static_cast<unsigned char>(trackName.back())))
-            family = trackName.back() == '8' ? 0 : (trackName.back() - '0') % 4;
-        char const *regional[4] = {"0000", "0002", "0003", "0004"};
-        std::vector<std::string> models{pursuitDir + regional[family], pursuitDir + regional[family], pursuitDir + regional[family],
-                                        pursuitDir + "0001", pursuitDir + regional[family], pursuitDir + regional[family],
-                                        pursuitDir + regional[family], pursuitDir + "0005"};
+        // Regional slot from the track (GPT's PcTrackId: Crown Victoria, Talon, Falcon EL or Discovery).
+        auto const slot = NFS3::PatrolSlot(m_currentTrack->Assets().tag);
+        int const family = int(slot);
+        std::string const regional = pursuitDir + "000" + std::to_string(slot);
+        LOG(INFO) << "Hot Pursuit: track " << m_currentTrack->Assets().tag << " (" << m_currentTrack->Assets().name << ") uses " << regional;
+        std::vector<std::string> models{regional, regional, regional, pursuitDir + "0001", regional, regional, regional, pursuitDir + "0005"};
         for (auto const &car : catalog)
             if (car->police) models.push_back(car->id); // fallbacks if the originals fail to load
         auto const &road = m_currentTrack->Assets().virtualRoad;
@@ -247,6 +245,7 @@ namespace OpenNFS {
                     auto const &size = candidate->assetData.metadata.nfs3ModelHalfSize;
                     auto const body = NFS3::PrepareBody(candidate->assetData.physicsData.mass, {size.x, size.y, size.z});
                     (void)NFS3::ParametersFromCarp(candidate->assetData.physicsData, NFS3::Transmission::Automatic, body.inverseYawInertia);
+                    LOG(INFO) << "Patrol requested " << models[i%8] << ", loaded " << id;
                     car = candidate;
                 } catch (std::exception const &error) {
                     LOG(WARNING) << "Police car " << id << " unusable: " << error.what();

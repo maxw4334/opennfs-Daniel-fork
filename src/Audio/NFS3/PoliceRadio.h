@@ -2,6 +2,7 @@
 #include "../SampleVoice.h"
 #include <array>
 #include "PursuitSpeech.h"
+#include "../../Race/PcTrackId.h"
 #include <cstdint>
 #include <atomic>
 #include <filesystem>
@@ -100,14 +101,7 @@ namespace OpenNFS::NFS3 {
         bool Ready() const { return wail && clips[0] && clips[Dispatch+36] && clips[Officer+16]; }
 
         bool HasDescription() const { return clips[Description] && clips[Description+16]; }
-        // NFS3Loader stores tr02 in name and trk002 in tag.
-        static constexpr int TrackIndex(std::string_view track) {
-            if ((track.size()==6 && track.starts_with("trk00")) ||
-                (track.size()==4 && track.starts_with("tr0"))) {
-                if (track.back()>='0' && track.back()<='8') return track.back()-'0';
-            }
-            return -1;
-        }
+        static constexpr int TrackIndex(std::string_view track) { return PcTrackIndex(track); }
         unsigned PlaceReports() const { return placeReports; }
         static constexpr float SightRange=120.f, HornRange=28.f;
         // PC FRD nStartPos ranges around identifiable texture groups.
@@ -119,9 +113,16 @@ namespace OpenNFS::NFS3 {
                 if (row>=488 && row<568) return 69; // Main Street storefronts, 52
             }
             if (track==2) {
-                if (row>=632 && row<704) return 66; // Civic Center lettering
-                if (row>=720 && row<776) return 68; // EA sign, 21/22
-                if (row>=920 && row<1080) return 70; // boardwalk planks, 129/130
+                // Contact is sampled before the officer speaks. Include approaches
+                // to signs and portals, without moving the report after it is queued.
+                if (row>=88 && row<156) return 69;    // Neptune route sign at 112
+                if (row>=208 && row<352) return 76;   // repeating overhead crossings
+                if (row>=408 && row<540) return 77;   // enclosed tunnel, covered rows 429-518
+                if (row>=612 && row<704) return 66;   // Civic Center
+                if (row>=704 && row<816) return 68;   // EA sign, 21/22 at 744
+                if (row>=832 && row<1096) return 70;  // boardwalk planks, 129/130
+                if (row>=1144 && row<1200) return 72; // short open tunnel
+                if (row>=1216 && row<1325) return 88; // waterfront tunnel
             }
             if (track==7) {
                 if (row>=592 && row<652) return 68; // Summit tunnel

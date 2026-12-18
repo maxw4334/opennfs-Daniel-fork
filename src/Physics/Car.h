@@ -162,6 +162,9 @@ namespace OpenNFS {
         RenderInfo renderInfo{};
         PhysicsModel physicsModel{};
 
+        // Local maximum of the body mesh, before ModelMatrix translation.
+        float roofHeight{};
+
         // Meshes and Headlights
         Spotlight leftHeadLight;
         Spotlight rightHeadLight;

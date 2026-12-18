@@ -383,7 +383,7 @@ namespace OpenNFS {
         if (m_pursuit->BustProgress() > 0.05f)
             text("Pulling over... " + std::to_string(int(m_pursuit->BustProgress() * 100)) + "%", 355, 30, IM_COL32(255, 200, 60, 255));
         if (m_pursuitMessageSeconds > 0)
-            text(m_pursuitMessage, 300, 44, IM_COL32(255, 255, 255, 255));
+            text(m_pursuitMessage, m_pursuit->BustProgress() > .05f ? 325 : 285, 36, IM_COL32(255, 255, 255, 255));
     }
 
     void RaceSession::SetPaused(bool paused) {
