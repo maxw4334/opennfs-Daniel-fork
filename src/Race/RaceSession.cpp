@@ -271,27 +271,33 @@ namespace OpenNFS {
         if (units < 2 || deltaTime <= 0.f || road.size() < 50 || m_roadDistances.size() != road.size() + 1) return;
         std::size_t const n = road.size();
         unsigned const playerRow = m_playerAgent->RoadRow() % unsigned(n);
+        auto unitAt = [&](std::size_t k) -> RacerAgent & { return static_cast<RacerAgent &>(*racers[racers.size() - units + k]); };
+        // Units released from a roadblock without a chase (or after one) cruise on as ordinary patrols, so no
+        // dark car is left parked across the road.
+        auto release = [&] {
+            for (std::size_t k = 0; k < units; ++k) {
+                unitAt(k).SetChase(std::nullopt);
+                unitAt(k).Unretire();
+                unitAt(k).vehicle->vehicleState.emergencyLights = false;
+            }
+        };
         m_roadblockCooldown = std::max(0.f, m_roadblockCooldown - deltaTime);
-        // A breached roadblock breaks formation: both cars chase the player for a while, then park.
+        auto const &player = *m_playerAgent->vehicle;
+        // A breached roadblock breaks formation: every unit turns out and chases the player for a while.
         if (m_roadblockChase > 0.f) {
             m_roadblockChase -= deltaTime;
-            auto const &player = *m_playerAgent->vehicle;
             auto const v = player.GetVehicleRigidBody()->getLinearVelocity();
-            for (std::size_t k = 0; k < units; ++k) {
-                auto &unit = static_cast<RacerAgent &>(*racers[racers.size() - units + k]);
-                if (m_roadblockChase > 0.f) {
-                    unit.Unretire();
-                    unit.SetChase(player.carBodyModel.position, {v.x(), v.y(), v.z()}, int(2 + k));
-                } else {
-                    unit.SetChase(std::nullopt);
-                    unit.Retire();
-                    unit.vehicle->vehicleState.emergencyLights = false;
+            if (m_roadblockChase > 0.f)
+                for (std::size_t k = 0; k < units; ++k) {
+                    unitAt(k).Unretire();
+                    unitAt(k).SetChase(player.carBodyModel.position, {v.x(), v.y(), v.z()}, int(2 + k));
+                    unitAt(k).vehicle->vehicleState.emergencyLights = true;
                 }
-            }
+            else
+                release();
         }
         m_chasedSeconds = m_pursuit->Chased(0) ? m_chasedSeconds + deltaTime : 0.f;
         if (m_roadblockRow) {
-            // Lift once the player is well past it (or after a minute) and wait before the next one.
             unsigned const ahead = (*m_roadblockRow + unsigned(n) - playerRow) % unsigned(n);
             m_roadblockSeconds += deltaTime;
             // Warn when it comes into view (~350 m), not when dispatch places it.
@@ -301,11 +307,21 @@ namespace OpenNFS {
                 m_pursuitMessage = "Roadblock ahead!";
                 m_pursuitMessageSeconds = 3.f;
             }
-            bool const passed = ahead > n / 2 && ahead < n - 2;
-            if (passed && n - ahead < 40) m_roadblockChase = 25.f; // the player got through: give chase
-            if (passed || m_roadblockSeconds > 60.f || m_chasedSeconds <= 0.f) {
-                if (m_roadblockChase <= 0.f)
-                    for (std::size_t k = 0; k < units; ++k) racers[racers.size() - units + k]->vehicle->vehicleState.emergencyLights = false;
+            bool const passed = ahead > n / 2 && ahead < n - 1;
+            bool rammed = false;
+            for (std::size_t k = 0; k < units; ++k)
+                rammed |= glm::distance(unitAt(k).vehicle->carBodyModel.position, player.carBodyModel.position) < 7.f;
+            if ((passed && n - ahead < 80) || rammed) {
+                // Through it (or into it): the whole roadblock gives chase, whether or not a patrol was on the player.
+                m_roadblockChase = 25.f;
+                m_roadblockRow.reset();
+                m_roadblockCooldown = 30.f;
+                LOG(INFO) << "Pursuit: roadblock " << (rammed ? "rammed" : "run") << "; units give chase";
+                return;
+            }
+            // Lift it after a minute, or once the chase is over if the player has not seen it yet.
+            if (passed || m_roadblockSeconds > 60.f || (m_chasedSeconds <= 0.f && !m_roadblockWarned)) {
+                release();
                 m_roadblockRow.reset();
                 m_roadblockCooldown = 30.f;
             }
@@ -326,26 +342,42 @@ namespace OpenNFS {
         glm::vec3 right{point.right.x, 0, point.right.z};
         if (glm::length(right) < .1f) return;
         right = glm::normalize(right);
+        glm::vec3 forward{point.forward.x, 0, point.forward.z};
+        forward = glm::length(forward) > .1f ? glm::normalize(forward) : glm::vec3(0, 0, 1);
         float const left = glm::length(point.leftWall), rightWidth = glm::length(point.rightWall);
-        // Two cruisers side by side across the road, leaving a gap of about two car widths on one side.
+        // Cruisers parked nose to tail across the whole road, leaving one car-width gap (about 3 m) against
+        // alternate walls; the gap is the only way through. (Two cars left a whole lane open, owner capture.)
         bool const gapLeft = (m_roadblockCount++ % 2) == 0;
-        float const span = 4.6f, gap = 3.2f; // a one-car gap to thread
-        float const start = gapLeft ? -left + gap + span * .5f : rightWidth - gap - span * .5f;
-        float const step = gapLeft ? span : -span;
-        for (std::size_t k = 0; k < 2; ++k) {
-            auto &unit = static_cast<RacerAgent &>(*racers[racers.size() - units + k]);
-            float const lateral = std::clamp(start + step * float(k), -left + 2.f, rightWidth - 2.f);
-            glm::vec3 const position = point.position + point.respawn + right * lateral;
-            // Parked across the lanes, angled slightly as police cars stop.
-            glm::vec3 const facing = glm::normalize(right * (k == 0 ? 1.f : -1.f) + glm::vec3(point.forward) * .35f);
+        constexpr float carLength = 4.6f, gap = 3.f, wallMargin = 1.2f;
+        float const from = gapLeft ? -left + gap : -left + wallMargin;
+        float const to = gapLeft ? rightWidth - wallMargin : rightWidth - gap;
+        float const span = std::max(to - from, carLength);
+        std::size_t const inLine = std::clamp<std::size_t>(std::size_t(std::ceil(span / carLength - .25f)), 1, units);
+        for (std::size_t k = 0; k < units; ++k) {
+            auto &unit = unitAt(k);
+            unit.SetChase(std::nullopt);
+            unit.Retire(); // handbrake on until breached
+            float lateral;
+            glm::vec3 offset{0};
+            if (k < inLine)
+                lateral = from + span * (float(k) + .5f) / float(inLine);
+            else { // narrow road: spare units park a few metres behind the line
+                lateral = from + span * .5f + (float(k - inLine) - .5f) * carLength * .6f;
+                offset = forward * (7.f + 2.f * float(k - inLine));
+            }
+            lateral = std::clamp(lateral, -left + 1.f, rightWidth - 1.f);
+            glm::vec3 const position = point.position + point.respawn + right * lateral + offset;
+            // Across the lanes, angled slightly as police cars stop, alternating which way each faces.
+            glm::vec3 const facing = glm::normalize(right * (k % 2 == 0 ? 1.f : -1.f) + forward * .3f);
             glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - facing, point.normal)))};
             unit.PlaceOnRoad(position, orientation, row);
+            unit.vehicle->vehicleState.emergencyLights = true;
         }
-        for (std::size_t k = 0; k < units; ++k) racers[racers.size() - units + k]->vehicle->vehicleState.emergencyLights = true;
         m_roadblockRow = row;
         m_roadblockSeconds = 0.f;
         m_roadblockWarned = false;
-        LOG(INFO) << "Pursuit: roadblock at road row " << row;
+        LOG(INFO) << "Pursuit: roadblock at road row " << row << ", " << inLine << " cars across " << span << " m, gap on the "
+                  << (gapLeft ? "left" : "right");
     }
 
     void RaceSession::_DrawPursuitHud() {

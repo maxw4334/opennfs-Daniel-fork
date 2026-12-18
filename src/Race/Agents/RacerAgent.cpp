@@ -56,6 +56,7 @@ namespace OpenNFS {
             vehicle->ApplyControls(parked);
             return;
         }
+        if (m_police && _PoliceUnstick(seconds)) return;
         if (m_police && !m_chase) {
             _Patrol();
             return;
@@ -150,7 +151,100 @@ namespace OpenNFS {
         controls.throttleAxis = facingAway ? .35f : std::clamp((cruise - speed) / 4.f, 0.f, 1.f);
         controls.brakeAxis = speed > 3.f ? std::clamp((speed - cruise) / 6.f, 0.f, 1.f) : 0.f;
         if (facingAway) controls.steeringAngle = lateral >= 0 ? maxSteer : -maxSteer; // turn round onto the patrol lane
+        if (vehicle->Model() == PhysicsModel::NFS3_PC && vehicle->vehicleState.requestedGear == Gear::REVERSE) controls.gear = Gear::GEAR_1;
         vehicle->ApplyControls(controls);
+    }
+
+    bool RacerAgent::_PoliceUnstick(float seconds) {
+        constexpr float PinnedSeconds = .75f, BackingSeconds = 1.5f, PinnedKmh = 4.f;
+        float const dt = std::clamp(seconds, 0.f, .25f);
+        auto const &road = m_track->Assets().virtualRoad;
+        if (road.size() < 20) return false;
+        auto const position = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
+        glm::vec3 forward = Utils::bulletToGlm(vehicle->GetVehicle()->getForwardVector());
+        forward.y = 0;
+        if (glm::length(forward) < .01f) return false;
+        forward = glm::normalize(forward);
+        // Where the nose should point: at the chased car, or along the patrol's direction of travel.
+        auto const &point = road[m_nearestVroadID % road.size()];
+        glm::vec3 desired = glm::vec3(point.forward.x, 0, point.forward.z) * (m_patrolReverse && !m_chase ? -1.f : 1.f);
+        if (m_chase) desired = glm::vec3(m_chase->x - position.x, 0, m_chase->z - position.z);
+        if (glm::length(desired) < .01f) return false;
+        desired = glm::normalize(desired);
+        float const speed = std::abs(vehicle->GetSpeedKmHour());
+
+        if (m_backingSeconds > 0.f) {
+            m_backingSeconds -= dt;
+            bool const aligned = glm::dot(forward, desired) > std::cos(glm::radians(35.f));
+            // Back out for at least half a second, then stop once the nose points down the road again.
+            if (m_backingSeconds <= 0.f || (aligned && m_backingSeconds < BackingSeconds - .5f)) {
+                m_backingSeconds = 0.f;
+                m_pinnedSeconds = 0.f;
+                m_pinnedAnchor = position;
+                m_pinnedSpeed = speed;
+                return false;
+            }
+            // Reversing swings the nose the opposite way to the steering, so steer away from the desired side.
+            float const lateral = forward.z * desired.x - forward.x * desired.z;
+            float const maxSteer = vehicle->assetData.physicsData.steeringClamp;
+            VehicleControls controls;
+            controls.steeringAngle = lateral >= 0.f ? -maxSteer : maxSteer;
+            if (vehicle->Model() == PhysicsModel::NFS3_PC) {
+                controls.gear = Gear::REVERSE;
+                controls.accelerate = true;
+                controls.throttleAxis = .8f;
+            } else
+                controls.reverse = true;
+            controls.brakeAxis = 0.f;
+            vehicle->ApplyControls(controls);
+            return true;
+        }
+
+        // A chaser deliberately stopped behind a slow car is not pinned.
+        bool const holding = m_chase && (glm::distance(position, *m_chase) < 14.f ||
+                                         (glm::length(m_chaseVelocity) < 3.f && glm::distance(position, *m_chase) < 40.f));
+        // A car still gathering speed (a slow launch in first gear creeps at 3-4 km/h) is not pinned either:
+        // against a wall the speed stays flat.
+        if (holding || speed > PinnedKmh || speed > m_pinnedSpeed + 1.f || glm::distance(position, m_pinnedAnchor) > 1.5f) {
+            m_pinnedSeconds = 0.f;
+            m_pinnedAnchor = position;
+            m_pinnedSpeed = speed;
+        } else
+            m_pinnedSeconds += dt;
+        if (glm::distance(position, m_backingAnchor) > 15.f) m_backingTries = 0; // got going again
+        if (m_pinnedSeconds < PinnedSeconds) return false;
+        m_pinnedSeconds = 0.f;
+        if (m_backingTries >= 2) {
+            // Still wedged after two tries: back onto the road at this row, facing its direction of travel.
+            m_backingTries = 0;
+            // Ten metres further along its direction of travel, past whatever held it.
+            bool const along = !(m_patrolReverse && !m_chase);
+            auto row = m_nearestVroadID % road.size();
+            for (float moved = 0.f; moved < 10.f;) {
+                auto const next = along ? (row + 1) % road.size() : (row + road.size() - 1) % road.size();
+                moved += glm::distance(road[row].position, road[next].position);
+                row = next;
+            }
+            auto const &point = road[row];
+            glm::vec3 right{point.right.x, 0, point.right.z};
+            right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
+            bool const against = m_patrolReverse && !m_chase;
+            float const lane = std::min(3.5f, std::max(0.f, glm::length(against ? point.leftWall : point.rightWall) - 2.5f));
+            glm::vec3 const at = point.position + glm::vec3(point.drivingLineOffset) + right * (against ? -lane : lane) +
+                                 glm::vec3(0, std::max(point.respawn.y, 0.f) + .1f, 0);
+            glm::vec3 const heading = against ? -glm::vec3(point.forward) : glm::vec3(point.forward);
+            PlaceOnRoad(at, glm::conjugate(glm::toQuat(glm::lookAt(at, at - heading, glm::vec3(point.normal)))), unsigned(row));
+            m_recovery.Reset(at);
+            LOG(INFO) << "Police " << m_racerID << " wedged: put back on the road at row " << row;
+            return false;
+        }
+        if (m_backingTries == 0) m_backingAnchor = position;
+        ++m_backingTries;
+        m_backingSeconds = BackingSeconds;
+        LOG(INFO) << "Police " << m_racerID << " pinned: backing out (try " << m_backingTries << ") at row " << m_nearestVroadID
+                  << ", " << speed << " km/h, gear " << int(vehicle->vehicleState.requestedGear) << ", heading dot "
+                  << glm::dot(forward, desired) << (m_chase ? ", chasing" : m_patrolReverse ? ", patrol against race" : ", patrol");
+        return true;
     }
 
     RacerState RacerAgent::State() const {

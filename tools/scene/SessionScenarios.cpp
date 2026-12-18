@@ -144,6 +144,42 @@ namespace OpenNFS::Tools {
             }
             throw std::runtime_error("Pursuit session did not reach an arrest");
         }
+        if (!options.mode.empty() && options.mode == "roadblock-session") {
+            // Hot Pursuit roadblock: carry the player down the road at ~33 m/s from just behind the first patrol,
+            // so it wakes and chases; after 15 s of chase dispatch must place a roadblock across the road, and
+            // running it must turn every unit into a chaser.
+            config.race.hotPursuit = true;
+            config.race.nRacers = 1;
+            auto car = CarLoader::LoadCar(carVersion, options.carName.c_str());
+            AssetData assets{carVersion, options.carName.c_str(), version, options.trackName.c_str()};
+            RaceSession session(window, logger, {}, track, car, assets);
+            auto const &road = track->Assets().virtualRoad;
+            unsigned row = unsigned((road.size() * 1) / 6 + road.size() / 12 - 30) % road.size();
+            float along = 0.f;
+            for (int frame = 0; frame < 60 * 90; ++frame) {
+                glfwPollEvents();
+                Renderer::NewFrame();
+                if (frame >= 60 * 10) {
+                    along += 33.f / 60.f;
+                    for (;;) {
+                        unsigned const next = (row + 1) % unsigned(road.size());
+                        float const step = glm::distance(road[row].position, road[next].position);
+                        if (along < step) break;
+                        along -= step;
+                        row = next;
+                    }
+                    auto const &point = road[row];
+                    glm::vec3 const position = point.position + point.drivingLineOffset + glm::vec3(0, .3f, 0);
+                    glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - point.forward, point.normal)))};
+                    car->SetPositionOnRoad(position, orientation);
+                }
+                session.Update(1.f / 60);
+                Renderer::EndFrame();
+                if (frame % (60 * 5) == 0) std::cout << "t=" << frame / 60 << " row=" << row << std::endl;
+            }
+            std::cout << "Roadblock session finished\n";
+            return true;
+        }
         if (!options.mode.empty() && options.mode == "pause-session") {
             auto car = CarLoader::LoadCar(carVersion, options.carName.c_str());
             AssetData assets{version, options.carName.c_str(), version, options.trackName.c_str()};

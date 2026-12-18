@@ -376,3 +376,10 @@ Compare with the visible deck and check row transitions in
 - `DiscImport::RestoreOriginalPolice` runs at startup: finds PATCHFL2/BACKUP/Original_cars/TRAFFIC/PURSUIT in resources/NFS_3, discs/ or next to resources (3 levels, case-insensitive) and copies 0000-0005 into gamedata/carmodel/traffic/origpursuit. Folder imports only copy gamedata/fedata, which is why the regional cruisers never appeared on the owner's PC.
 - InputManager: Escape/Start no longer set UI window mode (it froze the chase camera after unpausing with a pad). Pause mode is owned by RaceSession::SetPaused.
 - Garage: traffic cars whose loaded name is their id get readable names.
+
+## Build 39 (Claude)
+- Police unstick (`RacerAgent::_PoliceUnstick`, patrols and chasers): pinned = under 4 km/h, speed not rising, <1.5 m progress for 0.75 s. Backs out 1.5 s with opposite lock toward the road/target direction (ends early within 35 deg), after two failed tries resets 10 m further along its direction of travel. Patrols previously had no recovery at all.
+- Patrol spawns use the lane `_Patrol` drives (driving line, max 3.5 m across, 2.5 m off the wall), not up to 7 m off the reference line.
+- Roadblocks: 3 units spread across the full width, one ~3 m gap on alternating sides; running or ramming it always turns every unit into a chaser (even if the patrol chase already ended); a roadblock already in view stays until reached; lifted roadblocks drive off as patrols instead of sitting dark across the road.
+- RaceSceneProbe `roadblock-session` scenario (Hometown: `3 trk000 diab 0 day out roadblock-session`).
+- GPT: the "Roadblock ahead!" message (RaceSession::_UpdateRoadblock) is a good hook for the roadblock radio callout Gemini asked for.

@@ -202,8 +202,8 @@ namespace OpenNFS {
         double length = 0;
         for (std::size_t r = 0; r < road.size(); ++r) length += glm::distance(road[r].position, road[(r + 1) % road.size()].position);
         unsigned const kPatrols = std::clamp(unsigned(length / 900.0), 4u, 12u);
-        // Plus two roadblock units: parked until dispatch moves them across the road ahead of a chase.
-        constexpr unsigned kRoadblockUnits = 2;
+        // Plus three roadblock units: parked until dispatch moves them across the road ahead of a chase.
+        constexpr unsigned kRoadblockUnits = 3; // enough to close a wide road, leaving one car-width gap
         for (unsigned i = 0; i < kPatrols + kRoadblockUnits; ++i) {
             bool const roadblock = i >= kPatrols;
             std::shared_ptr<Car> car;
@@ -230,8 +230,12 @@ namespace OpenNFS {
             glm::vec3 right{point.right.x, 0, point.right.z};
             right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
             float const side = reverse ? -1.f : 1.f; // in its own right-hand lane
-            float const shoulder = std::max(0.f, glm::length(side > 0 ? point.rightWall : point.leftWall) - 3.f);
-            glm::vec3 const position = point.position + point.respawn + right * (side * std::min(shoulder, 7.f));
+            // The same lane _Patrol drives (driving line, at most 3.5 m across, 2.5 m off the wall), so a cruiser
+            // starts parallel to the road and clear of walls and medians. (Parking up to 7 m off the reference
+            // line put Hometown cruisers onto Main Street's rail.) Roadblock units park on the shoulder.
+            float const wall = glm::length(side > 0 ? point.rightWall : point.leftWall);
+            float const lane = roadblock ? std::max(0.f, std::min(wall - 2.5f, 6.f)) : std::min(3.5f, std::max(0.f, wall - 2.5f));
+            glm::vec3 const position = point.position + point.drivingLineOffset + point.respawn + right * (side * lane);
             glm::vec3 const heading = reverse ? -point.forward : point.forward;
             glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - heading, point.normal)))};
             cop->PlaceOnRoad(position, orientation, row);
