@@ -356,3 +356,12 @@ Compare with the visible deck and check row transitions in
 - Blocker cut-off target follows the road and is clamped inside the walls. Pursuit HUD banners moved up.
 - Open from Gemini's Summit notes: nose-dive and mid-air speed loss on jumps, chase camera under the
   road after rollovers.
+#### GPT — Build 34 PC radio
+- Fixed the loader mismatch. Track.name is tr02, tag is trk002. Previously every PC family fell back to Hometown with no landmarks. Tested the director and mixer headlessly with scripted positions on PC COL data. Hometown row 200 and Atlantica row 744 triggered officer and dispatch locations. Also checked boardwalk row 980 and Summit row 600 in the audio test. No full Windows run.
+- Supplemented Bullet's ray with road cross-sections and rechecked queued visual reports before playback. Summit tunnel and hairpin zones are approximate. Retest the boardwalk at 1:50 and Summit bend at 1:02.
+
+#### Reported issues — Build 34 handoff for Claude
+- PC Hometown Diablo no police, standing 1:38.45, flying 1:32.73 vs 1:55.92 and 1:58.03. Standing/flying seconds to each next landmark from start: bridge 22/15, Crystal Lake 7.6/8.7, town 26/25.3, town exit 8/8.5, viaduct 12/12.2, barn 14/14, finish 8.85/9.03. Check first sweeper 0:12–18. Mirrored 50/30/SLOW signs and opaque front shadow in look-back.
+- Atlantica tunnel roadblock gap 1:00–04 (retest breached chase after 6a7f0c3), slow U-turns 0:30/1:42, wedged patrol 1:21. Summit 0:38 snowbank intercept, test road-relative lead and bounded merge angle. Separate HUD alerts and ticket line.
+- Summit 0:46.75–49.50 crest, 101 to 73 mph touchdown, 1:32.33–37.67 ramp 104 to 82 mph reported airborne, nose dive, rollover and camera below terrain. Compare actual velocity, grounded wheels, pitch and contact impulses before attributing to drag.
+- Regional traffic police requested: Crown Victoria Hometown/Empire, Falcon EL Atlantica, Eagle Talon Redrock, Discovery Rocky Pass. Verify other tracks and occasional playable backup from data. Check textures, wheels, collisions, pursuit tuning. Alternate roof red/blue and headlights on active chases and blocks, verify tails, optional nearby spill.

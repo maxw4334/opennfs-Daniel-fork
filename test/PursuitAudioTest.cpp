@@ -1,6 +1,9 @@
 #include "../src/Audio/SirenPlayback.h"
 #include "../src/Audio/SkidPlayback.h"
 #include <fstream>
+#include <iostream>
+#include "../src/Race/PursuitSight.h"
+#include <Entities/TrackVRoad.h>
 
 int main(int argc, char **argv) {
     using namespace OpenNFS;
@@ -20,6 +23,22 @@ int main(int argc, char **argv) {
     static_assert(Radio::Landmark(0,200)==67 && Radio::Landmark(0,240)==66);
     static_assert(Radio::Landmark(2,744)==68 && Radio::Landmark(2,952)==70);
     static_assert(!Radio::Landmark(6,744) && !Radio::Landmark(2,780));
+    static_assert(Radio::TrackIndex("tr02")==2 && Radio::TrackIndex("trk002")==2);
+    static_assert(Radio::TrackIndex("tr00")==0 && Radio::TrackIndex("tr07")==7);
+    static_assert(Radio::TrackIndex("custom")==-1);
+    std::vector<LibOpenNFS::TrackVRoad> road(10);
+    for (int i=0;i<10;++i) {
+        auto &r=road[i];
+        r.position={0,0,6*i};
+        r.normal={0,1,0}; r.forward={0,0,1}; r.right={1,0,0};
+        r.leftWall=r.rightWall={6,0,0};
+    }
+    auto clear=[&](){ return ClearRoadSight(road,0,4,{0,1,0},{0,1,24}); };
+    if (!clear()) return 22;
+    road[2].position.x=9;
+    if (clear()) return 23;
+    road[2].position={0,3,12};
+    if (clear()) return 24;
     SirenPlayback fallback;
     if (render(fallback,10)!=0) return 1;
     fallback.Set(1,0);
@@ -27,6 +46,20 @@ int main(int argc, char **argv) {
     // Optional integration run with the player's gamedata/audio directory.
     if(argc!=2) return 0;
     std::filesystem::path root(argv[1]);
+    for (auto track:{"tr00","tr02","trk002","tr07"}) {
+        SirenPlayback p;
+        auto &radio=p.radio;
+        radio.Load(root,track,"diab","yl");
+        unsigned row=Radio::TrackIndex(track)==0 ? 200 : Radio::TrackIndex(track)==7 ? 600 : 744;
+        radio.Update(.01f,0,70,177,0,false,1,false,false,1,row);
+        if (radio.PlaceReports()!=1 || render(p,1250)<.02f) return 25;
+        std::cout<<track<<" row "<<row<<" landmark "<<Radio::Landmark(Radio::TrackIndex(track),row)<<"\n";
+        if (Radio::TrackIndex(track)==2) {
+            radio.Update(13,0,70,180,0,false,1,false,false,1,980);
+            if (radio.PlaceReports()!=2 || render(p,650)<.02f) return 26;
+            std::cout<<track<<" row 980 boardwalk update\n";
+        }
+    }
     SkidPlayback skid(root/"sfx/gen.bnk",1,SkidPlayback::PcSquealSlot);
     if (render(skid,800)!=0) return 3;
     skid.Update(0,.8f,7,0);
