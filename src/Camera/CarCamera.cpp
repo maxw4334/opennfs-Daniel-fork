@@ -65,8 +65,13 @@ namespace OpenNFS {
                 interiorVehicle = targetCar.get();
             } else {
                 bool const farView = m_drivingView == DrivingView::Far;
-                auto const desired = orientation * glm::vec3(0, (farView ? FarChaseHeight : NearChaseHeight) * Config::get().chaseDistance + .5f * m_bodyHalfSize.y,
-                                                             -(farView ? FarChaseDistance : NearChaseDistance) * Config::get().chaseDistance - .5f * m_bodyHalfSize.z);
+                // Follow the car's heading only, and stay above it in world terms: following its full
+                // orientation swung the camera under the road when the car rolled or flipped.
+                glm::vec3 heading{forward.x, 0.f, forward.z};
+                if (glm::length(heading) > .2f) m_chaseHeading = glm::normalize(heading);
+                float const height = (farView ? FarChaseHeight : NearChaseHeight) * Config::get().chaseDistance + .5f * m_bodyHalfSize.y;
+                float const distance = (farView ? FarChaseDistance : NearChaseDistance) * Config::get().chaseDistance + .5f * m_bodyHalfSize.z;
+                auto const desired = glm::vec3(0, height, 0) - m_chaseHeading * distance;
                 position = centre + m_chaseOffset.Update(desired, deltaTime, reset);
                 // Aim at the car rather than copying its instantaneous yaw.
                 viewMatrix = glm::lookAt(position, centre + glm::vec3(0, .5f, 0), glm::vec3(0, 1, 0));

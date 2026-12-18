@@ -42,5 +42,6 @@ namespace OpenNFS {
         float m_velocityDamping = 0.99f;
         float const kCarouselMinZoom{5.0f};
         float const kCarouselMaxZoom{20.f};
+            glm::vec3 m_chaseHeading{0, 0, 1};
     };
 } // namespace OpenNFS
