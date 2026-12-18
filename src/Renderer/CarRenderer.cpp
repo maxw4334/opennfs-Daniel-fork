@@ -106,7 +106,7 @@ namespace OpenNFS {
                 if (distance <= .001f) return;
                 float const facing = glm::clamp(glm::dot(toCamera / distance, direction) * 2.f, 0.f, 1.f);
                 if (facing <= 0) return;
-                m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, position + direction * .025f,
+                m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, position + direction * (car->vehicleState.emergencyLights ? .16f : .025f),
                              colour * facing, radius, fog);
             };
             bool const emergency = car->vehicleState.emergencyLights;
@@ -114,22 +114,27 @@ namespace OpenNFS {
             bool const phase = std::fmod(clock, .5f) < .25f;
             if (car->vehicleState.headlightsActive || emergency) {
                 // Wig-wag: headlights alternate while the emergency lights run.
-                if (!emergency || phase) drawLamp(car->leftHeadLight.position, forward, {1, .95f, .85f}, .18f);
-                if (!emergency || !phase) drawLamp(car->rightHeadLight.position, forward, {1, .95f, .85f}, .18f);
+                float const radius=emergency ? .38f : .18f;
+                if (!emergency || phase) drawLamp(car->leftHeadLight.position, forward, {1, .95f, .85f}, radius);
+                if (!emergency || !phase) drawLamp(car->rightHeadLight.position, forward, {1, .95f, .85f}, radius);
             }
             if (emergency) {
                 // Roof lightbar: red and blue lamps swapping, with a quick double strobe, seen from all round.
                 auto const half = car->assetData.metadata.nfs3ModelHalfSize;
-                float const roof = half.y > .1f ? half.y * .92f : .7f;
+                float const roof = car->roofHeight + .12f;
                 float const spread = half.x > .1f ? half.x * .4f : .35f;
                 float const back = half.z > .1f ? -half.z * .08f : 0.f;
                 glm::mat4 const &model = car->carBodyModel.ModelMatrix;
-                bool const strobe = std::fmod(clock * 8.f, 1.f) < .6f;
+                float const pulse = std::fmod(clock * 8.f, 1.f) < .65f ? 1.f : .25f;
                 glm::vec3 const red{1.f, .08f, .05f}, blue{.1f, .25f, 1.f};
                 for (int side = -1; side <= 1; side += 2) {
                     glm::vec3 const world = glm::vec3(model * glm::vec4(spread * side, roof, back, 1.f));
                     bool const lit = (side < 0) == phase;
-                    if (lit && strobe) m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, world, side < 0 ? red : blue, .34f, fog);
+                    if (!lit) continue;
+                    // Keep depth testing so a wall still hides the patrol.
+                    auto const colour = (side < 0 ? red : blue) * pulse;
+                    m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, world, colour * .65f, .85f, fog);
+                    m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, world, colour * 1.8f, .29f, fog);
                 }
             }
             if (car->leftTailLight.active) {

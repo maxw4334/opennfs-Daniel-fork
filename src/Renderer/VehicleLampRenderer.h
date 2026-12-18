@@ -29,6 +29,8 @@ namespace OpenNFS {
             glGetIntegerv(GL_BLEND_SRC_ALPHA, &sourceAlpha); glGetIntegerv(GL_BLEND_DST_ALPHA, &destinationAlpha);
             glGetIntegerv(GL_BLEND_EQUATION_RGB, &equationRGB); glGetIntegerv(GL_BLEND_EQUATION_ALPHA, &equationAlpha);
             glGetBooleanv(GL_DEPTH_WRITEMASK, &depthWrite);
+            bool const cull = glIsEnabled(GL_CULL_FACE);
+            if (cull) glDisable(GL_CULL_FACE);
             glEnable(GL_BLEND); glEnable(GL_DEPTH_TEST); glDepthMask(GL_FALSE);
             glBlendEquation(GL_FUNC_ADD); glBlendFunc(GL_ONE, GL_ONE);
             glUseProgram(*m_program); glBindVertexArray(m_vao);
@@ -45,6 +47,7 @@ namespace OpenNFS {
             glDepthMask(depthWrite);
             glBlendFuncSeparate(sourceRGB, destinationRGB, sourceAlpha, destinationAlpha);
             glBlendEquationSeparate(equationRGB, equationAlpha);
+            if (cull) glEnable(GL_CULL_FACE);
             if (!blend) glDisable(GL_BLEND);
             if (!depth) glDisable(GL_DEPTH_TEST);
             glUseProgram(oldProgram); glBindVertexArray(oldVao);

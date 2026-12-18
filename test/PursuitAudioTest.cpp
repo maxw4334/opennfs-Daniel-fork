@@ -22,7 +22,7 @@ int main(int argc, char **argv) {
     using Radio=NFS3::PoliceRadio;
     static_assert(Radio::Landmark(0,200)==67 && Radio::Landmark(0,240)==66);
     static_assert(Radio::Landmark(2,744)==68 && Radio::Landmark(2,952)==70);
-    static_assert(!Radio::Landmark(6,744) && !Radio::Landmark(2,780));
+    static_assert(!Radio::Landmark(6,744) && Radio::Landmark(2,780)==68);
     static_assert(Radio::TrackIndex("tr02")==2 && Radio::TrackIndex("trk002")==2);
     static_assert(Radio::TrackIndex("tr00")==0 && Radio::TrackIndex("tr07")==7);
     static_assert(Radio::TrackIndex("custom")==-1);
@@ -39,6 +39,9 @@ int main(int argc, char **argv) {
     if (clear()) return 23;
     road[2].position={0,3,12};
     if (clear()) return 24;
+    static_assert(NFS3::PatrolSlot("tr02")==3 && NFS3::PatrolSlot("trk006")==3);
+    static_assert(NFS3::PatrolSlot("trk008")==0 && NFS3::PatrolSlot("trk007")==4);
+    static_assert(NFS3::PatrolSlot("tr01")==2 && Radio::Landmark(2,1325)==0);
     SirenPlayback fallback;
     if (render(fallback,10)!=0) return 1;
     fallback.Set(1,0);
@@ -82,6 +85,17 @@ int main(int argc, char **argv) {
         if (render(p,25)<.02f) return 17;
         r.Update(.02f,1,33,240,0,false,2);
         if (render(p,100)!=0) return 18; // close command cut off
+    }
+    // Each officer must have a usable location clip on initial and joining calls.
+    for (unsigned row:{112,250,470,672,704,744,805,860,980,1170,1280}) {
+        SirenPlayback p;
+        auto &radio=p.radio;
+        radio.Load(root,"trk002","diab","rd");
+        for (int i=0;i<3;++i) {
+            radio.Update(12,i,40,200,0,false,i+1,false,false,1u<<i,row);
+            if (radio.PlaceReports()!=unsigned(i+1) || render(p,1150)<.02f) return 27;
+        }
+        std::cout<<"Atlantica row "<<row<<" clip "<<Radio::Landmark(2,row)<<" initial + two joins\n";
     }
     // Radio must survive immediate sight loss and a second call before
     // the first audio callback. Compare the whole exchange sample by sample.

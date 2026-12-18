@@ -1,4 +1,5 @@
 #include "RacerManager.h"
+#include "PcTrackId.h"
 
 #include <fstream>
 #include <json/json.hpp>
@@ -172,26 +173,29 @@ namespace OpenNFS {
         namespace fs = std::filesystem;
         fs::path const carmodel = fs::path(RESOURCE_PATH) / "NFS_3/gamedata/carmodel";
         fs::path const backup = fs::path(RESOURCE_PATH) / "NFS_3/PATCHFL2/BACKUP/Original_cars/TRAFFIC/PURSUIT";
-        std::string pursuitDir = "traffic/pursuit/";
+        auto const &track=m_currentTrack->Assets();
+        auto const slot=NFS3::PatrolSlot(track.tag);
         std::error_code ec;
-        if (fs::exists(backup / "0000/CAR.VIV", ec)) {
-            pursuitDir = "traffic/origpursuit/";
-            for (int k = 0; k < 6; ++k) {
-                auto const name = std::string("000") + char('0' + k);
-                auto const target = carmodel / "traffic/origpursuit" / name / "car.viv";
-                if (fs::exists(target, ec) || !fs::exists(backup / name / "CAR.VIV", ec)) continue;
-                fs::create_directories(target.parent_path(), ec);
-                fs::copy_file(backup / name / "CAR.VIV", target, ec);
+        auto const resolved=fs::absolute(backup,ec);
+        LOG(INFO) << "Patrol track " << track.tag << " (" << track.name << "), slot " << slot
+                  << ", backup " << resolved.string() << ", exists=" << fs::is_directory(backup,ec);
+        std::vector<std::string> available;
+        for (unsigned k=0;k<6;++k) {
+            auto const name="000"+std::to_string(k);
+            auto const source=backup/name/"CAR.VIV";
+            auto const id="traffic/origpursuit/"+name;
+            auto const target=carmodel/id/"car.viv";
+            if (!fs::is_regular_file(target,ec) && fs::is_regular_file(source,ec)) {
+                fs::create_directories(target.parent_path(),ec);
+                if (!ec) fs::copy_file(source,target,ec);
+                if (ec) LOG(WARNING) << "Cannot restore " << source.string() << ": " << ec.message();
             }
-        } else if (fs::exists(carmodel / "traffic/origpursuit/0000/car.viv", ec)) pursuitDir = "traffic/origpursuit/";
-        int family = 0;
-        auto const &trackName = m_currentTrack->Assets().name;
-        if (trackName.size() == 6 && trackName.starts_with("trk00") && std::isdigit(static_cast<unsigned char>(trackName.back())))
-            family = trackName.back() == '8' ? 0 : (trackName.back() - '0') % 4;
-        char const *regional[4] = {"0000", "0002", "0003", "0004"};
-        std::vector<std::string> models{pursuitDir + regional[family], pursuitDir + regional[family], pursuitDir + regional[family],
-                                        pursuitDir + "0001", pursuitDir + regional[family], pursuitDir + regional[family],
-                                        pursuitDir + regional[family], pursuitDir + "0005"};
+            bool const original=fs::is_regular_file(target,ec);
+            available.push_back(original ? id : "traffic/pursuit/"+name);
+            LOG(INFO) << "Patrol " << name << (original ? " restored path " : " installed fallback ") << available.back();
+        }
+        std::vector<std::string> models{available[slot],available[slot],available[slot],available[1],
+                                        available[slot],available[slot],available[slot],available[5]};
         for (auto const &car : catalog)
             if (car->police) models.push_back(car->id); // fallbacks if the originals fail to load
         auto const &road = m_currentTrack->Assets().virtualRoad;
@@ -213,6 +217,7 @@ namespace OpenNFS {
                     auto const &size = candidate->assetData.metadata.nfs3ModelHalfSize;
                     auto const body = NFS3::PrepareBody(candidate->assetData.physicsData.mass, {size.x, size.y, size.z});
                     (void)NFS3::ParametersFromCarp(candidate->assetData.physicsData, NFS3::Transmission::Automatic, body.inverseYawInertia);
+                    LOG(INFO) << "Patrol requested " << models[i%8] << ", loaded " << id;
                     car = candidate;
                 } catch (std::exception const &error) {
                     LOG(WARNING) << "Police car " << id << " unusable: " << error.what();
