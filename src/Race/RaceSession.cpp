@@ -267,6 +267,22 @@ namespace OpenNFS {
         std::size_t const n = road.size();
         unsigned const playerRow = m_playerAgent->RoadRow() % unsigned(n);
         m_roadblockCooldown = std::max(0.f, m_roadblockCooldown - deltaTime);
+        // A breached roadblock breaks formation: both cars chase the player for a while, then park.
+        if (m_roadblockChase > 0.f) {
+            m_roadblockChase -= deltaTime;
+            auto const &player = *m_playerAgent->vehicle;
+            auto const v = player.GetVehicleRigidBody()->getLinearVelocity();
+            for (std::size_t k = 0; k < units; ++k) {
+                auto &unit = static_cast<RacerAgent &>(*racers[racers.size() - units + k]);
+                if (m_roadblockChase > 0.f) {
+                    unit.Unretire();
+                    unit.SetChase(player.carBodyModel.position, {v.x(), v.y(), v.z()}, int(2 + k));
+                } else {
+                    unit.SetChase(std::nullopt);
+                    unit.Retire();
+                }
+            }
+        }
         m_chasedSeconds = m_pursuit->Chased(0) ? m_chasedSeconds + deltaTime : 0.f;
         if (m_roadblockRow) {
             // Lift once the player is well past it (or after a minute) and wait before the next one.
@@ -279,13 +295,15 @@ namespace OpenNFS {
                 m_pursuitMessage = "Roadblock ahead!";
                 m_pursuitMessageSeconds = 3.f;
             }
-            if ((ahead > n / 2 && ahead < n - 2) || m_roadblockSeconds > 60.f || m_chasedSeconds <= 0.f) {
+            bool const passed = ahead > n / 2 && ahead < n - 2;
+            if (passed && n - ahead < 40) m_roadblockChase = 25.f; // the player got through: give chase
+            if (passed || m_roadblockSeconds > 60.f || m_chasedSeconds <= 0.f) {
                 m_roadblockRow.reset();
                 m_roadblockCooldown = 30.f;
             }
             return;
         }
-        if (m_chasedSeconds < 15.f || m_roadblockCooldown > 0.f) return;
+        if (m_chasedSeconds < 15.f || m_roadblockCooldown > 0.f || m_roadblockChase > 0.f) return;
         // About 900 m ahead along the road; skip covered rows (bridges, tunnels).
         auto const &environment = m_track->Assets().environmentRoad;
         unsigned row = playerRow;

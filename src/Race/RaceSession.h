@@ -97,6 +97,7 @@ namespace OpenNFS {
         std::optional<unsigned> m_roadblockRow;
         unsigned m_roadblockCount{};
         bool m_roadblockWarned{};
+        float m_roadblockChase{}; // seconds the breached roadblock's cars keep chasing
         std::unique_ptr<AudioOutput> m_sirenOutput;
         std::string m_pursuitMessage;
         float m_pursuitMessageSeconds{};

@@ -33,6 +33,7 @@ namespace OpenNFS {
         [[nodiscard]] std::optional<glm::vec3> ChasingPosition() const { return m_chase; }
         // Arrested in Hot Pursuit: pull over and stay stopped for the rest of the race.
         void Retire() { m_retired = true; }
+        void Unretire() { m_retired = false; }
         [[nodiscard]] bool Retired() const { return m_retired; }
 
         std::vector<RaceContact> traffic;
