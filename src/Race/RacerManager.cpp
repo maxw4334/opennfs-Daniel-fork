@@ -9,6 +9,7 @@
 #include "OpponentRoster.h"
 #include "StartingGrid.h"
 #include <map>
+#include <optional>
 #include <filesystem>
 #include <cctype>
 #include "../Physics/NFS4/NFS4CarpAdapter.h"
@@ -170,23 +171,56 @@ namespace OpenNFS {
         // original traffic/pursuit/0000-0005. The modern patch replaces those with playable cars but keeps
         // the originals in PATCHFL2/BACKUP; copy them out to traffic/origpursuit once if so.
         namespace fs = std::filesystem;
-        fs::path const carmodel = fs::path(RESOURCE_PATH) / "NFS_3/gamedata/carmodel";
-        fs::path const backup = fs::path(RESOURCE_PATH) / "NFS_3/PATCHFL2/BACKUP/Original_cars/TRAFFIC/PURSUIT";
-        std::string pursuitDir = "traffic/pursuit/";
+        fs::path const nfs3 = fs::path(RESOURCE_PATH) / "NFS_3";
+        fs::path const carmodel = nfs3 / "gamedata/carmodel";
         std::error_code ec;
-        if (fs::exists(backup / "0000/CAR.VIV", ec)) {
+        // Find the patch's backup of the original cars: PATCHFL2 directly in NFS_3, or one folder down
+        // (e.g. NFS_3/nfs3_modern_base_eng/PATCHFL2), matching names case-insensitively.
+        auto lower = [](std::string text) { for (auto &c : text) c = char(std::tolower(static_cast<unsigned char>(c))); return text; };
+        auto child = [&](fs::path const &dir, std::string const &name) -> std::optional<fs::path> {
+            if (!fs::is_directory(dir, ec)) return std::nullopt;
+            for (auto const &entry : fs::directory_iterator(dir, ec))
+                if (lower(entry.path().filename().string()) == lower(name)) return entry.path();
+            return std::nullopt;
+        };
+        std::optional<fs::path> backup;
+        auto tryRoot = [&](fs::path const &root) {
+            auto patch = child(root, "PATCHFL2");
+            if (!patch) return;
+            if (auto b = child(*patch, "BACKUP")) if (auto o = child(*b, "Original_cars")) if (auto t = child(*o, "TRAFFIC"))
+                if (auto p = child(*t, "PURSUIT")) backup = *p;
+        };
+        tryRoot(nfs3);
+        if (!backup && fs::is_directory(nfs3, ec))
+            for (auto const &entry : fs::directory_iterator(nfs3, ec))
+                if (!backup && entry.is_directory(ec)) tryRoot(entry.path());
+        std::string pursuitDir = "traffic/pursuit/";
+        if (backup) {
             pursuitDir = "traffic/origpursuit/";
             for (int k = 0; k < 6; ++k) {
                 auto const name = std::string("000") + char('0' + k);
                 auto const target = carmodel / "traffic/origpursuit" / name / "car.viv";
-                if (fs::exists(target, ec) || !fs::exists(backup / name / "CAR.VIV", ec)) continue;
+                if (fs::exists(target, ec)) continue;
+                auto source = child(*backup, name);
+                auto viv = source ? child(*source, "car.viv") : std::nullopt;
+                if (!viv) continue;
                 fs::create_directories(target.parent_path(), ec);
-                fs::copy_file(backup / name / "CAR.VIV", target, ec);
+                fs::copy_file(*viv, target, ec);
+                LOG(INFO) << "Hot Pursuit: copied original police car " << viv->string() << (ec ? " FAILED: " + ec.message() : "");
             }
-        } else if (fs::exists(carmodel / "traffic/origpursuit/0000/car.viv", ec)) pursuitDir = "traffic/origpursuit/";
+            LOG(INFO) << "Hot Pursuit: original police cars found at " << backup->string();
+        } else if (fs::exists(carmodel / "traffic/origpursuit/0000/car.viv", ec)) {
+            pursuitDir = "traffic/origpursuit/";
+            LOG(INFO) << "Hot Pursuit: using original police cars already in " << (carmodel / "traffic/origpursuit").string();
+        } else {
+            LOG(WARNING) << "Hot Pursuit: no PATCHFL2\\BACKUP\\Original_cars\\TRAFFIC\\PURSUIT under " << nfs3.string()
+                         << "; using " << (carmodel / "traffic/pursuit").string()
+                         << " (the modern patch puts playable pursuit cars there, not the regional cruisers)";
+        }
         int family = 0;
+        // NFS III PC tracks are named trk00N on disk and tr0N once loaded.
         auto const &trackName = m_currentTrack->Assets().name;
-        if (trackName.size() == 6 && trackName.starts_with("trk00") && std::isdigit(static_cast<unsigned char>(trackName.back())))
+        if (!trackName.empty() && trackName.starts_with("tr") && std::isdigit(static_cast<unsigned char>(trackName.back())))
             family = trackName.back() == '8' ? 0 : (trackName.back() - '0') % 4;
         char const *regional[4] = {"0000", "0002", "0003", "0004"};
         std::vector<std::string> models{pursuitDir + regional[family], pursuitDir + regional[family], pursuitDir + regional[family],
@@ -238,7 +272,8 @@ namespace OpenNFS {
                 cop->Retire(); // parked until placed in a roadblock
                 ++roadblockUnits;
             }
-            LOG(INFO) << (roadblock ? "Roadblock unit " : "Police patrol ") << i + 1 << ": " << car->assetData.id << " at road row " << row;
+            LOG(INFO) << (roadblock ? "Roadblock unit " : "Police patrol ") << i + 1 << ": " << car->assetData.id << " at road row " << row
+                      << " (track " << m_currentTrack->Assets().name << ", region " << family << ")";
             racers.emplace_back(cop);
         }
     }

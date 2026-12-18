@@ -381,9 +381,9 @@ namespace OpenNFS {
         bool const blue = std::fmod(m_totalTime, .5f) < .25f;
         text(status, 245, 34, chased ? (blue ? IM_COL32(80, 140, 255, 255) : IM_COL32(255, 70, 70, 255)) : IM_COL32(230, 230, 230, 200));
         if (m_pursuit->BustProgress() > 0.05f)
-            text("Pulling over... " + std::to_string(int(m_pursuit->BustProgress() * 100)) + "%", 285, 30, IM_COL32(255, 200, 60, 255));
+            text("Pulling over... " + std::to_string(int(m_pursuit->BustProgress() * 100)) + "%", 355, 30, IM_COL32(255, 200, 60, 255));
         if (m_pursuitMessageSeconds > 0)
-            text(m_pursuitMessage, 140, 48, IM_COL32(255, 255, 255, 255));
+            text(m_pursuitMessage, 300, 44, IM_COL32(255, 255, 255, 255));
     }
 
     void RaceSession::SetPaused(bool paused) {

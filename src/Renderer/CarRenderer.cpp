@@ -1,6 +1,10 @@
 #include "CarRenderer.h"
 #include <GLFW/glfw3.h>
 #include <cmath>
+#include <cstdio>
+#include "../Util/Utils.h"
+#include <map>
+#include <cstdlib>
 
 namespace OpenNFS {
     void CarRenderer::Render(std::shared_ptr<Car> const &car, BaseCamera const &camera, std::vector<BaseLight const *> const &trackLights,
@@ -109,7 +113,8 @@ namespace OpenNFS {
                 m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, position + direction * .025f,
                              colour * facing, radius, fog);
             };
-            bool const emergency = car->vehicleState.emergencyLights;
+            static bool const forceEmergency = std::getenv("ONFS_FORCE_EMERGENCY") != nullptr;
+            bool const emergency = car->vehicleState.emergencyLights || forceEmergency;
             float const clock = static_cast<float>(glfwGetTime());
             bool const phase = std::fmod(clock, .5f) < .25f;
             if (car->vehicleState.headlightsActive || emergency) {
@@ -119,17 +124,30 @@ namespace OpenNFS {
             }
             if (emergency) {
                 // Roof lightbar: red and blue lamps swapping, with a quick double strobe, seen from all round.
-                auto const half = car->assetData.metadata.nfs3ModelHalfSize;
-                float const roof = half.y > .1f ? half.y * .92f : .7f;
-                float const spread = half.x > .1f ? half.x * .4f : .35f;
-                float const back = half.z > .1f ? -half.z * .08f : 0.f;
+                // Place the lamps just above the model's own roof (its highest vertices), not from the
+                // physics size: estimated from that, they sat inside the roof and were hidden.
+                static std::map<Car const *, std::pair<glm::vec3, glm::vec3>> bounds;
+                auto found = bounds.find(car.get());
+                if (found == bounds.end())
+                    {
+                    auto const d = Utils::GenDimensions(car->carBodyModel.m_vertices);
+                    found = bounds.emplace(car.get(), std::pair<glm::vec3, glm::vec3>{d.minVertex, d.maxVertex}).first;
+                }
+                auto const [low, high] = found->second;
+                float const roof = high.y + .06f;
+                float const spread = (high.x - low.x) * .2f;
+                float const back = (low.z + high.z) * .5f - (high.z - low.z) * .04f;
                 glm::mat4 const &model = car->carBodyModel.ModelMatrix;
-                bool const strobe = std::fmod(clock * 8.f, 1.f) < .6f;
+                bool const strobe = forceEmergency || std::fmod(clock * 8.f, 1.f) < .6f;
                 glm::vec3 const red{1.f, .08f, .05f}, blue{.1f, .25f, 1.f};
                 for (int side = -1; side <= 1; side += 2) {
                     glm::vec3 const world = glm::vec3(model * glm::vec4(spread * side, roof, back, 1.f));
                     bool const lit = (side < 0) == phase;
-                    if (lit && strobe) m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, world, side < 0 ? red : blue, .34f, fog);
+                    if (std::getenv("ONFS_LAMP_DEBUG")) std::fprintf(stderr, "lamp side %d world %.2f %.2f %.2f car %.2f %.2f %.2f lit %d strobe %d high %.2f\n", side, world.x, world.y, world.z, car->carBodyModel.position.x, car->carBodyModel.position.y, car->carBodyModel.position.z, int(lit), int(strobe), high.y);
+                    if (lit && strobe) {
+                        m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, world, (side < 0 ? red : blue) * 1.6f, .55f, fog);
+                        m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, world, (side < 0 ? red : blue) * .5f, 1.6f, fog); // wide halo
+                    }
                 }
             }
             if (car->leftTailLight.active) {
