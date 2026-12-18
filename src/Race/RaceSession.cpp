@@ -205,6 +205,7 @@ namespace OpenNFS {
                 auto const v = chased.GetVehicleRigidBody()->getLinearVelocity();
                 cop->SetChase(chased.carBodyModel.position, {v.x(), v.y(), v.z()}, role[i - first]);
             } else cop->SetChase(std::nullopt);
+            cop->vehicle->vehicleState.emergencyLights = racing && target >= 0;
         }
         for (auto const index : orders.arrested)
             if (index > 0) std::static_pointer_cast<RacerAgent>(racers[index])->Retire();
@@ -280,6 +281,7 @@ namespace OpenNFS {
                 } else {
                     unit.SetChase(std::nullopt);
                     unit.Retire();
+                    unit.vehicle->vehicleState.emergencyLights = false;
                 }
             }
         }
@@ -298,6 +300,8 @@ namespace OpenNFS {
             bool const passed = ahead > n / 2 && ahead < n - 2;
             if (passed && n - ahead < 40) m_roadblockChase = 25.f; // the player got through: give chase
             if (passed || m_roadblockSeconds > 60.f || m_chasedSeconds <= 0.f) {
+                if (m_roadblockChase <= 0.f)
+                    for (std::size_t k = 0; k < units; ++k) racers[racers.size() - units + k]->vehicle->vehicleState.emergencyLights = false;
                 m_roadblockRow.reset();
                 m_roadblockCooldown = 30.f;
             }
@@ -333,6 +337,7 @@ namespace OpenNFS {
             glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - facing, point.normal)))};
             unit.PlaceOnRoad(position, orientation, row);
         }
+        for (std::size_t k = 0; k < units; ++k) racers[racers.size() - units + k]->vehicle->vehicleState.emergencyLights = true;
         m_roadblockRow = row;
         m_roadblockSeconds = 0.f;
         m_roadblockWarned = false;
@@ -370,11 +375,11 @@ namespace OpenNFS {
         if (chased) status = "PURSUIT   " + status;
         // Lightbar flash on the status line while chased.
         bool const blue = std::fmod(m_totalTime, .5f) < .25f;
-        text(status, 235, 34, chased ? (blue ? IM_COL32(80, 140, 255, 255) : IM_COL32(255, 70, 70, 255)) : IM_COL32(230, 230, 230, 200));
+        text(status, 245, 34, chased ? (blue ? IM_COL32(80, 140, 255, 255) : IM_COL32(255, 70, 70, 255)) : IM_COL32(230, 230, 230, 200));
         if (m_pursuit->BustProgress() > 0.05f)
-            text("Pulling over... " + std::to_string(int(m_pursuit->BustProgress() * 100)) + "%", 270, 30, IM_COL32(255, 200, 60, 255));
+            text("Pulling over... " + std::to_string(int(m_pursuit->BustProgress() * 100)) + "%", 285, 30, IM_COL32(255, 200, 60, 255));
         if (m_pursuitMessageSeconds > 0)
-            text(m_pursuitMessage, 160, 56, IM_COL32(255, 255, 255, 255));
+            text(m_pursuitMessage, 140, 48, IM_COL32(255, 255, 255, 255));
     }
 
     void RaceSession::SetPaused(bool paused) {

@@ -9,6 +9,8 @@
 #include "OpponentRoster.h"
 #include "StartingGrid.h"
 #include <map>
+#include <filesystem>
+#include <cctype>
 #include "../Physics/NFS4/NFS4CarpAdapter.h"
 #include "../Physics/NFS3/NFS3CarpAdapter.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
@@ -162,10 +164,36 @@ namespace OpenNFS {
     void RacerManager::_SpawnPolice(PhysicsManager &physicsManager) {
         auto const &player = racers.front()->vehicle;
         auto const catalog = LoadOpponentCatalog(player->assetData.tag);
-        std::vector<std::string> models;
+        // Regional patrol cars of the original game: Crown Victoria (Hometown / Country Woods / Empire),
+        // Eagle Talon (Redrock / Lost Canyons), Falcon EL (Atlantica / Aquatica), Land Rover Discovery
+        // (Rocky Pass / Summit); the black-and-white Diablo and Corvette back them up. They are the
+        // original traffic/pursuit/0000-0005. The modern patch replaces those with playable cars but keeps
+        // the originals in PATCHFL2/BACKUP; copy them out to traffic/origpursuit once if so.
+        namespace fs = std::filesystem;
+        fs::path const carmodel = fs::path(RESOURCE_PATH) / "NFS_3/gamedata/carmodel";
+        fs::path const backup = fs::path(RESOURCE_PATH) / "NFS_3/PATCHFL2/BACKUP/Original_cars/TRAFFIC/PURSUIT";
+        std::string pursuitDir = "traffic/pursuit/";
+        std::error_code ec;
+        if (fs::exists(backup / "0000/CAR.VIV", ec)) {
+            pursuitDir = "traffic/origpursuit/";
+            for (int k = 0; k < 6; ++k) {
+                auto const name = std::string("000") + char('0' + k);
+                auto const target = carmodel / "traffic/origpursuit" / name / "car.viv";
+                if (fs::exists(target, ec) || !fs::exists(backup / name / "CAR.VIV", ec)) continue;
+                fs::create_directories(target.parent_path(), ec);
+                fs::copy_file(backup / name / "CAR.VIV", target, ec);
+            }
+        } else if (fs::exists(carmodel / "traffic/origpursuit/0000/car.viv", ec)) pursuitDir = "traffic/origpursuit/";
+        int family = 0;
+        auto const &trackName = m_currentTrack->Assets().name;
+        if (trackName.size() == 6 && trackName.starts_with("trk00") && std::isdigit(static_cast<unsigned char>(trackName.back())))
+            family = trackName.back() == '8' ? 0 : (trackName.back() - '0') % 4;
+        char const *regional[4] = {"0000", "0002", "0003", "0004"};
+        std::vector<std::string> models{pursuitDir + regional[family], pursuitDir + regional[family], pursuitDir + regional[family],
+                                        pursuitDir + "0001", pursuitDir + regional[family], pursuitDir + regional[family],
+                                        pursuitDir + regional[family], pursuitDir + "0005"};
         for (auto const &car : catalog)
-            if (car->police) models.push_back(car->id);
-        if (models.empty()) models.push_back("traffic/pursuit/0000");
+            if (car->police) models.push_back(car->id); // fallbacks if the originals fail to load
         auto const &road = m_currentTrack->Assets().virtualRoad;
         if (road.size() < 50) return;
         // Patrols about every 900 m of lap (at least 4), alternating direction of travel. The original game's own
@@ -179,7 +207,7 @@ namespace OpenNFS {
             bool const roadblock = i >= kPatrols;
             std::shared_ptr<Car> car;
             for (std::size_t attempt = 0; attempt < models.size() && !car; ++attempt) {
-                auto const &id = models[(i + attempt) % models.size()];
+                auto const &id = attempt == 0 ? models[i % 8] : models[(8 + attempt - 1) % models.size()];
                 try {
                     auto candidate = CarLoader::LoadCar(player->assetData.tag, id);
                     auto const &size = candidate->assetData.metadata.nfs3ModelHalfSize;

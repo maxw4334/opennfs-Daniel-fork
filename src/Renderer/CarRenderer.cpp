@@ -1,4 +1,6 @@
 #include "CarRenderer.h"
+#include <GLFW/glfw3.h>
+#include <cmath>
 
 namespace OpenNFS {
     void CarRenderer::Render(std::shared_ptr<Car> const &car, BaseCamera const &camera, std::vector<BaseLight const *> const &trackLights,
@@ -107,9 +109,28 @@ namespace OpenNFS {
                 m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, position + direction * .025f,
                              colour * facing, radius, fog);
             };
-            if (car->vehicleState.headlightsActive) {
-                drawLamp(car->leftHeadLight.position, forward, {1, .95f, .85f}, .18f);
-                drawLamp(car->rightHeadLight.position, forward, {1, .95f, .85f}, .18f);
+            bool const emergency = car->vehicleState.emergencyLights;
+            float const clock = static_cast<float>(glfwGetTime());
+            bool const phase = std::fmod(clock, .5f) < .25f;
+            if (car->vehicleState.headlightsActive || emergency) {
+                // Wig-wag: headlights alternate while the emergency lights run.
+                if (!emergency || phase) drawLamp(car->leftHeadLight.position, forward, {1, .95f, .85f}, .18f);
+                if (!emergency || !phase) drawLamp(car->rightHeadLight.position, forward, {1, .95f, .85f}, .18f);
+            }
+            if (emergency) {
+                // Roof lightbar: red and blue lamps swapping, with a quick double strobe, seen from all round.
+                auto const half = car->assetData.metadata.nfs3ModelHalfSize;
+                float const roof = half.y > .1f ? half.y * .92f : .7f;
+                float const spread = half.x > .1f ? half.x * .4f : .35f;
+                float const back = half.z > .1f ? -half.z * .08f : 0.f;
+                glm::mat4 const &model = car->carBodyModel.ModelMatrix;
+                bool const strobe = std::fmod(clock * 8.f, 1.f) < .6f;
+                glm::vec3 const red{1.f, .08f, .05f}, blue{.1f, .25f, 1.f};
+                for (int side = -1; side <= 1; side += 2) {
+                    glm::vec3 const world = glm::vec3(model * glm::vec4(spread * side, roof, back, 1.f));
+                    bool const lit = (side < 0) == phase;
+                    if (lit && strobe) m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, world, side < 0 ? red : blue, .34f, fog);
+                }
             }
             if (car->leftTailLight.active) {
                 drawLamp(car->leftTailLight.position, -forward, glm::vec3(car->leftTailLight.colour), .14f);

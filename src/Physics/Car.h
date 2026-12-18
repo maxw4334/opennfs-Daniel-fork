@@ -66,6 +66,7 @@ namespace OpenNFS {
         // Accessories
         bool headlightsActive;
         bool taillightsActive;
+        bool emergencyLights{}; // police lightbar and wig-wag headlights (Hot Pursuit)
 
         // Meta
         glm::vec4 colour;

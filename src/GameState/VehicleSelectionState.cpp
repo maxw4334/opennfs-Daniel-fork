@@ -67,7 +67,11 @@ namespace OpenNFS {
                 if (data->carName.empty() && id.starts_with("traffic/")) {
                     bool const pursuit = id.find("pursuit") != std::string::npos;
                     auto const number = id.substr(id.find_last_of('/') + 1);
-                    data->carName = std::string(pursuit ? "Pursuit car " : "Traffic car ") + std::to_string(std::atoi(number.c_str()) + 1);
+                    static char const *const regional[6] = {"Crown Victoria police", "Diablo pursuit (original)", "Eagle Talon police",
+                                                            "Falcon EL police", "Land Rover Discovery police", "Corvette pursuit (original)"};
+                    int const n = std::atoi(number.c_str());
+                    if (id.find("origpursuit") != std::string::npos && n >= 0 && n < 6) data->carName = regional[n];
+                    else data->carName = std::string(pursuit ? "Pursuit car " : "Traffic car ") + std::to_string(n + 1);
                 }
                 if (data->carName.empty()) data->carName = id;
                 m_cars.push_back(data);

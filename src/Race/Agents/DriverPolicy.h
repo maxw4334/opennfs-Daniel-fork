@@ -292,7 +292,18 @@ namespace OpenNFS {
                         float const sideSign = view.driverId % 2 ? 1.f : -1.f;
                         glm::vec3 aim = lead;
                         if (view.chaseRole == 0) aim = lead + targetRight * (1.1f * sideSign) - targetForward * 1.2f;
-                        else if (view.chaseRole == 1) aim = lead + targetForward * 7.f;
+                        else if (view.chaseRole == 1) {
+                            // Cut off the nose along the road, not straight across a bend: a point 7 m
+                            // past the car on the cop's road path, kept inside the walls.
+                            unsigned at = row;
+                            glm::vec3 const ahead = sample(std::max(0.f, glm::dot(toCar, facing)) + 7.f, &at);
+                            glm::vec3 rightAt{view.road[at].right.x, 0, view.road[at].right.z};
+                            float const across = glm::length(rightAt) > .1f
+                                ? std::clamp(glm::dot(lead - view.road[at].position, glm::normalize(rightAt)),
+                                             2.f - glm::length(view.road[at].leftWall), glm::length(view.road[at].rightWall) - 2.f)
+                                : 0.f;
+                            aim = glm::length(rightAt) > .1f ? view.road[at].position + glm::normalize(rightAt) * across : ahead;
+                        }
                         else if (view.chaseRole >= 2) aim = lead + targetRight * (-3.2f * sideSign);
                         else aim = lead - targetForward * 9.f;
                         steerAt(aim, view.chaseRole < 0 ? 1.2f : 1.8f);

@@ -343,3 +343,16 @@ Compare with the visible deck and check row transitions in
 - The original single pending slot could overwrite speech before the mixer polled it. The bounded queue now receives complete exchanges directly. Bullhorn cancellation is isolated, joins get a dispatcher reply, and renewed pursuit suppresses queued loss calls. Arrest preempts the queue.
 - Rendered yellow Diablo exchanges with an early sight loss, including the covered bridges and EA building. Windows retest targets in the 055051 capture are 1:11–1:18, 1:46–1:50, 2:52–2:57 and the boardwalk spin at 4:06.
 - Claude retains driving changes. 055617 at 0:46 shows 2:24.93 vs 3:02.84 (one rival ticket), two arrests. Compare clean Atlantica laps with and without pursuit and check rows 237/688 before increasing corner speeds globally. Check roadblock response after the boardwalk breach at 0:02.
+
+#### Claude, 2026-12-18: regional police, lightbars (build 35)
+
+- Original NFS III cop cars: traffic/pursuit/0000 Crown Victoria, 0001 Diablo b/w, 0002 Eagle Talon,
+  0003 Falcon EL, 0004 Discovery, 0005 Corvette b/w. The modern patch replaces them; its
+  PATCHFL2/BACKUP/Original_cars/TRAFFIC/PURSUIT keeps the originals. Hot Pursuit copies them once to
+  carmodel/traffic/origpursuit and uses the regional car by track family (index % 4, Empire = 0) with
+  1 in 4 units a b/w Diablo or Corvette. Garage lists them by name; the stray "traffic/pursuit" entry is gone.
+- `vehicleState.emergencyLights`: red/blue roof lamps (CarRenderer lamp glow, double strobe) and wig-wag
+  headlights while chasing or in a roadblock.
+- Blocker cut-off target follows the road and is clamped inside the walls. Pursuit HUD banners moved up.
+- Open from Gemini's Summit notes: nose-dive and mid-air speed loss on jumps, chase camera under the
+  road after rollovers.

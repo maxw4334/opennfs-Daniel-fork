@@ -207,8 +207,15 @@ namespace OpenNFS::Utils {
 
                 carBasePathStream << "traffic/";
                 for (directory_iterator carItr(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
-                    currentNFS.cars.emplace_back("traffic/" + carItr->path().filename().string());
+                    // Only folders holding a car: "pursuit" and "origpursuit" are groups, listed below.
+                    if (exists(carItr->path() / "car.viv"))
+                        currentNFS.cars.emplace_back("traffic/" + carItr->path().filename().string());
                 }
+                // The original regional police cars, copied out of the modern patch's backup.
+                if (exists(path(carBasePathStream.str()) / "origpursuit"))
+                    for (directory_iterator carItr(path(carBasePathStream.str()) / "origpursuit"); carItr != directory_iterator(); ++carItr)
+                        if (exists(carItr->path() / "car.viv"))
+                            currentNFS.cars.emplace_back("traffic/origpursuit/" + carItr->path().filename().string());
 
                 carBasePathStream << "pursuit/";
                 for (directory_iterator carItr(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
