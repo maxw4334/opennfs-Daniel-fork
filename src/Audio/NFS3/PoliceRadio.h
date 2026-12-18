@@ -17,6 +17,9 @@ namespace OpenNFS::NFS3 {
         std::atomic<std::uint64_t> pending{};
         std::uint64_t sequence{};
         unsigned gap{};
+        // Transmissions waiting for the channel (audio thread only).
+        std::array<std::uint64_t,4> queue{};
+        unsigned head{}, queued{};
         SampleVoice speech;
         int tickets{}, speaker{-1};
         unsigned serial{}, warnings{}, reported{};
@@ -116,12 +119,15 @@ namespace OpenNFS::NFS3 {
             }
             if (cop<0 || cop>=32 || metres>SightRange) visible=0;
             else visible|=1u<<cop;
-            if (speaker>=0 && (!(visible&(1u<<speaker)) || (horn && (cop!=speaker || metres>HornRange)))) {
+            // Only a bullhorn is cut short when the shouting cop drops back. Radio transmissions run to
+            // completion once started (owner: officer and dispatcher lines were cut off mid-word when
+            // the speaker lost sight of the player).
+            if (horn && speaker>=0 && (cop!=speaker || metres>HornRange || !(visible&(1u<<speaker)))) {
                 pending.store(Stop);
                 horn=false;
                 speaker=-1;
                 delay=0;
-            }
+            } else if (speaker>=0 && !(visible&(1u<<speaker))) speaker=-1;
             if (!visible) { blind+=dt; return; }
             bool regained=blind>3.f;
             blind=0;
@@ -173,9 +179,24 @@ namespace OpenNFS::NFS3 {
         }
         void Mix(std::span<float> stereo, unsigned rate) noexcept {
             if (auto next=pending.exchange(0)) {
-                sequence=next==Stop ? 0 : next;
-                speech.Stop();
-                gap=0;
+                if (next==Stop) {
+                    // Explicit cancel (bullhorn out of range): drop everything.
+                    sequence=0;
+                    queued=0;
+                    speech.Stop();
+                    gap=0;
+                } else if (speech.Playing() || sequence || gap) {
+                    // Another unit is talking: wait for it to finish rather than talk over or cut it.
+                    if (queued<queue.size()) queue[(head+queued++)%queue.size()]=next;
+                } else {
+                    sequence=next;
+                    gap=0;
+                }
+            }
+            if (!sequence && !speech.Playing() && !gap && queued) {
+                sequence=queue[head];
+                head=(head+1)%queue.size();
+                --queued;
             }
             if (gap) {
                 gap-=std::min<unsigned>(gap,stereo.size()/2);

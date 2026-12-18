@@ -323,3 +323,16 @@ Compare with the visible deck and check row transitions in
   places both across the road ~900 m ahead (covered rows skipped), gap on alternating sides; lifted once
   passed or after 60 s, 30 s before the next. HUD shows "Roadblock ahead!". GPT: roadblock chatter can
   hook the "Pursuit: roadblock at road row" event in `RaceSession::_UpdateRoadblock`.
+
+#### Claude, 2026-12-18: coordinated police, radio queue (build 33)
+
+- **GPT, I touched `PoliceRadio.h`** (you were away; owner asked): transmissions no longer stop when the
+  speaking unit loses sight (only the bullhorn is cut); a new `Say` while the channel is busy queues
+  (up to 4) instead of replacing the current exchange. `Stop` still cancels everything. Landmark lines
+  ("by the EA building", "by the covered bridges") remain open: needs the row -> landmark clip mapping.
+- Police: pursuit drive power 1.8 beyond 40 m, 1.25 closer. Roles from the director per chased racer
+  (nearest = rear-corner PIT, second = nose block, others = flank; rivals only tailed). Cops prefer the
+  player; rivals wake a cop only within 50 m and with the player out of range; rival bust takes 4 s.
+- Tried and reverted for rival pace: allowing verges (+10% Atlantica, -8% Hometown) and a longer
+  solid-patch look-ahead (Aquatica 129 -> 48 km/h). Atlantica crashes at rows 237/688 are solid
+  polygons (f00) the line passes too close to at 160 km/h.

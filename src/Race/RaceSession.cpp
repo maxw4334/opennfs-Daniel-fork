@@ -185,13 +185,25 @@ namespace OpenNFS {
                 }
             } else m_radarTimer = 0.f;
         }
+        // Roles per chased racer: nearest cop first (aggressor), then blocker, then flankers.
+        std::vector<int> role(patrolEnd - first, 0);
+        for (std::size_t i = first; i < patrolEnd; ++i) {
+            int const target = orders.target[i - first];
+            if (target < 0) continue;
+            float const mine = glm::distance(cops[i - first], cars[std::size_t(target)].position);
+            int rank = 0;
+            for (std::size_t j = first; j < patrolEnd; ++j)
+                if (j != i && orders.target[j - first] == target &&
+                    glm::distance(cops[j - first], cars[std::size_t(target)].position) < mine) ++rank;
+            role[i - first] = target == 0 ? rank : -1;
+        }
         for (std::size_t i = first; i < patrolEnd; ++i) {
             auto cop = std::static_pointer_cast<RacerAgent>(racers[i]);
             int const target = orders.target[i - first];
             if (racing && target >= 0) {
                 auto const &chased = *racers[std::size_t(target)]->vehicle;
                 auto const v = chased.GetVehicleRigidBody()->getLinearVelocity();
-                cop->SetChase(chased.carBodyModel.position, {v.x(), v.y(), v.z()});
+                cop->SetChase(chased.carBodyModel.position, {v.x(), v.y(), v.z()}, role[i - first]);
             } else cop->SetChase(std::nullopt);
         }
         for (auto const index : orders.arrested)

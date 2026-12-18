@@ -27,7 +27,8 @@ namespace OpenNFS {
         // the road toward it and goes straight for it at close range.
         void MakePolice(bool reverse = false);
         [[nodiscard]] bool Police() const { return m_police; }
-        void SetChase(std::optional<glm::vec3> target, glm::vec3 velocity = {});
+        // role: 0 aggressor (rear corner), 1 blocker (nose), 2+ flank; -1 tail only (rivals).
+        void SetChase(std::optional<glm::vec3> target, glm::vec3 velocity = {}, int role = 0);
         [[nodiscard]] bool Chasing() const { return m_chase.has_value(); }
         [[nodiscard]] std::optional<glm::vec3> ChasingPosition() const { return m_chase; }
         // Arrested in Hot Pursuit: pull over and stay stopped for the rest of the race.
@@ -51,6 +52,7 @@ namespace OpenNFS {
         bool m_police{}, m_retired{}, m_patrolReverse{};
         std::optional<glm::vec3> m_chase;
         glm::vec3 m_chaseVelocity{};
+        int m_chaseRole{};
         std::vector<glm::vec4> m_obstacles;
         bool m_obstaclesGathered{};
         std::vector<std::vector<glm::vec4>> m_blockedSpans;

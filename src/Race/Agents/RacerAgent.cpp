@@ -88,13 +88,19 @@ namespace OpenNFS {
         _Drive();
     }
 
-    void RacerAgent::SetChase(std::optional<glm::vec3> target, glm::vec3 velocity) {
+    void RacerAgent::SetChase(std::optional<glm::vec3> target, glm::vec3 velocity, int role) {
         m_chase = target;
         m_chaseVelocity = velocity;
-        // Pursuing police get 30% more drive force so they can close after a flyby (owner: cops must
-        // be tougher). Patrols and rivals keep the original power.
+        m_chaseRole = role;
+        // Pursuing police get extra drive force to close after a flyby: 80% while more than 40 m
+        // behind, 25% once on the car (owner: cops must out-accelerate the player to catch up).
+        // Patrols and rivals keep the original power.
         if (m_police)
-            if (auto *simulation = vehicle->GetNFS3Simulation()) simulation->SetDrivePower(target ? 1.3f : 1.f);
+            if (auto *simulation = vehicle->GetNFS3Simulation()) {
+                float power = 1.f;
+                if (target) power = glm::distance(vehicle->carBodyModel.position, *target) > 40.f ? 1.8f : 1.25f;
+                simulation->SetDrivePower(power);
+            }
     }
 
     void RacerAgent::MakePolice(bool reverse) {
@@ -184,7 +190,8 @@ namespace OpenNFS {
                         bool const solid = surface == 0 || surface == 0xe;
                         // Unpaved verges (Aquatica row 409: a grass shoulder with roadside objects) are
                         // avoided where the row has paving; the policy's 1.9 m margin is cut to ~1 m for flat ones.
-                        bool const verge = !solid && hasPaving && !paved(surface);
+                        static bool const allowVerges = std::getenv("ONFS_AI_VERGES") != nullptr;
+                        bool const verge = !allowVerges && !solid && hasPaving && !paved(surface);
                         if (!solid && !verge) continue;
                         float lo = 1e9f, hi = -1e9f;
                         glm::vec2 loPoint{}, hiPoint{};
@@ -229,6 +236,7 @@ namespace OpenNFS {
         if (m_chase) {
             observation.chaseTarget = m_chase;
             observation.chaseVelocity = m_chaseVelocity;
+            observation.chaseRole = m_chaseRole;
         }
         auto const decision = m_driver->Decide(observation);
         if (!decision.apply)

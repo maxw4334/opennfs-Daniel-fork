@@ -17,6 +17,8 @@ namespace OpenNFS {
         static constexpr float kBustRange = 14.f;
         static constexpr float kBustSpeed = 20.f;      // km/h
         static constexpr float kBustSeconds = 2.f;
+        static constexpr float kRivalBustSeconds = 4.f;  // rivals are worth less of the police's time
+        static constexpr float kRivalWakeRange = 50.f;
         static constexpr float kCooldownSeconds = 8.f; // the ticketed racer is left alone this long
         static constexpr int kTickets = 2;
         // A cop breaks off after chasing this long or this far from its post, and rests before it
@@ -56,12 +58,18 @@ namespace OpenNFS {
                         cop.rest = kRestSeconds;
                     }
                 }
+                // The player comes first: a cop takes a rival only within 50 m and with the player out of range.
                 int nearest = -1;
-                float best = kWakeRange;
-                for (std::size_t r = 0; r < racers.size(); ++r) {
+                if (available(0) && glm::distance(racers[0].position, cops[c]) < kWakeRange) nearest = 0;
+                float best = kRivalWakeRange;
+                for (std::size_t r = 1; nearest < 0 && r < racers.size(); ++r) {
                     float const d = glm::distance(racers[r].position, cops[c]);
-                    if (available(r) && d < best) { best = d; nearest = int(r); }
+                    if (available(r) && d < best) { best = d; }
                 }
+                for (std::size_t r = 1; nearest < 0 && r < racers.size(); ++r)
+                    if (available(r) && glm::distance(racers[r].position, cops[c]) <= best) { nearest = int(r); break; }
+                // A cop on a rival switches to the player when the player comes within range.
+                if (cop.target > 0 && nearest == 0) { cop.target = 0; cop.lost = 0; cop.chased = 0; }
                 if (cop.target < 0 && nearest >= 0 && cop.rest <= 0) {
                     cop.target = nearest;
                     cop.lost = 0;
@@ -95,7 +103,7 @@ namespace OpenNFS {
                     if (m_cops[c].target == int(r)) nearest = std::min(nearest, glm::distance(racers[r].position, cops[c]));
                 bool const cornered = nearest < kBustRange && racers[r].kmh < kBustSpeed;
                 racer.bust = cornered ? racer.bust + seconds : std::max(0.f, racer.bust - seconds);
-                if (racer.bust < kBustSeconds) continue;
+                if (racer.bust < (r == 0 ? kBustSeconds : kRivalBustSeconds)) continue;
                 racer.bust = 0;
                 ++racer.busts;
                 if (racer.busts > kTickets) {

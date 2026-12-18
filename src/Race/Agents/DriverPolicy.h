@@ -38,6 +38,7 @@ namespace OpenNFS {
         // Hot Pursuit: where the chased car is (world space) and how it moves.
         std::optional<glm::vec3> chaseTarget;
         glm::vec3 chaseVelocity{};
+        int chaseRole{};  // 0 aggressor, 1 blocker, 2+ flank, -1 tail only
     };
     struct DriverDecision {
         VehicleControls controls;
@@ -284,13 +285,19 @@ namespace OpenNFS {
                     } else {
                         // Takedown: odd units go for a rear corner (PIT), even units for the nose to box
                         // the car in; both lead the target by a fraction of a second.
-                        bool const blocker = view.driverId % 2 == 0;
-                        float const sideSign = (view.driverId / 2) % 2 ? 1.f : -1.f;
+                        // Coordinated roles from the race director: the nearest cop (0) goes for a rear
+                        // corner (PIT), the second (1) runs past to block the nose, others (2+) take the
+                        // opposite flank; police only tail rivals (-1).
                         glm::vec3 const lead = *view.chaseTarget + targetVelocity * .25f;
-                        glm::vec3 const aim = blocker ? lead + targetForward * 6.f
-                                                      : lead + targetRight * (1.1f * sideSign) - targetForward * 1.2f;
-                        steerAt(aim, 1.8f);
+                        float const sideSign = view.driverId % 2 ? 1.f : -1.f;
+                        glm::vec3 aim = lead;
+                        if (view.chaseRole == 0) aim = lead + targetRight * (1.1f * sideSign) - targetForward * 1.2f;
+                        else if (view.chaseRole == 1) aim = lead + targetForward * 7.f;
+                        else if (view.chaseRole >= 2) aim = lead + targetRight * (-3.2f * sideSign);
+                        else aim = lead - targetForward * 9.f;
+                        steerAt(aim, view.chaseRole < 0 ? 1.2f : 1.8f);
                         flatOut();
+                        if (view.chaseRole < 0 && range < 14.f) { controls.throttleAxis = .3f; controls.accelerate = false; }
                     }
                 } else if (range < 160.f && glm::dot(toCar, facing) > 0.f) {
                     // Closing from behind: drive at the car flat out, past the road's speed plan when the
