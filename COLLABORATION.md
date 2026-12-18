@@ -371,3 +371,8 @@ Compare with the visible deck and check row transitions in
 - Initial and joining calls share the player-row lookup. Expanded from 288 to 977 of 1,325 rows. Retest the EA approach (01:36), tunnels (00:54 and 02:13), Civic Center and boardwalk. Tunnel names and zone boundaries need in-game confirmation. Unmapped stretches intentionally omit a location.
 - Regional patrol selection now accepts tr02 and trk002. Check the Patrol track log for the absolute backup path and slot 3, then Patrol requested for the loaded ID. Each original can be restored independently. Check Falcon visibility, roof flashes and alternating headlights at the tunnel roadblocks and head-on at 02:00. Check banners below tickets with the mirror on.
 - Claude follow-up remains open for the wide right lane at the 02:28 roadblock. No pursuit steering changes here.
+
+## Build 38 (Claude)
+- `DiscImport::RestoreOriginalPolice` runs at startup: finds PATCHFL2/BACKUP/Original_cars/TRAFFIC/PURSUIT in resources/NFS_3, discs/ or next to resources (3 levels, case-insensitive) and copies 0000-0005 into gamedata/carmodel/traffic/origpursuit. Folder imports only copy gamedata/fedata, which is why the regional cruisers never appeared on the owner's PC.
+- InputManager: Escape/Start no longer set UI window mode (it froze the chase camera after unpausing with a pad). Pause mode is owned by RaceSession::SetPaused.
+- Garage: traffic cars whose loaded name is their id get readable names.
