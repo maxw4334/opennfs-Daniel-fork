@@ -245,7 +245,8 @@ namespace OpenNFS {
                 auto const *sim = m_playerAgent->vehicle->GetNFS3Simulation();
                 m_siren->radio.Update(deltaTime,nearest,range,cars.front().kmh,
                                       m_pursuit->Tickets(),m_pursuit->Arrested(),pursuing,
-                                      sim && sim->PeakImpact()>7.f, !orders.arrested.empty(),visible);
+                                      sim && sim->PeakImpact()>7.f, !orders.arrested.empty(),visible,
+                                      m_playerAgent->RoadRow());
             }
             m_siren->Set(orders.sirenVolume, pan); // AudioOutput applies effects volume.
         }

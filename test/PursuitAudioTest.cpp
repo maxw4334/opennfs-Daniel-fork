@@ -16,6 +16,10 @@ int main(int argc, char **argv) {
         }
         return peak;
     };
+    using Radio=NFS3::PoliceRadio;
+    static_assert(Radio::Landmark(0,200)==67 && Radio::Landmark(0,240)==66);
+    static_assert(Radio::Landmark(2,744)==68 && Radio::Landmark(2,952)==70);
+    static_assert(!Radio::Landmark(6,744) && !Radio::Landmark(2,780));
     SirenPlayback fallback;
     if (render(fallback,10)!=0) return 1;
     fallback.Set(1,0);
@@ -36,13 +40,36 @@ int main(int argc, char **argv) {
         r.Update(.1f,0,65,220,0,false,1);
         if (render(p,30)<.02f) return 14;
         r.Update(.1f,-1,65,80,0,false,1,true);
-        if (render(p,500)!=0) return 15; // occluded, no delayed wreck
+        if (render(p,500)<.02f) return 15; // sight loss must not chop the call
+        render(p,600);
+        if (render(p,50)!=0) return 19; // no delayed wreck
         r.Update(10,1,30,240,0,false,2);
-        if (render(p,400)<.02f) return 16; // joining
+        if (render(p,650)<.02f) return 16; // joining
         r.Update(5,1,21,240,0,false,2);
         if (render(p,25)<.02f) return 17;
         r.Update(.02f,1,33,240,0,false,2);
         if (render(p,100)!=0) return 18; // close command cut off
+    }
+    // Radio must survive immediate sight loss and a second call before
+    // the first audio callback. Compare the whole exchange sample by sample.
+    {
+        SirenPlayback control, busy;
+        for (auto *p : {&control,&busy}) {
+            p->radio.Load(root,"trk002","diab","yl");
+            p->radio.Update(.01f,0,50,177,0,false,1,false,false,1,744);
+        }
+        busy.radio.Update(.01f,-1,200,177,0,false,0);
+        float a[882]{}, b[882]{};
+        bool heardLoss=false;
+        for (int block=0;block<1500;++block) {
+            control.Render(a);
+            busy.Render(b);
+            if (!std::equal(a,a+882,b)) {
+                if (block<700 || std::any_of(a,a+882,[](float v){return v!=0;})) return 20;
+                heardLoss=true;
+            }
+        }
+        if (!heardLoss) return 21;
     }
     for(int i=0;i<9;++i) {
         SirenPlayback player;
@@ -56,7 +83,7 @@ int main(int argc, char **argv) {
         for(int j=0;j<3;++j) {
             auto cue=[&](float dt,int cop,int tickets,bool arrest) {
                 player.radio.Update(dt,cop,10,210,tickets,arrest,cop<0 ? 0 : 1);
-                return render(player,500)>.02f;
+                return render(player,1150)>.02f;
             };
             if(!cue(.1f,j,j,false) || !cue(10,j,j,false) || !cue(8,j,j,false)) return 7;
             player.radio.Update(8,j,70,250,j,false,1,true);

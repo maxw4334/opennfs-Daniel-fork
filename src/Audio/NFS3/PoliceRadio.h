@@ -14,26 +14,36 @@ namespace OpenNFS::NFS3 {
     class PoliceRadio {
         static constexpr unsigned Dispatch = 128, Officer = 256, Description = 640;
         std::array<std::optional<PcmSample>, 768> clips{};
-        std::atomic<std::uint64_t> pending{};
-        std::uint64_t sequence{};
-        unsigned gap{};
-        // Transmissions waiting for the channel (audio thread only).
-        std::array<std::uint64_t,4> queue{};
-        unsigned head{}, queued{};
+        // One producer (race thread), one consumer (audio callback). Keep
+        // the complete exchange together, including the dispatcher's reply.
+        struct Call {
+            std::array<unsigned,7> ids{};
+            unsigned count{}, hornToken{};
+            bool loss{};
+        };
+        std::array<Call,5> queue{};
+        std::atomic<unsigned> head{}, tail{}, hornGeneration{1}, arrestClip{};
+        std::atomic<bool> chasing{};
+        Call active{};
+        unsigned cursor{}, gap{};
         SampleVoice speech;
-        int tickets{}, speaker{-1};
+        int tickets{}, speaker{-1}, trackIndex{-1};
         unsigned serial{}, warnings{}, reported{};
-        float delay{}, hornDelay{}, backupDelay{}, highestMph{180.f}, previousKmh{}, blind{};
+        float delay{}, hornDelay{}, backupDelay{}, highestMph{180.f}, previousKmh{}, blind{}, lossDelay{};
         bool arrested{}, horn{}, backup{};
-        static constexpr auto Stop = ~std::uint64_t{};
-        void Say(std::initializer_list<unsigned> ids) {
-            std::uint64_t order=0;
-            unsigned shift=0;
-            for (auto id:ids) if (id<clips.size() && clips[id] && shift<60) {
-                order|=std::uint64_t(id+1)<<shift;
-                shift+=10;
-            }
-            pending.store(order ? order : Stop);
+        int hornUnit{-1};
+        void Say(std::initializer_list<unsigned> ids, bool command=false, bool loss=false) {
+            auto write=tail.load(std::memory_order_relaxed);
+            auto next=(write+1)%queue.size();
+            if (next==head.load(std::memory_order_acquire)) return;
+            Call call;
+            for (auto id:ids) if (id<clips.size() && clips[id] && call.count<call.ids.size())
+                call.ids[call.count++]=id;
+            if (!call.count) return;
+            if (command) call.hornToken=hornGeneration.load();
+            call.loss=loss;
+            queue[write]=call;
+            tail.store(next,std::memory_order_release);
         }
         void Read(std::filesystem::path const &file, unsigned base) {
             try {
@@ -75,6 +85,7 @@ namespace OpenNFS::NFS3 {
             Read(dir/"copspch.bnk",0);
             int index = track.size()==6 && track.starts_with("trk00") && track.back()>='0' && track.back()<='8'
                         ? track.back()-'0' : 0;
+            trackIndex=track=="trk00"+std::to_string(index) ? index : -1;
             std::string family = std::to_string(index==8 ? 8 : index%4);
             // Slot 63 says 180 mph in the Hometown family and 160 elsewhere.
             highestMph = family=="0" ? 180.f : 160.f;
@@ -86,17 +97,41 @@ namespace OpenNFS::NFS3 {
 
         bool HasDescription() const { return clips[Description] && clips[Description+16]; }
         static constexpr float SightRange=120.f, HornRange=28.f;
+        // PC FRD nStartPos ranges around identifiable texture groups.
+        // Return no clip outside mapped stretches, including custom tracks.
+        static constexpr unsigned Landmark(int track,unsigned row) {
+            if (track==0) {
+                if (row>=160 && row<232) return 67; // covered bridges, 123/155
+                if (row>=232 && row<264) return 66; // Crystal Lake sign, 150
+                if (row>=488 && row<568) return 69; // Main Street storefronts, 52
+            }
+            if (track==2) {
+                if (row>=632 && row<704) return 66; // Civic Center lettering
+                if (row>=720 && row<776) return 68; // EA sign, 21/22
+                if (row>=920 && row<1080) return 70; // boardwalk planks, 129/130
+            }
+            return 0;
+        }
         // visible contains only unobstructed units targeting the player.
         void Update(float dt, int cop, float metres, float kmh, int count, bool busted, unsigned pursuing,
-                    bool hit=false, bool rivalArrest=false, unsigned visible=0) {
+                    bool hit=false, bool rivalArrest=false, unsigned visible=0, unsigned row=~0u) {
             if (arrested) return;
+            chasing.store(pursuing && !busted && count==tickets);
+            lossDelay-=dt;
+            if (hornUnit>=0 && (!pursuing || cop!=hornUnit || metres>HornRange || busted || count>tickets)) {
+                ++hornGeneration;
+                hornUnit=-1;
+                if (horn) delay=0;
+                horn=false;
+            }
             float drop=previousKmh-kmh;
             previousKmh=kmh;
             delay-=dt;
             hornDelay-=dt;
             backupDelay-=dt;
             if (busted || count>tickets) {
-                Say({busted ? 32+serial%3 : 16+(warnings++)%4});
+                if (busted) arrestClip.store(32+serial%3);
+                else Say({16+(warnings++)%4});
                 tickets=count;
                 arrested=busted;
                 reported=0;
@@ -107,9 +142,10 @@ namespace OpenNFS::NFS3 {
                 return;
             }
             if (!pursuing) {
-                if (reported) {
+                if (reported && lossDelay<=0) {
+                    lossDelay=12.f;
                     unsigned voice=Officer+128*(unsigned(std::max(0,speaker))%3);
-                    Say({voice+32+serial++%4,Dispatch+32});
+                    Say({voice+32+serial++%4,Dispatch+32},false,true);
                 } else if (rivalArrest) Say({Officer+44+serial++%4,Dispatch+32});
                 reported=0;
                 delay=blind=0;
@@ -119,15 +155,6 @@ namespace OpenNFS::NFS3 {
             }
             if (cop<0 || cop>=32 || metres>SightRange) visible=0;
             else visible|=1u<<cop;
-            // Only a bullhorn is cut short when the shouting cop drops back. Radio transmissions run to
-            // completion once started (owner: officer and dispatcher lines were cut off mid-word when
-            // the speaker lost sight of the player).
-            if (horn && speaker>=0 && (cop!=speaker || metres>HornRange || !(visible&(1u<<speaker)))) {
-                pending.store(Stop);
-                horn=false;
-                speaker=-1;
-                delay=0;
-            } else if (speaker>=0 && !(visible&(1u<<speaker))) speaker=-1;
             if (!visible) { blind+=dt; return; }
             bool regained=blind>3.f;
             blind=0;
@@ -141,13 +168,15 @@ namespace OpenNFS::NFS3 {
                 }
                 unsigned id=unsigned(caller)%8, voice=Officer+128*(id%3);
                 unsigned token=Description+16*(1+id%3);
+                unsigned location=Landmark(trackIndex,row);
+                unsigned place=location ? voice+location : 1023;
                 speaker=caller;
                 horn=false;
                 if (!reported) {
                     float mph=kmh/1.609344f;
                     unsigned speed=mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
                     // Clock once at initial contact. Never poll speed during the chase.
-                    Say({voice+16+id,clips[token] ? token : voice+39,speed ? voice+speed : 1023,
+                    Say({voice+16+id,clips[token] ? token : voice+39,place,speed ? voice+speed : 1023,
                          Dispatch+16,Dispatch+20+id,Description});
                     delay=9.f;
                     hornDelay=0;
@@ -155,7 +184,7 @@ namespace OpenNFS::NFS3 {
                     backup=false;
                 } else {
                     token+=fresh ? 1 : 2;
-                    Say({voice+16+id,clips[token] ? token : voice+36+serial%3});
+                    Say({voice+16+id,clips[token] ? token : voice+36+serial%3,place,Dispatch+32+id%2});
                     delay=4.f;
                 }
                 reported|=1u<<caller;
@@ -166,7 +195,9 @@ namespace OpenNFS::NFS3 {
                 Say({voice+26+serial++%2,Dispatch+32});
                 horn=false;
             } else if (metres<=HornRange && hornDelay<=0) {
-                Say({serial++%10});
+                ++hornGeneration;
+                hornUnit=cop;
+                Say({serial++%10},true);
                 horn=true;
                 hornDelay=14.f;
             } else if (pursuing==1 && backupDelay<=0 && !backup) {
@@ -178,34 +209,35 @@ namespace OpenNFS::NFS3 {
             delay=7.f;
         }
         void Mix(std::span<float> stereo, unsigned rate) noexcept {
-            if (auto next=pending.exchange(0)) {
-                if (next==Stop) {
-                    // Explicit cancel (bullhorn out of range): drop everything.
-                    sequence=0;
-                    queued=0;
-                    speech.Stop();
-                    gap=0;
-                } else if (speech.Playing() || sequence || gap) {
-                    // Another unit is talking: wait for it to finish rather than talk over or cut it.
-                    if (queued<queue.size()) queue[(head+queued++)%queue.size()]=next;
-                } else {
-                    sequence=next;
-                    gap=0;
-                }
+            if (auto id=arrestClip.exchange(0)) {
+                head.store(tail.load());
+                speech.Stop();
+                active=Call{};
+                cursor=gap=0;
+                if (clips[id]) speech.Start(*clips[id]);
             }
-            if (!sequence && !speech.Playing() && !gap && queued) {
-                sequence=queue[head];
-                head=(head+1)%queue.size();
-                --queued;
+            if (active.hornToken && active.hornToken!=hornGeneration.load()) {
+                speech.Stop();
+                active=Call{};
+                cursor=gap=0;
             }
             if (gap) {
                 gap-=std::min<unsigned>(gap,stereo.size()/2);
                 return;
             }
-            while (!speech.Playing() && sequence) {
-                auto id=(sequence&1023)-1;
-                sequence>>=10;
-                if (id<clips.size() && clips[id]) speech.Start(*clips[id]);
+            while (!speech.Playing()) {
+                if (cursor<active.count) {
+                    speech.Start(*clips[active.ids[cursor++]]);
+                    break;
+                }
+                auto read=head.load(std::memory_order_relaxed);
+                if (read==tail.load(std::memory_order_acquire)) return;
+                auto call=queue[read];
+                head.store((read+1)%queue.size(),std::memory_order_release);
+                if (call.hornToken && call.hornToken!=hornGeneration.load()) continue;
+                if (call.loss && chasing.load()) continue;
+                active=call;
+                cursor=0;
             }
             if (speech.Playing()) {
                 speech.Mix(stereo,rate,4096,.65f,.65f);

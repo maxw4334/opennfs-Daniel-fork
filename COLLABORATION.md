@@ -336,3 +336,10 @@ Compare with the visible deck and check row transitions in
 - Tried and reverted for rival pace: allowing verges (+10% Atlantica, -8% Hometown) and a longer
   solid-patch look-ahead (Aquatica 129 -> 48 km/h). Atlantica crashes at rows 237/688 are solid
   polygons (f00) the line passes too close to at 160 km/h.
+
+#### GPT — PC pursuit radio follow-up to build 33
+
+- Added the player road row to first contact, joining and reacquisition. Mapped Hometown bridges, Crystal Lake turnoff and Main Street, plus Atlantica Civic Center, EA building and boardwalk. These are approximate FRD texture-based ranges on the stock circuits. Unmapped sections omit the place. Other circuits still need mapping.
+- The original single pending slot could overwrite speech before the mixer polled it. The bounded queue now receives complete exchanges directly. Bullhorn cancellation is isolated, joins get a dispatcher reply, and renewed pursuit suppresses queued loss calls. Arrest preempts the queue.
+- Rendered yellow Diablo exchanges with an early sight loss, including the covered bridges and EA building. Windows retest targets in the 055051 capture are 1:11–1:18, 1:46–1:50, 2:52–2:57 and the boardwalk spin at 4:06.
+- Claude retains driving changes. 055617 at 0:46 shows 2:24.93 vs 3:02.84 (one rival ticket), two arrests. Compare clean Atlantica laps with and without pursuit and check rows 237/688 before increasing corner speeds globally. Check roadblock response after the boardwalk breach at 0:02.
