@@ -20,4 +20,11 @@ namespace OpenNFS::DiscImport {
 
     // Imports every image in `discFolder` whose game isn't already in `resourceRoot`.
     std::vector<Result> ImportFolder(std::filesystem::path const &discFolder, std::filesystem::path const &resourceRoot);
+
+    // NFS III's regional police cars (Crown Victoria, Talon, Falcon EL, Discovery, original Diablo and Corvette).
+    // The modern patch replaces traffic/pursuit with playable cars but keeps the originals in
+    // PATCHFL2/BACKUP/Original_cars/TRAFFIC/PURSUIT. Searches resources/NFS_3, discs/ and the folders next to
+    // resources (three levels deep, names matched case-insensitively) and copies them into
+    // NFS_3/gamedata/carmodel/traffic/origpursuit. Returns how many cars are there afterwards (0-6).
+    int RestoreOriginalPolice(std::filesystem::path const &resourceRoot, std::filesystem::path const &discFolder);
 } // namespace OpenNFS::DiscImport

@@ -78,10 +78,11 @@ namespace OpenNFS {
         } else if (mouseLeft && !ImGui::GetIO().WantCaptureMouse) {
             m_windowStatus = GAME;
             glfwSetInputMode(m_window.get(), GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
-        } else if (escape) {
-            m_windowStatus = UI;
-            glfwSetInputMode(m_window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         }
+        // Escape / Start no longer drops to UI mode here: they open the pause menu, and RaceSession::SetPaused
+        // switches modes. Holding the button a frame past closing the menu used to leave the window in UI mode,
+        // which freezes the chase camera (it only updates in GAME mode) while the car drives off, and only a
+        // mouse click got it back (owner report, gamepad).
     }
 
     namespace {

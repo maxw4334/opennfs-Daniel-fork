@@ -70,6 +70,12 @@ class OpenNFSEngine {
             if (result.ok) LOG(INFO) << result.message;
             else LOG(WARNING) << result.message;
         }
+        {
+            int const police = OpenNFS::DiscImport::RestoreOriginalPolice(RESOURCE_PATH, std::filesystem::path(RESOURCE_PATH) / ".." / "discs");
+            if (police == 6) LOG(INFO) << "Hot Pursuit: original regional police cars present in NFS_3/gamedata/carmodel/traffic/origpursuit";
+            else LOG(WARNING) << "Hot Pursuit: " << police << " of 6 original police cars found. Put the modern patch's PATCHFL2 folder "
+                              << "(it holds BACKUP/Original_cars/TRAFFIC/PURSUIT) in discs/ or resources/NFS_3 to get the regional cruisers";
+        }
         installedNFS = OpenNFS::Utils::PopulateAssets();
 
         run();

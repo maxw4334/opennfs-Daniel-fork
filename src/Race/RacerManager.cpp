@@ -5,6 +5,7 @@
 #include <json/json.hpp>
 
 #include "../Loaders/CarLoader.h"
+#include "../Loaders/DiscImport.h"
 #include "Agents/RacerAgent.h"
 #include "NFS4/AIRaceAssets.h"
 #include "OpponentRoster.h"
@@ -175,48 +176,16 @@ namespace OpenNFS {
         fs::path const nfs3 = fs::path(RESOURCE_PATH) / "NFS_3";
         fs::path const carmodel = nfs3 / "gamedata/carmodel";
         std::error_code ec;
-        // Find the patch's backup of the original cars: PATCHFL2 directly in NFS_3, or one folder down
-        // (e.g. NFS_3/nfs3_modern_base_eng/PATCHFL2), matching names case-insensitively.
-        auto lower = [](std::string text) { for (auto &c : text) c = char(std::tolower(static_cast<unsigned char>(c))); return text; };
-        auto child = [&](fs::path const &dir, std::string const &name) -> std::optional<fs::path> {
-            if (!fs::is_directory(dir, ec)) return std::nullopt;
-            for (auto const &entry : fs::directory_iterator(dir, ec))
-                if (lower(entry.path().filename().string()) == lower(name)) return entry.path();
-            return std::nullopt;
-        };
-        std::optional<fs::path> backup;
-        auto tryRoot = [&](fs::path const &root) {
-            auto patch = child(root, "PATCHFL2");
-            if (!patch) return;
-            if (auto b = child(*patch, "BACKUP")) if (auto o = child(*b, "Original_cars")) if (auto t = child(*o, "TRAFFIC"))
-                if (auto p = child(*t, "PURSUIT")) backup = *p;
-        };
-        tryRoot(nfs3);
-        if (!backup && fs::is_directory(nfs3, ec))
-            for (auto const &entry : fs::directory_iterator(nfs3, ec))
-                if (!backup && entry.is_directory(ec)) tryRoot(entry.path());
+        // Startup (DiscImport::RestoreOriginalPolice) copies the patch's backed-up originals here; run it again in
+        // case the files arrived after launch.
         std::string pursuitDir = "traffic/pursuit/";
-        if (backup) {
+        if (OpenNFS::DiscImport::RestoreOriginalPolice(RESOURCE_PATH, fs::path(RESOURCE_PATH) / ".." / "discs") > 0 &&
+            fs::exists(carmodel / "traffic/origpursuit/0001/car.viv", ec)) {
             pursuitDir = "traffic/origpursuit/";
-            for (int k = 0; k < 6; ++k) {
-                auto const name = std::string("000") + char('0' + k);
-                auto const target = carmodel / "traffic/origpursuit" / name / "car.viv";
-                if (fs::exists(target, ec)) continue;
-                auto source = child(*backup, name);
-                auto viv = source ? child(*source, "car.viv") : std::nullopt;
-                if (!viv) continue;
-                fs::create_directories(target.parent_path(), ec);
-                fs::copy_file(*viv, target, ec);
-                LOG(INFO) << "Hot Pursuit: copied original police car " << viv->string() << (ec ? " FAILED: " + ec.message() : "");
-            }
-            LOG(INFO) << "Hot Pursuit: original police cars found at " << backup->string();
-        } else if (fs::exists(carmodel / "traffic/origpursuit/0000/car.viv", ec)) {
-            pursuitDir = "traffic/origpursuit/";
-            LOG(INFO) << "Hot Pursuit: using original police cars already in " << (carmodel / "traffic/origpursuit").string();
+            LOG(INFO) << "Hot Pursuit: using original police cars in " << (carmodel / "traffic/origpursuit").string();
         } else {
-            LOG(WARNING) << "Hot Pursuit: no PATCHFL2\\BACKUP\\Original_cars\\TRAFFIC\\PURSUIT under " << nfs3.string()
-                         << "; using " << (carmodel / "traffic/pursuit").string()
-                         << " (the modern patch puts playable pursuit cars there, not the regional cruisers)";
+            LOG(WARNING) << "Hot Pursuit: original police cars not found (no PATCHFL2\\BACKUP\\Original_cars\\TRAFFIC\\PURSUIT in "
+                         << nfs3.string() << " or discs); using " << (carmodel / "traffic/pursuit").string();
         }
         // Regional slot from the track (GPT's PcTrackId: Crown Victoria, Talon, Falcon EL or Discovery).
         auto const slot = NFS3::PatrolSlot(m_currentTrack->Assets().tag);

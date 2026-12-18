@@ -301,6 +301,60 @@ namespace OpenNFS::DiscImport {
         }
     } // namespace
 
+    int RestoreOriginalPolice(fs::path const &resourceRoot, fs::path const &discFolder) {
+        std::error_code ec;
+        fs::path const target = resourceRoot / "NFS_3" / "gamedata" / "carmodel" / "traffic" / "origpursuit";
+        auto have = [&] {
+            int n = 0;
+            for (int k = 0; k < 6; ++k)
+                if (fs::exists(target / ("000" + std::to_string(k)) / "car.viv", ec)) ++n;
+            return n;
+        };
+        if (!fs::is_directory(resourceRoot / "NFS_3", ec) || have() == 6) return have();
+
+        // PATCHFL2/BACKUP/Original_cars/TRAFFIC/PURSUIT below `root`, or nullopt.
+        auto backupIn = [&](fs::path const &patch) -> std::optional<fs::path> {
+            if (auto b = FindChild(patch, "backup"))
+                if (auto o = FindChild(*b, "original_cars"))
+                    if (auto t = FindChild(*o, "traffic"))
+                        if (auto p = FindChild(*t, "pursuit"); p && fs::is_directory(*p, ec)) return p;
+            return std::nullopt;
+        };
+        std::optional<fs::path> backup;
+        std::function<void(fs::path const &, int)> search = [&](fs::path const &dir, int depth) {
+            if (backup || !fs::is_directory(dir, ec)) return;
+            if (auto patch = FindChild(dir, "patchfl2"))
+                if ((backup = backupIn(*patch))) return;
+            if (depth == 0) return;
+            for (auto const &entry : fs::directory_iterator(dir, ec)) {
+                if (backup) return;
+                std::string const name = Lower(entry.path().filename().string());
+                // Skip the big extracted data trees; the backup sits beside them, not inside.
+                if (!entry.is_directory(ec) || name.starts_with('.') || name == "gamedata" || name == "fedata" || name == "data" ||
+                    name == "shaders" || name == "bin")
+                    continue;
+                search(entry.path(), depth - 1);
+            }
+        };
+        search(resourceRoot / "NFS_3", 2);
+        search(discFolder, 3);
+        search(resourceRoot, 2);
+        search(resourceRoot / "..", 2);
+        if (!backup) return have();
+
+        for (int k = 0; k < 6; ++k) {
+            std::string const name = "000" + std::to_string(k);
+            fs::path const dest = target / name / "car.viv";
+            if (fs::exists(dest, ec)) continue;
+            auto source = FindChild(*backup, name);
+            auto viv = source ? FindChild(*source, "car.viv") : std::nullopt;
+            if (!viv) continue;
+            fs::create_directories(dest.parent_path(), ec);
+            fs::copy_file(*viv, dest, fs::copy_options::overwrite_existing, ec);
+        }
+        return have();
+    }
+
     std::vector<Result> ImportFolder(fs::path const &discFolder, fs::path const &resourceRoot) {
         std::vector<Result> results;
         std::error_code ec;

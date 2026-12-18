@@ -64,7 +64,8 @@ namespace OpenNFS {
                     if (loaded) data = loaded;
                     else if (!id.starts_with("traffic/")) continue;
                 }
-                if (data->carName.empty() && id.starts_with("traffic/")) {
+                // Traffic cars that load still come back named by their id ("traffic/0010"): name them too.
+                if (id.starts_with("traffic/") && (data->carName.empty() || data->carName == id || data->carName.find('/') != std::string::npos)) {
                     bool const pursuit = id.find("pursuit") != std::string::npos;
                     auto const number = id.substr(id.find_last_of('/') + 1);
                     static char const *const regional[6] = {"Crown Victoria police", "Diablo pursuit (original)", "Eagle Talon police",
