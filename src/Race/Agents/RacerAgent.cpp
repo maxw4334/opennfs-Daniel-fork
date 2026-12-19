@@ -331,6 +331,7 @@ namespace OpenNFS {
             observation.chaseTarget = m_chase;
             observation.chaseVelocity = m_chaseVelocity;
             observation.chaseRole = m_chaseRole;
+            observation.usePursuitBrakePlan = m_police; // GPT's whole-lap braking plan, forward pursuit only
         }
         auto const decision = m_driver->Decide(observation);
         if (!decision.apply)

@@ -178,24 +178,25 @@ namespace OpenNFS {
         std::error_code ec;
         // Startup (DiscImport::RestoreOriginalPolice) copies the patch's backed-up originals here; run it again in
         // case the files arrived after launch.
-        std::string pursuitDir = "traffic/pursuit/";
-        if (OpenNFS::DiscImport::RestoreOriginalPolice(RESOURCE_PATH, fs::path(RESOURCE_PATH) / ".." / "discs") > 0 &&
-            fs::exists(carmodel / "traffic/origpursuit/0001/car.viv", ec)) {
-            pursuitDir = "traffic/origpursuit/";
-            LOG(INFO) << "Hot Pursuit: using original police cars in " << (carmodel / "traffic/origpursuit").string();
-        } else {
-            LOG(WARNING) << "Hot Pursuit: original police cars not found (no PATCHFL2\\BACKUP\\Original_cars\\TRAFFIC\\PURSUIT in "
-                         << nfs3.string() << " or discs); using " << (carmodel / "traffic/pursuit").string();
-        }
-        // Regional slot from the track (GPT's PcTrackId: Crown Victoria, Talon, Falcon EL or Discovery).
-        auto const &assetsRef = m_currentTrack->Assets();
-        int const trackIndex = NFS3::PcTrackIndex(assetsRef.tag) >= 0 ? NFS3::PcTrackIndex(assetsRef.tag) : NFS3::PcTrackIndex(assetsRef.name);
-        auto const slot = NFS3::PatrolSlot(NFS3::PcTrackIndex(assetsRef.tag) >= 0 ? std::string_view(assetsRef.tag) : std::string_view(assetsRef.name));
-        LOG(INFO) << "Hot Pursuit: track index " << trackIndex << " (tag " << assetsRef.tag << ", name " << assetsRef.name << ") -> slot " << slot;
-        int const family = int(slot);
-        std::string const regional = pursuitDir + "000" + std::to_string(slot);
-        LOG(INFO) << "Hot Pursuit: track " << m_currentTrack->Assets().tag << " (" << m_currentTrack->Assets().name << ") uses " << regional;
-        std::vector<std::string> models{regional, regional, regional, pursuitDir + "0001", regional, regional, regional, pursuitDir + "0005"};
+        OpenNFS::DiscImport::RestoreOriginalPolice(RESOURCE_PATH, fs::path(RESOURCE_PATH) / ".." / "discs");
+        auto const &track = m_currentTrack->Assets();
+        int const index = NFS3::ResolvePcTrack(track.tag, track.name);
+        auto const &region = NFS3::RegionOrDefault(index);
+        int const family = int(region.patrol);
+        // Partial backups are valid. A missing backup interceptor must not disable the regional car.
+        auto model = [&](unsigned slot) {
+            auto const suffix = "000" + std::to_string(slot);
+            auto const original = "traffic/origpursuit/" + suffix;
+            if (fs::is_regular_file(carmodel / original / "car.viv", ec)) return original;
+            LOG(WARNING) << "Missing original patrol " << (carmodel / original / "car.viv").string()
+                         << ", checking installed slot " << suffix;
+            return "traffic/pursuit/" + suffix;
+        };
+        auto const regional = model(region.patrol);
+        LOG(INFO) << "Hot Pursuit: " << track.tag << " (" << track.name << ") -> "
+                  << (index < 0 ? "unknown, default " : "") << std::string(region.tag)
+                  << " -> " << regional << " -> disp0" << region.radio << ".bnk";
+        std::vector<std::string> models{regional, regional, regional, model(1), regional, regional, regional, model(5)};
         for (auto const &car : catalog)
             if (car->police) models.push_back(car->id); // fallbacks if the originals fail to load
         auto const &road = m_currentTrack->Assets().virtualRoad;
