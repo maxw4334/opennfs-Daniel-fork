@@ -55,11 +55,41 @@ int main(int argc, char **argv) {
     static_assert(NFS3::PatrolSlot("tr02")==3 && NFS3::PatrolSlot("trk006")==3);
     static_assert(NFS3::PatrolSlot("trk008")==0 && NFS3::PatrolSlot("trk007")==4);
     static_assert(NFS3::PatrolSlot("tr01")==2 && Radio::Landmark(2,1325)==0);
+    static_assert(Radio::Landmark(1,620)==79 && Radio::Landmark(1,1105)==78);
+    static_assert(Radio::Landmark(3,600)==72 && Radio::Landmark(3,950)==77);
+    static_assert(!Radio::Landmark(3,1483) && !Radio::Landmark(1,1463));
     SirenPlayback fallback;
     if (render(fallback,10)!=0) return 1;
     fallback.Set(1,0);
     if (render(fallback,50)<.02f) return 2;
     // Optional integration run with the player's gamedata/audio directory.
+    if (argc==3 && std::string_view(argv[2])=="--mountains") {
+        for (auto track : {"tr01","trk003"}) {
+            int const index=Radio::TrackIndex(track);
+            unsigned previous=0, checks=0;
+            for (unsigned row=0;row<1500;++row) {
+                unsigned const place=Radio::Landmark(index,row);
+                if (place==previous) continue;
+                previous=place;
+                if (!place) continue;
+                SirenPlayback player;
+                auto &radio=player.radio;
+                radio.Load(argv[1],track);
+                for (unsigned unit=0;unit<3;++unit) {
+                    unsigned mask=(1u<<(unit+1))-1;
+                    radio.Update(12.f,unit,60,150,0,false,mask,false,false,mask,row);
+                    if (radio.PlaceReports()!=unit+1 || render(player,1100)<.02f) {
+                        std::cerr<<track<<" row "<<row<<" unit "<<unit<<" clip "<<place<<" failed\n";
+                        return 52;
+                    }
+                    ++checks;
+                }
+            }
+            std::cout<<track<<" landmark checks "<<checks<<"\n";
+            if (checks<15) return 53;
+        }
+        return 0;
+    }
     if(argc!=2) return 0;
     std::filesystem::path root(argv[1]);
     for (auto track:{"tr00","tr02","trk002","tr07"}) {

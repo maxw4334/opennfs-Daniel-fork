@@ -63,5 +63,19 @@ int main() {
         for (int i = 0; i < 30; ++i) o = chase.Update(.1f, car, {{0, 0, 2000}});
         if (o.target[0] != 0) return 12;
     }
+    // Player arrives just as the rival chase reaches its distance limit.
+    {
+        PursuitDirector chase(1,2);
+        std::vector<PursuitDirector::Car> cars{{{0,0,1540},160},{{0,0,20},120}};
+        if (chase.Update(.1f,cars,{{0,0,0}}).target[0]!=1) return 13;
+        if (chase.Update(.1f,cars,{{0,0,1520}}).target[0]!=0) return 14;
+        cars[0].position.z=1900;
+        if (chase.Update(.1f,cars,{{0,0,1700}}).target[0]!=0) return 15;
+        // Close pressure survives the new distance limit, but a gap ends it.
+        cars[0].position.z=3150;
+        if (chase.Update(.1f,cars,{{0,0,3120}}).target[0]!=0) return 16;
+        cars[0].position.z=3300;
+        if (chase.Update(.1f,cars,{{0,0,3120}}).target[0]!=-1) return 17;
+    }
     std::cout << "Pursuit rules: per-racer chase, tickets, arrest, break-off\n";
 }

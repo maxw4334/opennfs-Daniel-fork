@@ -111,6 +111,24 @@ namespace OpenNFS::NFS3 {
                 if (row>=232 && row<264) return 66; // Crystal Lake sign, 150
                 if (row>=488 && row<568) return 69; // Main Street storefronts, 52
             }
+            // PC COL rows, including short approaches to the physical features.
+            if (track==1) {
+                if (row>=192 && row<324) return 76; // divided highway
+                if (row>=583 && row<654) return 79; // tight reversal near row 620
+                if (row>=677 && row<740) return 81; // series of rock arches
+                if (row>=1092 && row<1237) return 78; // Redrock tunnel
+                if ((row>=1390 && row<1463) || row<120) return 73; // Redrock
+            }
+            if (track==3) {
+                if (row>=136 && row<215) return 67; // cliffside climb
+                if (row>=343 && row<401) return 74; // hairpins
+                if (row>=576 && row<651) return 72; // old tunnel
+                if (row>=804 && row<837) return 71; // open tunnel
+                if (row>=929 && row<988) return 77; // broken tunnel
+                if (row>=1140 && row<1244) return 74; // downhill hairpins
+                if (row>=1260 && row<1370) return 76; // Rocky Pass highway
+                if ((row>=1370 && row<1483) || row<100) return 66; // Rocky Pass
+            }
             if (track==2) {
                 // Contact is sampled before the officer speaks. Include approaches
                 // to signs and portals, without moving the report after it is queued.

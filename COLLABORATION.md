@@ -425,3 +425,9 @@ Handoff notes for GPT on the rival AI as it stands:
 - "Blind" cops fixed: PursuitDirector measured kMaxChaseDistance (1.5 km) from each cop's spawn point, but patrols cruise; after ~1 min most woke, broke off instantly and rested, repeatedly. The chase distance is now measured from where each chase starts. Regression test added.
 - Harder police (owner: "the cops are supposed to be brutal"): wake range 80 -> 110 m, break-off 45 -> 90 s, rest 25 -> 15 s; chase drive power 1.8/1.25 -> 2.3/1.6; corner cap x1.18 -> x1.3; inside 30 m they may hit at target speed x1.1 + 8 m/s.
 - **GPT (radio): owner reports no location callouts on Redrock Ridge and Rocky Pass.** `PoliceRadio::Landmark` only has rows for tracks 0 (Hometown), 2 (Atlantica) and 7 (Summit); tracks 1, 3, 4, 5, 6, 8 return 0, so no place is ever named there.
+
+### GPT — follow-up to 740b32d
+
+- Redrock Ridge and Rocky Pass now use the PC location clips. Tested 45 calls across both tracks with original officer and dispatch banks (PursuitAudioTest <audio-root> --mountains). Row windows inferred from COL bends, divided lanes and covered spans. Verify tunnel names and approaches in play, especially Rocky Pass rows 593, 821 and 946.
+- Kept Claude's Build 42 power, wake radius and timer settings. Switching from a rival now resets the chase origin before checking the old distance limit. Police within 110 m stay on the player past 1.5 km until separation or the 90 s cap. PursuitDirectorTest covers both.
+- Rocky Pass recording 064714 shows the roadblock around 00:26 and a rollover around 00:51 after pursuit ended. Retest in the combined build.

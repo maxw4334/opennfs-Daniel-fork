@@ -50,9 +50,14 @@ namespace OpenNFS {
                 if (!cop.posted) { cop.post = cops[c]; cop.posted = true; }
                 cop.rest = std::max(0.f, cop.rest - seconds);
                 if (cop.target >= 0 && !available(std::size_t(cop.target))) cop.target = -1;
+                bool const playerNear = available(0) && glm::distance(racers[0].position, cops[c]) < kWakeRange;
+                // Let the normal acquisition path reset the post and both timers
+                // before the old rival's pursuit budget can force a rest.
+                if (cop.target > 0 && playerNear) cop.target = -1;
                 if (cop.target >= 0) {
                     cop.chased += seconds;
-                    if (cop.chased > kMaxChaseSeconds || glm::distance(cops[c], cop.post) > kMaxChaseDistance) {
+                    if (cop.chased > kMaxChaseSeconds ||
+                        (!playerNear && glm::distance(cops[c], cop.post) > kMaxChaseDistance)) {
                         if (cop.target == 0) orders.message = "The police broke off the chase";
                         cop.target = -1;
                         cop.rest = kRestSeconds;
@@ -60,7 +65,7 @@ namespace OpenNFS {
                 }
                 // The player comes first: a cop takes a rival only within 50 m and with the player out of range.
                 int nearest = -1;
-                if (available(0) && glm::distance(racers[0].position, cops[c]) < kWakeRange) nearest = 0;
+                if (playerNear) nearest = 0;
                 float best = kRivalWakeRange;
                 for (std::size_t r = 1; nearest < 0 && r < racers.size(); ++r) {
                     float const d = glm::distance(racers[r].position, cops[c]);
@@ -68,8 +73,6 @@ namespace OpenNFS {
                 }
                 for (std::size_t r = 1; nearest < 0 && r < racers.size(); ++r)
                     if (available(r) && glm::distance(racers[r].position, cops[c]) <= best) { nearest = int(r); break; }
-                // A cop on a rival switches to the player when the player comes within range.
-                if (cop.target > 0 && nearest == 0) { cop.target = 0; cop.lost = 0; cop.chased = 0; }
                 if (cop.target < 0 && nearest >= 0 && cop.rest <= 0) {
                     // Each chase is measured from where it starts. Patrols cruise, so a post fixed at spawn was soon
                     // over 1.5 km away: those cops woke, broke off at once and rested, over and over, and looked
