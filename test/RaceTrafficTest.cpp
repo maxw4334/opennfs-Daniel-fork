@@ -89,6 +89,11 @@ int main() {
             wide[i].right = {0,0,-1};
         }
         CHECK(TrackFollowingDriver(1.f).Decide(fast).controls.brake);
+        fast.chaseTarget = glm::vec3(0,0,100);
+        fast.chaseVelocity = glm::vec3(0,0,60);
+        CHECK(*TrackFollowingDriver(1.f).Decide(fast).controls.brakeAxis == 0);
+        fast.usePursuitBrakePlan = true;
+        CHECK(*TrackFollowingDriver(1.f).Decide(fast).controls.brakeAxis > 0);
     }
 
     // Feed steering and pedals back through a simple bicycle model at 32 Hz.

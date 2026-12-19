@@ -39,6 +39,7 @@ namespace OpenNFS {
         std::optional<glm::vec3> chaseTarget;
         glm::vec3 chaseVelocity{};
         int chaseRole{};  // 0 aggressor, 1 blocker, 2+ flank, -1 tail only
+        bool usePursuitBrakePlan{}; // opt in for forward pursuit only
     };
     struct DriverDecision {
         VehicleControls controls;
@@ -193,7 +194,9 @@ namespace OpenNFS {
             // The local samples cannot see a hairpin beyond 88 m. Propagate
             // braking requirements around the circuit, leaving acceleration
             // to the car's own drivetrain. Each driver owns its own plan.
-            if (rival && count >= 16) {
+            bool const pursuitPlan = racing && view.chaseTarget && view.usePursuitBrakePlan &&
+                                     glm::dot(delta, facing) > 1.f;
+            if ((rival || pursuitPlan) && count >= 16) {
                 if (m_brakePlan.size() != count || m_planGrip != LateralAcceleration || m_planBrake != BrakingAcceleration)
                     BuildBrakePlan(view.road, LateralAcceleration, BrakingAcceleration);
                 float const limit = glm::mix(m_brakePlan[row], m_brakePlan[(row + 1) % count], fraction);

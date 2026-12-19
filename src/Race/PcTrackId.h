@@ -2,17 +2,46 @@
 #include <string_view>
 
 namespace OpenNFS::NFS3 {
-    // The PC loader stores tr02 in name and trk002 in tag.
+    // Folder tag, FRD basename, legacy folder and menu label, in PC track order.
+    struct PcRegion {
+        std::string_view tag, name, folder, label;
+        unsigned patrol, radio;
+    };
+    inline constexpr PcRegion PcRegions[]{
+        {"trk000","tr00","hometown","hometown",0,0},
+        {"trk001","tr01","redrock","redrockridge",2,1},
+        {"trk002","tr02","atlantic","atlantica",3,2},
+        {"trk003","tr03","rockypas","rockypass",4,3},
+        {"trk004","tr04","country","countrywoods",0,0},
+        {"trk005","tr05","lostcany","lostcanyons",2,1},
+        {"trk006","tr06","aquatica","aquatica",3,2},
+        {"trk007","tr07","summit","thesummit",4,3},
+        {"trk008","tr08","empire","empirecity",0,8},
+    };
+
     constexpr int PcTrackIndex(std::string_view track) {
-        if ((track.size()==6 && track.starts_with("trk00")) ||
-            (track.size()==4 && track.starts_with("tr0"))) {
-            if (track.back()>='0' && track.back()<='8') return track.back()-'0';
+        char key[32]{};
+        unsigned count = 0;
+        for (char c : track) {
+            if (c == ' ' || c == '_' || c == '-') continue;
+            if (count == sizeof(key)) return -1;
+            key[count++] = c >= 'A' && c <= 'Z' ? char(c + 'a' - 'A') : c;
+        }
+        auto const id = std::string_view(key, count);
+        for (int i = 0; i < 9; ++i) {
+            auto const &r = PcRegions[i];
+            if (id == r.tag || id == r.name || id == r.folder || id == r.label) return i;
         }
         return -1;
     }
+    constexpr int ResolvePcTrack(std::string_view tag, std::string_view name) {
+        int const index = PcTrackIndex(tag);
+        return index < 0 ? PcTrackIndex(name) : index;
+    }
+    constexpr PcRegion const &RegionOrDefault(int index) {
+        return PcRegions[index >= 0 && index < 9 ? index : 0];
+    }
     constexpr unsigned PatrolSlot(std::string_view track) {
-        constexpr unsigned slots[]{0,2,3,4};
-        int const index=PcTrackIndex(track);
-        return index<0 ? 0 : slots[index%4];
+        return RegionOrDefault(PcTrackIndex(track)).patrol;
     }
 }

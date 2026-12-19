@@ -147,7 +147,8 @@ namespace OpenNFS {
                 if (m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
                     auto const colour=m_playerAgent->vehicle->vehicleState.colour;
                     m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().tag,
-                                        m_playerAgent->vehicle->assetPath, NFS3::PaintCode(colour.r,colour.g,colour.b));
+                                        m_playerAgent->vehicle->assetPath, NFS3::PaintCode(colour.r,colour.g,colour.b),
+                                        m_track->Assets().name);
                     if (!m_siren->radio.Ready()) LOG(WARNING) << "Incomplete PC police audio banks";
                 }
                 m_sirenOutput = std::make_unique<AudioOutput>(*m_siren, SirenPlayback::OutputRate);

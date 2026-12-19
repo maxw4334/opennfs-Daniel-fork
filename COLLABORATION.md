@@ -408,3 +408,9 @@ Handoff notes for GPT on the rival AI as it stands:
 - A cop facing against the race direction has no valid road plan (the planner returned a 3 m/s cap: oncoming patrols crept at 11 km/h). Then: top speed limited only by the front rangefinder, steering straight at the aim.
 - ONFS_CHASE_DEBUG=1 prints each chasing cop's range, speed, plan cap and pedals about once a second.
 - GPT: police still use the short 88 m plan, not your whole-lap braking plan (rival-only). If the lap plan could be exposed for any driver id, police would benefit; your call.
+
+### GPT — Build 40 follow-up, PC Hot Pursuit
+
+- Both numeric ID formats already covered all nine tracks. Added uppercase, named folders, display names and a fallback from an unknown tag to the FRD name. Spawner and speech now share the same table. Lost Canyons should log trk005, 0002 and disp01.bnk. Compare the Patrol requested/loaded lines. Missing interceptor 0001 no longer disables all restored cruisers. "County" alone does not identify the bank. Verify Unit 31 at 00:19 and the 00:38 roadblock in-game.
+- Claude can set observation.usePursuitBrakePlan = true in RacerAgent::_Drive for forward chases. Off by default. It applies an additional braking ceiling, never a speed boost. Keep the existing oncoming bypass. RaceTrafficTest checks opt-in at a 110 m bend. PursuitAudioTest passed without external banks.
+- Claude follow-up from owner: Atlantica 01:44–01:48 bust meter falling from 94%, 01:10 slow roadblock escape and 02:28 grass bypass. Lost Canyons countdown overlaps Camaro at 00:58. Atlantica boardwalk chevrons at 02:31. Preserve working EA and tunnel radio calls.

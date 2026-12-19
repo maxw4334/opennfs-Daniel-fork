@@ -66,7 +66,7 @@ namespace OpenNFS::NFS3 {
       public:
         std::optional<PcmSample> wail, yelp;
         void Load(std::filesystem::path const &root, std::string const &track,
-                  std::string const &car={}, std::string const &paint="nc") {
+                  std::string const &car={}, std::string const &paint="nc", std::string_view name={}) {
             auto loadDescription=[&](auto const &archive) {
                 try {
                     return ReadDescription(archive,paint,[&](auto const &file) {
@@ -89,9 +89,8 @@ namespace OpenNFS::NFS3 {
             }
             auto dir = root/"speech"/"english";
             Read(dir/"copspch.bnk",0);
-            trackIndex=TrackIndex(track);
-            int index=std::max(0,trackIndex);
-            std::string family = std::to_string(index==8 ? 8 : index%4);
+            trackIndex=ResolvePcTrack(track, name);
+            std::string family = std::to_string(RegionOrDefault(trackIndex).radio);
             // Slot 63 says 180 mph in the Hometown family and 160 elsewhere.
             highestMph = family=="0" ? 180.f : 160.f;
             Read(dir/("disp0"+family+".bnk"), Dispatch);

@@ -26,6 +26,19 @@ int main(int argc, char **argv) {
     static_assert(Radio::TrackIndex("tr02")==2 && Radio::TrackIndex("trk002")==2);
     static_assert(Radio::TrackIndex("tr00")==0 && Radio::TrackIndex("tr07")==7);
     static_assert(Radio::TrackIndex("custom")==-1);
+    static_assert(NFS3::ResolvePcTrack("custom","TR05")==5);
+    static_assert(NFS3::ResolvePcTrack("TRK005","tr00")==5);
+    static_assert(Radio::TrackIndex("Lost Canyons")==5 && Radio::TrackIndex("lostcany")==5);
+    static_assert([] {
+        constexpr unsigned patrol[]{0,2,3,4,0,2,3,4,0}, bank[]{0,1,2,3,0,1,2,3,8};
+        for (int i=0; i<9; ++i) {
+            char tag[]="trk000", name[]="tr00";
+            tag[5]=name[3]=char('0'+i);
+            if (Radio::TrackIndex(tag)!=i || Radio::TrackIndex(name)!=i ||
+                NFS3::PatrolSlot(tag)!=patrol[i] || NFS3::RegionOrDefault(i).radio!=bank[i]) return false;
+        }
+        return true;
+    }());
     std::vector<LibOpenNFS::TrackVRoad> road(10);
     for (int i=0;i<10;++i) {
         auto &r=road[i];
