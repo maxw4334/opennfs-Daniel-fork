@@ -11,7 +11,7 @@ namespace OpenNFS {
     // racer who is slow near a chasing cop. Two busts are tickets; the third is an arrest.
     class PursuitDirector {
       public:
-        static constexpr float kWakeRange = 80.f;
+        static constexpr float kWakeRange = 110.f;
         static constexpr float kLoseRange = 450.f;
         static constexpr float kLoseSeconds = 8.f;
         static constexpr float kBustRange = 14.f;
@@ -23,9 +23,9 @@ namespace OpenNFS {
         static constexpr int kTickets = 2;
         // A cop breaks off after chasing this long or this far from its post, and rests before it
         // will start another chase (owner: cops must give up at some point).
-        static constexpr float kMaxChaseSeconds = 45.f;
+        static constexpr float kMaxChaseSeconds = 90.f;
         static constexpr float kMaxChaseDistance = 1500.f;
-        static constexpr float kRestSeconds = 25.f;
+        static constexpr float kRestSeconds = 15.f;
 
         struct Car { glm::vec3 position{}; float kmh{}; };
         struct Orders {
@@ -71,6 +71,10 @@ namespace OpenNFS {
                 // A cop on a rival switches to the player when the player comes within range.
                 if (cop.target > 0 && nearest == 0) { cop.target = 0; cop.lost = 0; cop.chased = 0; }
                 if (cop.target < 0 && nearest >= 0 && cop.rest <= 0) {
+                    // Each chase is measured from where it starts. Patrols cruise, so a post fixed at spawn was soon
+                    // over 1.5 km away: those cops woke, broke off at once and rested, over and over, and looked
+                    // blind (owner report).
+                    cop.post = cops[c];
                     cop.target = nearest;
                     cop.lost = 0;
                     cop.chased = 0;

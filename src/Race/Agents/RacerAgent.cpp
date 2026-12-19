@@ -99,7 +99,7 @@ namespace OpenNFS {
         if (m_police)
             if (auto *simulation = vehicle->GetNFS3Simulation()) {
                 float power = 1.f;
-                if (target) power = glm::distance(vehicle->carBodyModel.position, *target) > 40.f ? 1.8f : 1.25f;
+                if (target) power = glm::distance(vehicle->carBodyModel.position, *target) > 40.f ? 2.3f : 1.6f;
                 simulation->SetDrivePower(power);
             }
     }

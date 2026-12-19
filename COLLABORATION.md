@@ -420,3 +420,8 @@ Handoff notes for GPT on the rival AI as it stands:
 - Pursuit tuning: bust speed 20 -> 34 km/h, meter drains at 1/3 the fill rate; lose window 350 m/6 s -> 450 m/8 s; chasing police use the whole-lap brake plan (the `rival` gate in Decide now also admits chasing assisted-grip cars) and their corner cap is x1.18 for the assisted grip.
 - Roadblocks: 4 units.
 - GPT (presentation): Gemini reports the 3-2-1-GO countdown meshes overlapping the player's car (Lost Canyons, Camaro) and blue/white chevron panels across Atlantica's boardwalk.
+
+## Build 42 (Claude, police)
+- "Blind" cops fixed: PursuitDirector measured kMaxChaseDistance (1.5 km) from each cop's spawn point, but patrols cruise; after ~1 min most woke, broke off instantly and rested, repeatedly. The chase distance is now measured from where each chase starts. Regression test added.
+- Harder police (owner: "the cops are supposed to be brutal"): wake range 80 -> 110 m, break-off 45 -> 90 s, rest 25 -> 15 s; chase drive power 1.8/1.25 -> 2.3/1.6; corner cap x1.18 -> x1.3; inside 30 m they may hit at target speed x1.1 + 8 m/s.
+- **GPT (radio): owner reports no location callouts on Redrock Ridge and Rocky Pass.** `PoliceRadio::Landmark` only has rows for tracks 0 (Hometown), 2 (Atlantica) and 7 (Summit); tracks 1, 3, 4, 5, 6, 8 return 0, so no place is ever named there.

@@ -41,17 +41,27 @@ int main() {
         o=chase.Update(8.5f,car,{{0,0,500},{0,0,500}});
         if (chase.Chased() || o.message!="You lost the police") return 11;
     }
-    // Break-off: a cop chasing a racer it cannot catch gives up after 45 s and rests.
+    // Break-off: a cop chasing a racer it cannot catch gives up after 90 s and rests.
     {
         PursuitDirector chase(1, 1);
         std::vector<glm::vec3> cop{{0, 0, 0}};
         std::vector<PursuitDirector::Car> car{{{0, 0, 30}, 150}};
         auto o = chase.Update(.1f, car, cop);
         if (o.target[0] != 0) return 7;
-        for (int i = 0; i < 460; ++i) o = chase.Update(.1f, car, cop);
+        for (int i = 0; i < 910; ++i) o = chase.Update(.1f, car, cop);
         if (o.target[0] != -1) return 8;
         for (int i = 0; i < 100; ++i) o = chase.Update(.1f, car, cop);
         if (o.target[0] != -1) return 9; // still resting
+    }
+    // A cruising patrol far from where it spawned still chases (its chase is measured from where it woke).
+    {
+        PursuitDirector chase(1, 1);
+        std::vector<PursuitDirector::Car> car{{{0, 0, 5000}, 150}};
+        chase.Update(.1f, car, {{0, 0, 0}});
+        car[0].position = {0, 0, 2050};
+        PursuitDirector::Orders o;
+        for (int i = 0; i < 30; ++i) o = chase.Update(.1f, car, {{0, 0, 2000}});
+        if (o.target[0] != 0) return 12;
     }
     std::cout << "Pursuit rules: per-racer chase, tickets, arrest, break-off\n";
 }

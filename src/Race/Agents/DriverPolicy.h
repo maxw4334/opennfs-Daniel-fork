@@ -284,7 +284,7 @@ namespace OpenNFS {
                 };
                 // Hard driving that still respects the road: full power up to the road's own corner-speed
                 // plan (desiredSpeed, from the same curvature and braking planner the rivals use), brakes
-                // above it. Inside 25 m of the car a cop may carry a little more than the car it is hitting,
+                // above it. Inside 30 m of the car a cop may carry well over the speed of the car it is hitting,
                 // since that car is already taking the bend at that speed. (Flooring it regardless of the
                 // plan sent cruisers into walls in the owner's captures.)
                 glm::vec3 const roadAim = result.targetPosition;
@@ -296,11 +296,12 @@ namespace OpenNFS {
                 float const sightCap = view.clearance[FrontRay] < RangefinderNoHit ? std::sqrt(2 * BrakingAcceleration * clearance) : topSpeed;
                 // Police run the original's assisted grip (x1.41 lateral), worth ~1.19x the corner speed the
                 // planner assumes; use it so they stay with the car through sweepers.
-                float const gripScale = view.assistedGrip ? 1.18f : 1.f;
+                float const gripScale = view.assistedGrip ? 1.3f : 1.f;
                 float const roadCap = planValid ? desiredSpeed * gripScale : std::min(topSpeed, sightCap);
                 auto flatOut = [&] {
                     float cap = roadCap;
-                    if (range < 25.f) cap = std::max(cap, targetSpeed + 5.f);
+                    // Brutal at contact range: hit the car ~30 km/h faster than it is going.
+                    if (range < 30.f) cap = std::max(cap, targetSpeed * 1.1f + 8.f);
                     controls.throttleAxis = std::clamp((cap - speed) / 2.f, 0.f, 1.f);
                     controls.brakeAxis = std::clamp((speed - cap) / 4.f, 0.f, 1.f);
                     controls.accelerate = false;
