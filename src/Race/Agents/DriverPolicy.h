@@ -251,19 +251,37 @@ namespace OpenNFS {
                     float const aim = std::atan2(2.f * view.wheelbase * side, std::max(glm::dot(to, to), 1.f));
                     controls.steeringAngle = std::clamp(aim * gain, -view.maximumSteer, view.maximumSteer);
                 };
+                // Hard driving that still respects the road: full power up to the road's own corner-speed
+                // plan (desiredSpeed, from the same curvature and braking planner the rivals use), brakes
+                // above it. Inside 25 m of the car a cop may carry a little more than the car it is hitting,
+                // since that car is already taking the bend at that speed. (Flooring it regardless of the
+                // plan sent cruisers into walls in the owner's captures.)
+                glm::vec3 const roadAim = result.targetPosition;
+                float const roadCap = desiredSpeed;
                 auto flatOut = [&] {
-                    controls.throttleAxis = 1.f;
-                    controls.brakeAxis = 0.f;
-                    controls.accelerate = true;
+                    float cap = roadCap;
+                    if (range < 25.f) cap = std::max(cap, targetSpeed + 5.f);
+                    controls.throttleAxis = std::clamp((cap - speed) / 2.f, 0.f, 1.f);
+                    controls.brakeAxis = std::clamp((speed - cap) / 4.f, 0.f, 1.f);
+                    controls.accelerate = false;
                     controls.brake = false;
                     controls.handbrake = false;
+                };
+                // Steer at a point only while the straight line to it runs roughly along the road. Across a
+                // bend (over ~25 degrees off the road path) follow the road path instead, so the cop reaches
+                // the car round the corner, not through the wall on its inside.
+                auto pursue = [&](glm::vec3 point, float gain) {
+                    auto const to = flat(point - view.position), path = flat(roadAim - view.position);
+                    float const lt = glm::length(to), lp = glm::length(path);
+                    bool const acrossBend = lt > 20.f && lp > 1.f && glm::dot(to, path) < std::cos(glm::radians(25.f)) * lt * lp;
+                    steerAt(acrossBend ? roadAim : point, acrossBend ? 1.f : gain);
+                    flatOut();
                 };
                 if (headOn && range < 160.f) {
                     // Oncoming: aim for where the car will be when they meet and slam into it.
                     float const closing = std::max(targetSpeed + speed, 5.f);
                     float const meet = std::clamp(range / closing, 0.f, 2.5f);
-                    steerAt(*view.chaseTarget + targetVelocity * meet, 1.6f);
-                    flatOut();
+                    pursue(*view.chaseTarget + targetVelocity * meet, 1.6f);
                 } else if (glm::dot(toCar, facing) < -3.f && range < 300.f) {
                     // The car is behind (it just went past): handbrake round toward it, then go.
                     float const side = facing.z * toCar.x - facing.x * toCar.z;
@@ -306,17 +324,13 @@ namespace OpenNFS {
                         }
                         else if (view.chaseRole >= 2) aim = lead + targetRight * (-3.2f * sideSign);
                         else aim = lead - targetForward * 9.f;
-                        steerAt(aim, view.chaseRole < 0 ? 1.2f : 1.8f);
-                        flatOut();
+                        pursue(aim, view.chaseRole < 0 ? 1.2f : 1.8f);
                         if (view.chaseRole < 0 && range < 14.f) { controls.throttleAxis = .3f; controls.accelerate = false; }
                     }
                 } else if (range < 160.f && glm::dot(toCar, facing) > 0.f) {
-                    // Closing from behind: drive at the car flat out, past the road's speed plan when the
-                    // road ahead allows.
-                    if (desiredSpeed > speed * .95f || range < 90.f) {
-                        steerAt(*view.chaseTarget + targetVelocity * .4f, 1.2f);
-                        flatOut();
-                    }
+                    // Closing from behind: full plan speed, cutting straight at the car only where the road
+                    // between is straight enough (pursue checks).
+                    pursue(*view.chaseTarget + targetVelocity * .4f, 1.2f);
                 }
             }
             if (view.explicitReverseGear && view.currentGear == Gear::REVERSE)
