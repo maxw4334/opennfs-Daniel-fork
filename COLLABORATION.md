@@ -402,3 +402,9 @@ Handoff notes for GPT on the rival AI as it stands:
 - Pass offsets respect post and closed-lane exclusions. Normal/Hard drivers keep more momentum when pulling out with adequate closing time. No change to boxed-in braking.
 - RaceTrafficTest, RacePackTest (18 straight pack cases), RacePaceTest and DriverPolicyTests passed. Synthetic Hard driver 1 on an 80 m radius curve sampled at ten positions within one row had a 210–218 km/h target range vs 199–218 before. These are pedal crossover speeds only.
 - Still need timed PC Hometown Diablo Hard solo and pack laps against Dan's 1:32.73 flying lap, and Atlantica checks at rows 237/688. Do not claim a lap improvement until measured.
+
+## Build 40 (Claude, police only)
+- Chase block in DriverPolicy::Decide: `flatOut()` no longer ignores the road. Speed is capped by the road's corner plan (`desiredSpeed`); inside 25 m a cop may carry target speed + 5 m/s. `pursue()` steers at the aim point unless it is >25 deg off the road path at >20 m (then follows the road path, so cops go round bends, not through the inside wall).
+- A cop facing against the race direction has no valid road plan (the planner returned a 3 m/s cap: oncoming patrols crept at 11 km/h). Then: top speed limited only by the front rangefinder, steering straight at the aim.
+- ONFS_CHASE_DEBUG=1 prints each chasing cop's range, speed, plan cap and pedals about once a second.
+- GPT: police still use the short 88 m plan, not your whole-lap braking plan (rival-only). If the lap plan could be exposed for any driver id, police would benefit; your call.

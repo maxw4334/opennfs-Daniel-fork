@@ -285,7 +285,13 @@ namespace OpenNFS {
                 // since that car is already taking the bend at that speed. (Flooring it regardless of the
                 // plan sent cruisers into walls in the owner's captures.)
                 glm::vec3 const roadAim = result.targetPosition;
-                float const roadCap = desiredSpeed;
+                // The planner reads the road in the race direction. A cop facing against it (a patrol coming
+                // the other way, or one that has just turned round) gets a path behind it and a 3 m/s cap, so
+                // it crept at 11 km/h (chase trace). Then drive on the clear road ahead instead: top speed,
+                // braking only for what the front rangefinder sees, and steer straight at the aim.
+                bool const planValid = glm::dot(flat(roadAim - view.position), facing) > 1.f;
+                float const sightCap = view.clearance[FrontRay] < RangefinderNoHit ? std::sqrt(2 * BrakingAcceleration * clearance) : topSpeed;
+                float const roadCap = planValid ? desiredSpeed : std::min(topSpeed, sightCap);
                 auto flatOut = [&] {
                     float cap = roadCap;
                     if (range < 25.f) cap = std::max(cap, targetSpeed + 5.f);
@@ -301,7 +307,7 @@ namespace OpenNFS {
                 auto pursue = [&](glm::vec3 point, float gain) {
                     auto const to = flat(point - view.position), path = flat(roadAim - view.position);
                     float const lt = glm::length(to), lp = glm::length(path);
-                    bool const acrossBend = lt > 20.f && lp > 1.f && glm::dot(to, path) < std::cos(glm::radians(25.f)) * lt * lp;
+                    bool const acrossBend = planValid && lt > 20.f && lp > 1.f && glm::dot(to, path) < std::cos(glm::radians(25.f)) * lt * lp;
                     steerAt(acrossBend ? roadAim : point, acrossBend ? 1.f : gain);
                     flatOut();
                 };
@@ -360,6 +366,13 @@ namespace OpenNFS {
                     // between is straight enough (pursue checks).
                     pursue(*view.chaseTarget + targetVelocity * .4f, 1.2f);
                 }
+                // ONFS_CHASE_DEBUG=1: about once a second per chasing cop, range, speeds and pedals.
+                static bool const chaseDebug = std::getenv("ONFS_CHASE_DEBUG") != nullptr;
+                if (chaseDebug && ++m_chaseDebugTick % 64 == 0)
+                    std::printf("chase cop %u role %d range %.0f m ahead %.0f v %.0f plan %.0f target %.0f km/h thr %.2f brk %.2f hb %d\n",
+                                view.driverId, view.chaseRole, range, glm::dot(toCar, facing), speed * 3.6f, roadCap * 3.6f,
+                                targetSpeed * 3.6f, controls.throttleAxis.value_or(-1.f), controls.brakeAxis.value_or(-1.f),
+                                int(controls.handbrake));
             }
             if (view.explicitReverseGear && view.currentGear == Gear::REVERSE)
                 controls.gear = Gear::GEAR_1;
@@ -504,6 +517,7 @@ namespace OpenNFS {
         std::vector<glm::vec3> m_racingLine;
         std::vector<std::uint8_t> m_caution;
         float m_lastSpeed{};
+        unsigned m_chaseDebugTick{};
         float m_skill;
     };
 } // namespace OpenNFS
