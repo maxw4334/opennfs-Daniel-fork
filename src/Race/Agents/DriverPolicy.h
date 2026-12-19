@@ -123,6 +123,7 @@ namespace OpenNFS {
                 if (index < m_racingLine.size()) offset += m_racingLine[index];
                 return offset;
             };
+            bool const rival = racing && !view.chaseTarget;
             auto roadPoint = [&](unsigned index) { return view.road[index].position + lineOffset(index); };
             auto const segment = roadPoint((row + 1) % count) - roadPoint(row);
             float const lengthSquared = glm::dot(segment, segment);
@@ -163,12 +164,18 @@ namespace OpenNFS {
                     float bias = glm::dot(lineOffset(i), glm::normalize(flat(point.right)));
                     low = std::max(low, std::min(0.f, 1.65f - glm::length(point.leftWall) - bias));
                     high = std::min(high, std::max(0.f, glm::length(point.rightWall) - 1.65f - bias));
+                    // Keep a pass on the same side of posts and closed lanes as the planned line.
+                    if (rival && i < m_passBounds.size()) {
+                        low = std::max(low, m_passBounds[i].x);
+                        high = std::min(high, m_passBounds[i].y);
+                    }
                     if (i == result.targetRow) break;
                 }
                 if (glm::length(flat(view.road[row].right)) > .1f) {
                     auto right = glm::normalize(flat(view.road[row].right));
                     auto line = ChooseRaceLine(view.traffic, view.position, glm::normalize(flat(segment)), right,
-                                               glm::dot(view.position - origin, right), 1.35f * trait(5), low, high, speed);
+                                               glm::dot(view.position - origin, right), 1.35f * trait(5), low, high, speed,
+                                               rival ? pace * (.85f + .15f * trait(3)) : 0.f);
                     result.targetPosition += right * line.offset;
                     // Police in pursuit do not queue behind traffic.
                     if (!view.chaseTarget) trafficLimit = line.speedLimit;
@@ -183,6 +190,15 @@ namespace OpenNFS {
             float const reserve = view.driverId ? .012f * (1.f + trait(8)) : 0.f;
             float const straight = std::min(1.f, .88f + .12f * m_skill + .05f * pace);
             float desiredSpeed = std::min(topSpeed * (straight - reserve), trafficLimit);
+            // The local samples cannot see a hairpin beyond 88 m. Propagate
+            // braking requirements around the circuit, leaving acceleration
+            // to the car's own drivetrain. Each driver owns its own plan.
+            if (rival && count >= 16) {
+                if (m_brakePlan.size() != count || m_planGrip != LateralAcceleration || m_planBrake != BrakingAcceleration)
+                    BuildBrakePlan(view.road, LateralAcceleration, BrakingAcceleration);
+                float const limit = glm::mix(m_brakePlan[row], m_brakePlan[(row + 1) % count], fraction);
+                desiredSpeed = std::min(desiredSpeed, std::sqrt(limit));
+            }
             // Plan far enough ahead to brake for a bend before reaching it.
             for (float distance = BendSampleSpacing; distance <= PlanningDistance; distance += BendSampleSpacing) {
                 auto a = flat(sample(distance) - sample(distance - BendSampleSpacing));
@@ -202,6 +218,18 @@ namespace OpenNFS {
                     if (lp > 14.f && lq > 14.f && (p.z*q.x - p.x*q.z) * (a.z*b.x - a.x*b.z) > 0) {
                         float const arc = std::acos(std::clamp(glm::dot(p,q)/(lp*lq), -1.f, 1.f)) / ((lp+lq)*.5f);
                         curvature = std::clamp(arc, curvature * (.85f - .15f * pace), curvature);
+                    }
+                }
+                // The first 8 m sample can straddle a single mesh vertex.
+                // Cross-check it over two typical road rows. Only relax the
+                // limit for a continuing bend, never a reversal or sharp turn.
+                if (rival && pace > 0 && distance == BendSampleSpacing && turn > .025f && turn < .16f) {
+                    auto const mid = sample(12.f);
+                    auto const p = flat(mid - origin), q = flat(sample(24.f) - mid);
+                    float const lp = glm::length(p), lq = glm::length(q);
+                    if (lp > 11.f && lq > 11.f && (p.z*q.x - p.x*q.z) * (a.z*b.x - a.x*b.z) > 0) {
+                        float const arc = std::acos(std::clamp(glm::dot(p,q)/(lp*lq), -1.f, 1.f)) / ((lp+lq)*.5f);
+                        curvature = std::clamp(arc, curvature * (1.f - .22f * pace), curvature);
                     }
                 }
                 unsigned at = row;
@@ -350,6 +378,8 @@ namespace OpenNFS {
         void BuildRacingLine(std::span<LibOpenNFS::TrackVRoad const> road, std::span<glm::vec4 const> obstacles,
                              std::span<std::vector<glm::vec4> const> blockedSpans) {
             std::size_t const n = road.size();
+            m_brakePlan.clear();
+            m_passBounds.clear();
             m_racingLine.assign(n, glm::vec3(0));
             if (n < 16) return;
             constexpr float Margin = 2.6f; // half a car plus room for traffic and errors
@@ -427,8 +457,50 @@ namespace OpenNFS {
                     offset[i] = avoid(i, std::clamp(offset[i] + (target - offset[i]) * .5f, low[i], high[i]));
                 }
             }
-            for (std::size_t i = 0; i < n; ++i) m_racingLine[i] = right[i] * offset[i];
+            m_passBounds.assign(n, glm::vec2(-4.f, 4.f));
+            for (std::size_t i = 0; i < n; ++i) {
+                m_racingLine[i] = right[i] * offset[i];
+                auto &bounds = m_passBounds[i];
+                for (auto const &span : blocked[i]) {
+                    if (span.x >= offset[i]) bounds.y = std::min(bounds.y, span.x - offset[i]);
+                    else if (span.y <= offset[i]) bounds.x = std::max(bounds.x, span.y - offset[i]);
+                    else bounds = glm::vec2(0.f);
+                }
+            }
         }
+        void BuildBrakePlan(std::span<LibOpenNFS::TrackVRoad const> road, float grip, float brake) {
+            auto const n = road.size();
+            m_planGrip = grip;
+            m_planBrake = brake;
+            m_brakePlan.assign(n, 90.f * 90.f);
+            auto point = [&](std::size_t i) {
+                return road[i].position + road[i].drivingLineOffset + m_racingLine[i];
+            };
+            bool const loop = glm::distance(point(0), point(n-1)) < 50.f;
+            for (std::size_t i = 0; i < n; ++i) {
+                if (!loop && (i < 2 || i + 2 >= n)) continue;
+                auto a = point(i) - point((i+n-2)%n);
+                auto b = point((i+2)%n) - point(i);
+                a.y = b.y = 0.f;
+                // Circumcircle through three points tolerates uneven row spacing.
+                float const twiceArea = std::abs(a.x*b.z - a.z*b.x);
+                if (twiceArea < .001f) continue;
+                float const radius = glm::length(a) * glm::length(b) * glm::length(a+b) / (2.f*twiceArea);
+                m_brakePlan[i] = std::min(m_brakePlan[i], 1.12f * grip * radius); // leave mild bends to the finer local samples
+            }
+            // Squared speeds make v^2 = u^2 + 2as linear. The second sweep
+            // carries constraints across the start line on closed circuits.
+            for (int pass = 0; pass < (loop ? 2 : 1); ++pass) {
+                for (std::size_t i = loop ? n : n-1; i-- > 0;) {
+                    auto const next = (i+1)%n;
+                    float const distance = glm::distance(point(i), point(next));
+                    m_brakePlan[i] = std::min(m_brakePlan[i], m_brakePlan[next] + 2.f * brake * distance);
+                }
+            }
+        }
+        float m_planGrip{}, m_planBrake{};
+        std::vector<float> m_brakePlan;
+        std::vector<glm::vec2> m_passBounds;
         std::vector<glm::vec3> m_racingLine;
         std::vector<std::uint8_t> m_caution;
         float m_lastSpeed{};

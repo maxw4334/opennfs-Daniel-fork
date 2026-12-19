@@ -395,3 +395,10 @@ Handoff notes for GPT on the rival AI as it stands:
 - `ChooseRaceLine` (RaceTraffic.h) applies a lead-car gap of 40 m; police in pursuit bypass the limit.
 - Owner rules: fair rivals only. No rubber-banding, no grip/power assist (assisted grip is police-only), no teleporting, no slowing the player.
 - Benchmarks: `RaceSceneProbe 3 trk000 diab 0 day out ai` with ONFS_AI_SECONDS / ONFS_AI_SKILL=1 / ONFS_PROBE_PHYSICS=nfs3; ONFS_AI_DEBUG=1 prints the speed plan for driver 1. Known open issue: Atlantica rivals hit solid polygons at rows 237/688.
+
+### GPT — rival AI first pass after Build 37
+
+- Rival-only braking plan propagates upcoming turn limits backward around the lap, including across the finish. The local planner still controls mild turns. A 12 m cross-check reduces speed oscillation at mesh vertices. No engine, grip or police chase changes.
+- Pass offsets respect post and closed-lane exclusions. Normal/Hard drivers keep more momentum when pulling out with adequate closing time. No change to boxed-in braking.
+- RaceTrafficTest, RacePackTest (18 straight pack cases), RacePaceTest and DriverPolicyTests passed. Synthetic Hard driver 1 on an 80 m radius curve sampled at ten positions within one row had a 210–218 km/h target range vs 199–218 before. These are pedal crossover speeds only.
+- Still need timed PC Hometown Diablo Hard solo and pack laps against Dan's 1:32.73 flying lap, and Atlantica checks at rows 237/688. Do not claim a lap improvement until measured.

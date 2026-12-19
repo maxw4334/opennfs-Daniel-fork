@@ -56,6 +56,41 @@ int main() {
     CHECK(TrackFollowingDriver(.3f).Decide(view).controls.brake);
     CHECK(TrackFollowingDriver(1.f).Decide(view).controls.accelerate);
 
+    // Hard racers retain speed while moving into a clear lane, but must
+    // still brake hard for a stopped car or a closed shoulder.
+    {
+        auto fast = view;
+        fast.explicitReverseGear = true;
+        fast.maximumSpeedKmh = 300;
+        fast.speedKmh = 216;
+        fast.driverId = 1;
+        auto wide = road;
+        wide[3].rightWall.x = 7;
+        wide[3].leftWall.x = -7;
+        fast.road = wide;
+        std::vector<RaceContact> lead{{{0,0,15},60}};
+        fast.traffic = lead;
+        CHECK(*TrackFollowingDriver(1.f).Decide(fast).controls.brakeAxis == 0);
+        lead[0].speed = 0;
+        CHECK(*TrackFollowingDriver(1.f).Decide(fast).controls.brakeAxis == 1);
+        lead[0].speed = 60;
+        std::vector<glm::vec4> posts{{3.5f,0,15,.3f},{-3.5f,0,15,.3f}};
+        fast.obstacles = posts;
+        auto blocked = TrackFollowingDriver(1.f).Decide(fast);
+        CHECK(std::abs(blocked.targetPosition.x) <= 1.01f && blocked.controls.brake);
+
+        fast.obstacles = {};
+        fast.traffic = {};
+        fast.speedKmh = 252;
+        CHECK(TrackFollowingDriver(1.f).Decide(fast).controls.accelerate);
+        // A right angle 110 m away is beyond the 88 m local window.
+        for (unsigned i = 23; i < wide.size(); ++i) {
+            wide[i].position = {5.f*(i-22),0,110};
+            wide[i].right = {0,0,-1};
+        }
+        CHECK(TrackFollowingDriver(1.f).Decide(fast).controls.brake);
+    }
+
     // Feed steering and pedals back through a simple bicycle model at 32 Hz.
     // A complete pass must clear the leader before merging back in.
     road[3].rightWall.x = 7;
