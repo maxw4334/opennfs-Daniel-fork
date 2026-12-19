@@ -193,7 +193,9 @@ namespace OpenNFS {
             // The local samples cannot see a hairpin beyond 88 m. Propagate
             // braking requirements around the circuit, leaving acceleration
             // to the car's own drivetrain. Each driver owns its own plan.
-            if (rival && count >= 16) {
+            // Chasing police (assisted grip) share the whole-lap braking plan so they brake in time for bends
+            // beyond the 88 m local horizon; the chase block then scales the result to their grip. (Claude)
+            if ((rival || (view.chaseTarget && view.assistedGrip)) && count >= 16) {
                 if (m_brakePlan.size() != count || m_planGrip != LateralAcceleration || m_planBrake != BrakingAcceleration)
                     BuildBrakePlan(view.road, LateralAcceleration, BrakingAcceleration);
                 float const limit = glm::mix(m_brakePlan[row], m_brakePlan[(row + 1) % count], fraction);
@@ -291,7 +293,10 @@ namespace OpenNFS {
                 // braking only for what the front rangefinder sees, and steer straight at the aim.
                 bool const planValid = glm::dot(flat(roadAim - view.position), facing) > 1.f;
                 float const sightCap = view.clearance[FrontRay] < RangefinderNoHit ? std::sqrt(2 * BrakingAcceleration * clearance) : topSpeed;
-                float const roadCap = planValid ? desiredSpeed : std::min(topSpeed, sightCap);
+                // Police run the original's assisted grip (x1.41 lateral), worth ~1.19x the corner speed the
+                // planner assumes; use it so they stay with the car through sweepers.
+                float const gripScale = view.assistedGrip ? 1.18f : 1.f;
+                float const roadCap = planValid ? desiredSpeed * gripScale : std::min(topSpeed, sightCap);
                 auto flatOut = [&] {
                     float cap = roadCap;
                     if (range < 25.f) cap = std::max(cap, targetSpeed + 5.f);

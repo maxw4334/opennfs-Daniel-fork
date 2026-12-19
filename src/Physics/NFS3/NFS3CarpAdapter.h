@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 
 #include "NFS3VehicleStep.h"
 #include <Entities/Car.h>
@@ -15,9 +16,15 @@ namespace OpenNFS::NFS3 {
     inline VehicleParameters ParametersFromCarp(LibOpenNFS::Car::PhysicsData const &data,
                                                 Transmission transmission, float inverseYawInertia) {
         VehicleParameters result;
-        auto copy = [](auto const &source, auto &destination) {
-            if (source.size() != destination.size()) throw std::invalid_argument("Incomplete NFS3 CARP array");
-            std::copy(source.begin(), source.end(), destination.begin());
+        int table = 0;
+        auto copy = [&table](auto const &source, auto &destination) {
+            ++table;
+            // The original Eagle Talon pursuit car's torque curve has 42 points (one past the 41 the physics
+            // reads); extra trailing points are ignored. A short table is still rejected.
+            if (source.size() < destination.size())
+                throw std::invalid_argument("Incomplete NFS3 CARP array (table " + std::to_string(table) + ": " +
+                                            std::to_string(source.size()) + " of " + std::to_string(destination.size()) + ")");
+            std::copy(source.begin(), source.begin() + std::ptrdiff_t(destination.size()), destination.begin());
         };
         auto &p = result.powertrain;
         copy(data.torqueCurve, p.torque);

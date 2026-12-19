@@ -188,7 +188,10 @@ namespace OpenNFS {
                          << nfs3.string() << " or discs); using " << (carmodel / "traffic/pursuit").string();
         }
         // Regional slot from the track (GPT's PcTrackId: Crown Victoria, Talon, Falcon EL or Discovery).
-        auto const slot = NFS3::PatrolSlot(m_currentTrack->Assets().tag);
+        auto const &assetsRef = m_currentTrack->Assets();
+        int const trackIndex = NFS3::PcTrackIndex(assetsRef.tag) >= 0 ? NFS3::PcTrackIndex(assetsRef.tag) : NFS3::PcTrackIndex(assetsRef.name);
+        auto const slot = NFS3::PatrolSlot(NFS3::PcTrackIndex(assetsRef.tag) >= 0 ? std::string_view(assetsRef.tag) : std::string_view(assetsRef.name));
+        LOG(INFO) << "Hot Pursuit: track index " << trackIndex << " (tag " << assetsRef.tag << ", name " << assetsRef.name << ") -> slot " << slot;
         int const family = int(slot);
         std::string const regional = pursuitDir + "000" + std::to_string(slot);
         LOG(INFO) << "Hot Pursuit: track " << m_currentTrack->Assets().tag << " (" << m_currentTrack->Assets().name << ") uses " << regional;
@@ -203,7 +206,7 @@ namespace OpenNFS {
         for (std::size_t r = 0; r < road.size(); ++r) length += glm::distance(road[r].position, road[(r + 1) % road.size()].position);
         unsigned const kPatrols = std::clamp(unsigned(length / 900.0), 4u, 12u);
         // Plus three roadblock units: parked until dispatch moves them across the road ahead of a chase.
-        constexpr unsigned kRoadblockUnits = 3; // enough to close a wide road, leaving one car-width gap
+        constexpr unsigned kRoadblockUnits = 4; // four cars close a 20 m road edge to edge (three left 2 m slots between them), leaving one gap
         for (unsigned i = 0; i < kPatrols + kRoadblockUnits; ++i) {
             bool const roadblock = i >= kPatrols;
             std::shared_ptr<Car> car;

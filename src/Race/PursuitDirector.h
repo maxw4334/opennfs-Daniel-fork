@@ -12,10 +12,10 @@ namespace OpenNFS {
     class PursuitDirector {
       public:
         static constexpr float kWakeRange = 80.f;
-        static constexpr float kLoseRange = 350.f;
-        static constexpr float kLoseSeconds = 6.f;
+        static constexpr float kLoseRange = 450.f;
+        static constexpr float kLoseSeconds = 8.f;
         static constexpr float kBustRange = 14.f;
-        static constexpr float kBustSpeed = 20.f;      // km/h
+        static constexpr float kBustSpeed = 34.f;      // km/h: under ~21 mph beside a cop counts as pulled over
         static constexpr float kBustSeconds = 2.f;
         static constexpr float kRivalBustSeconds = 4.f;  // rivals are worth less of the police's time
         static constexpr float kRivalWakeRange = 50.f;
@@ -102,7 +102,9 @@ namespace OpenNFS {
                 for (std::size_t c = 0; c < cops.size() && c < m_cops.size(); ++c)
                     if (m_cops[c].target == int(r)) nearest = std::min(nearest, glm::distance(racers[r].position, cops[c]));
                 bool const cornered = nearest < kBustRange && racers[r].kmh < kBustSpeed;
-                racer.bust = cornered ? racer.bust + seconds : std::max(0.f, racer.bust - seconds);
+                // Breaking away drains the meter at a third of the rate it fills: a car that crawls off at 25 mph from
+                // 94% (owner capture) is still nearly caught if the cop closes again.
+                racer.bust = cornered ? racer.bust + seconds : std::max(0.f, racer.bust - seconds / 3.f);
                 if (racer.bust < (r == 0 ? kBustSeconds : kRivalBustSeconds)) continue;
                 racer.bust = 0;
                 ++racer.busts;

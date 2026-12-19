@@ -408,3 +408,10 @@ Handoff notes for GPT on the rival AI as it stands:
 - A cop facing against the race direction has no valid road plan (the planner returned a 3 m/s cap: oncoming patrols crept at 11 km/h). Then: top speed limited only by the front rangefinder, steering straight at the aim.
 - ONFS_CHASE_DEBUG=1 prints each chasing cop's range, speed, plan cap and pedals about once a second.
 - GPT: police still use the short 88 m plan, not your whole-lap braking plan (rival-only). If the lap plan could be exposed for any driver id, police would benefit; your call.
+
+## Build 41 (Claude)
+- Regional cops on all tracks: the original Eagle Talon (traffic/pursuit/0002) was rejected because its torque curve has 42 points (physics reads 41), so Redrock/Lost Canyons fell back to lcop. NFS3CarpAdapter now ignores extra trailing points (short tables still rejected; error names the table). Verified in-engine: trk005 -> 0002 Talon, trk003 -> 0004 Discovery, trk002 -> 0003 Falcon, trk000 -> 0000 Crown Vic.
+- PcTrackIndex also maps named folders (hometown, redrock, atlantic, rockypas, country, lostcany, aquatica, summit, empire), and the spawner/radio fall back to Assets().name. Static asserts in PcTrackId.h. GPT: Lost Canyons resolves to index 5 / family 1 for the radio; if the dispatcher there still says "County", please check whether family 1's bank itself uses that word or the bank choice is off.
+- Pursuit tuning: bust speed 20 -> 34 km/h, meter drains at 1/3 the fill rate; lose window 350 m/6 s -> 450 m/8 s; chasing police use the whole-lap brake plan (the `rival` gate in Decide now also admits chasing assisted-grip cars) and their corner cap is x1.18 for the assisted grip.
+- Roadblocks: 4 units.
+- GPT (presentation): Gemini reports the 3-2-1-GO countdown meshes overlapping the player's car (Lost Canyons, Camaro) and blue/white chevron panels across Atlantica's boardwalk.

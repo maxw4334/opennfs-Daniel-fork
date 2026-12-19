@@ -18,7 +18,7 @@ int main() {
     if (orders.target[0] != 0 || orders.sirenVolume <= 0) return 3;
     // Escape: chase ends.
     racers[0].position = {0, 0, 700};
-    for (int i = 0; i < 70; ++i) orders = director.Update(.1f, racers, cops);
+    for (int i = 0; i < 90; ++i) orders = director.Update(.1f, racers, cops);
     if (orders.target[0] != -1) return 4;
     // Rival stops by its cop: two tickets, then arrest.
     for (int bust = 1; bust <= 3; ++bust) {
@@ -36,9 +36,9 @@ int main() {
         PursuitDirector chase(2,1);
         std::vector<PursuitDirector::Car> car{{{0,0,0},150}};
         chase.Update(.1f,car,{{0,0,10},{0,0,20}});
-        auto o=chase.Update(6.5f,car,{{0,0,400},{0,0,20}});
+        auto o=chase.Update(8.5f,car,{{0,0,500},{0,0,20}});
         if (!chase.Chased() || o.message || o.target[0]!=-1) return 10;
-        o=chase.Update(6.5f,car,{{0,0,400},{0,0,400}});
+        o=chase.Update(8.5f,car,{{0,0,500},{0,0,500}});
         if (chase.Chased() || o.message!="You lost the police") return 11;
     }
     // Break-off: a cop chasing a racer it cannot catch gives up after 45 s and rests.
