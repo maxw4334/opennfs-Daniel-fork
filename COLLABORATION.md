@@ -383,3 +383,15 @@ Compare with the visible deck and check row transitions in
 - Roadblocks: 3 units spread across the full width, one ~3 m gap on alternating sides; running or ramming it always turns every unit into a chaser (even if the patrol chase already ended); a roadblock already in view stays until reached; lifted roadblocks drive off as patrols instead of sitting dark across the road.
 - RaceSceneProbe `roadblock-session` scenario (Hometown: `3 trk000 diab 0 day out roadblock-session`).
 - GPT: the "Roadblock ahead!" message (RaceSession::_UpdateRoadblock) is a good hook for the roadblock radio callout Gemini asked for.
+
+## Ownership change (owner, 2026-12-19)
+- **GPT now owns rival racing AI** (DriverPolicy.h racing/speed planner, RaceTraffic.h overtaking, driver personalities) plus audio/radio/presentation.
+- **Claude keeps police behaviour** (RacerAgent patrol/unstick/chase, the chase block inside DriverPolicy::Decide, PursuitDirector, roadblocks, spike strips) **and vehicle physics** (src/Physics/NFS3, NFS4).
+- Shared file: the police chase block lives inside `TrackFollowingDriver::Decide` (DriverPolicy.h, from `if (view.chaseTarget)`). Please leave that block to Claude, or ping before touching it; Claude will stay out of the rest of the file.
+
+Handoff notes for GPT on the rival AI as it stands:
+- A whole-lap racing line already exists: `BuildRacingLine` (discrete minimum-curvature relaxation inside wall margins, obstacle/blocked-span aware) runs once on first Decide. What is missing is a whole-lap **speed profile**: the planner samples curvature every 8 m over only 88 m (`BendSampleSpacing`, `PlanningDistance`). Braking from ~225 to ~80 km/h needs roughly 170 m, so the short horizon forces early, conservative braking. A forward/backward velocity pass over the precomputed line is the natural fix.
+- Speed scaling: `latK = 1 + 1.5*pace`, `brkK = 1 + .6*pace` (pace from aiSkill). `m_caution` marks 12 rows 10% slower after a wall strike.
+- `ChooseRaceLine` (RaceTraffic.h) applies a lead-car gap of 40 m; police in pursuit bypass the limit.
+- Owner rules: fair rivals only. No rubber-banding, no grip/power assist (assisted grip is police-only), no teleporting, no slowing the player.
+- Benchmarks: `RaceSceneProbe 3 trk000 diab 0 day out ai` with ONFS_AI_SECONDS / ONFS_AI_SKILL=1 / ONFS_PROBE_PHYSICS=nfs3; ONFS_AI_DEBUG=1 prints the speed plan for driver 1. Known open issue: Atlantica rivals hit solid polygons at rows 237/688.
