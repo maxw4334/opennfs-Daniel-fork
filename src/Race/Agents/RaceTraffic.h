@@ -17,7 +17,8 @@ namespace OpenNFS {
 
     // All lateral distances are relative to the authored driving line.
     inline RaceLine ChooseRaceLine(std::span<RaceContact const> field, glm::vec3 position, glm::vec3 forward,
-                                   glm::vec3 right, float current, float preferred, float low, float high, float speed) {
+                                   glm::vec3 right, float current, float preferred, float low, float high, float speed,
+                                   float commitment = 0.f) {
         constexpr float separation = 3.f;
         float target = std::clamp(preferred, low, high);
         float gap = 40.f, leadOffset = 0.f, leadSpeed = 0.f;
@@ -63,6 +64,11 @@ namespace OpenNFS {
             }
             if (std::abs(current - leadOffset) < 2.5f) {
                 float headway = std::abs(target - leadOffset) >= separation ? .22f : .38f;
+                // Once a clear passing lane is selected, preserve momentum if
+                // there is time to move across. Keep normal braking for a fast approach.
+                float const closing = std::max(0.f, speed - leadSpeed);
+                if (!alongside && std::abs(target - leadOffset) >= separation && gap > 9.f + closing * 1.4f)
+                    headway -= .10f * commitment;
                 limit = std::max(0.f, leadSpeed + (gap - 5.f - headway * speed) * .85f);
             }
         }
