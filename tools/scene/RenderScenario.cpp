@@ -275,6 +275,14 @@ namespace OpenNFS::Tools {
                     if (!std::isfinite(matrix[column][row]))
                         throw std::runtime_error("Invalid overhead-light shadow matrix");
         Renderer renderer(window, logger, {}, track, physics.debugDrawer);
+        if (auto const *ahead = std::getenv("ONFS_PROBE_STRIP")) {
+            // A spike strip that many road rows ahead of the first car; negative: open on the left.
+            auto const &road = track->Assets().virtualRoad;
+            int const rows = std::atoi(ahead);
+            auto const strip = LaySpikeStrip(road, unsigned(racers.front()->RoadRow() + std::abs(rows)) % unsigned(road.size()), rows < 0);
+            renderer.SetSpikeStrip(strip);
+            std::cout << "Spike strip " << (strip ? strip->Length() : 0.f) << " m, " << (strip ? strip->opening : 0.f) << " m open on the " << (rows < 0 ? "left" : "right") << "\n";
+        }
         ParamData parameters;
         parameters.drawMinimap = !options.mode.empty();
         if (!options.mode.empty() && !cameraProbe && !gridProbe && !grazingProbe && !textureProbe && !particleProbe)

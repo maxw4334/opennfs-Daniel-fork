@@ -23,6 +23,7 @@
 #include "../Race/NFS3/RaceStartSequence.h"
 #include "ShadowMapRenderer.h"
 #include "SkidMarkRenderer.h"
+#include "SpikeStripRenderer.h"
 #include "SkyRenderer.h"
 #include "TrackRenderer.h"
 #include "WeatherRenderer.h"
@@ -65,6 +66,7 @@ namespace OpenNFS {
         [[nodiscard]] uint32_t GetCameraTargetVehicleID() const;
         [[nodiscard]] std::span<NFS3::RainDropSound const> WeatherSounds() const { return m_weatherSounds; }
         [[nodiscard]] int RainIntensity() const { return m_rainIntensity; }
+        void SetSpikeStrip(std::optional<SpikeStrip> const &strip) { m_spikeStripRenderer.Set(strip); }
         static void NewFrame();
         static void EndFrame();
         // Show the finished frame: through the HDR swap chain when it is in use, else an ordinary buffer swap.
@@ -111,6 +113,7 @@ namespace OpenNFS {
         GfxTextRenderer m_gfxTextRenderer;
         VehicleParticleRenderer m_particleRenderer;
         SkidMarkRenderer m_skidMarkRenderer;
+        SpikeStripRenderer m_spikeStripRenderer;
         WeatherRenderer m_weatherRenderer;
         std::unique_ptr<NFS3::WeatherSystem> m_weather;
         glm::vec3 m_weatherCamera{};

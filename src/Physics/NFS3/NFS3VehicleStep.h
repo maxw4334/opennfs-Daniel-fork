@@ -59,6 +59,8 @@ namespace OpenNFS::NFS3 {
         // Police only, in pursuit: pulled up to this forward speed (m/s) whatever the engine and gears allow, gaining
         // at most pursuitGain m/s2. 0 leaves the car alone.
         float pursuitSpeed{}, pursuitGain{};
+        // Spiked tyres: little grip and no more than a crawl until they are changed.
+        bool flatTyres{};
     };
 
     struct DriverInput {

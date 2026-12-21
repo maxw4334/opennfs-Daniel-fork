@@ -304,6 +304,9 @@ namespace OpenNFS {
                           std::span<RaceFieldEntry const> field, VehicleParticles const *particles) {
         bool newAssetSelected = false;
         m_numRacers = racers.size();
+        // Race rules checked by their log alone (tools, ONFS_NO_DRAW=1): software drawing is 20 times slower than play.
+        static bool const undrawn = std::getenv("ONFS_NO_DRAW") != nullptr;
+        if (undrawn) return false;
         _UpdateFog(activeCamera,userParams.drawSkydome,userParams.highStakesFogMode,cameraContact);
 
         // Perform frustum culling to get visible entities, from perspective of active camera
@@ -390,6 +393,7 @@ namespace OpenNFS {
             m_skidMarkRenderer.RenderOriginal(activeCamera, skidMarkSystem->OriginalBlocks(),m_fog);
         }
 
+        m_spikeStripRenderer.Render(activeCamera, m_fog);
         m_debugRenderer.Render(activeCamera);
 
         // Render the Car and racers with CSM shadows
@@ -500,6 +504,7 @@ namespace OpenNFS {
                                            skidMarkSystem->GetFadeStart(), m_fog);
                 m_skidMarkRenderer.RenderOriginal(mirror, skidMarkSystem->OriginalBlocks(), m_fog);
             }
+            m_spikeStripRenderer.Render(mirror, m_fog);
             // The mirror is mounted on the player; do not draw its own body across the view.
             for (size_t i = 1; i < racers.size(); ++i)
                 m_carRenderer.Render(racers[i]->vehicle, mirror, rearVisible.lights,

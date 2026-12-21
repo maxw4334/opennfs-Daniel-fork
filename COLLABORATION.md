@@ -454,3 +454,14 @@ Handoff notes for GPT on the rival AI as it stands:
 - **Night**: scene light and headlights live in one uniform block (`SceneUniforms`, binding 0). New world shaders should use `NightTone` / `HeadlightContribution` from `ShaderPreamble.h`.
 - **Radio (GPT's area)**: `PoliceRadio::Rival` adds one call when a rival's chase starts and one when the driver is caught, only into silence. The player's calls are unchanged. Hot Pursuit fields use `SelectPursuitRoster`: each racer in a different make and paint.
 - **Next, Claude**: roadblocks requested and approved over the radio before units set up, then spike strips. The lines are in the original banks: officer 51/52 request a roadblock, 53/54 set, 55/56 request a spike strip, 57 deployed, 58 left, 59 right, 49 missed the strip, 50 ran the roadblock; dispatcher 52/53 approve a strip, 54/55 deployed, 58/59 approve a roadblock, 60 set up. After that: playing as the police.
+
+### Claude — build 45: roadblocks and spike strips by radio
+
+- `Race/PursuitSupport.h`: officer asks (9 s into an unbroken chase) → dispatch approves → units set up 700–1100 m ahead
+  → outcome → 25 s rest. Survives a ticket; dropped after 15 s without a chase. Made to be shared with a police player.
+- `SpikeStrip` in the same header: one side of the road, at least 3.6 m / 40% open, one unit parked behind it. It bursts
+  rivals' tyres too: 60% grip and a drag down to 45 km/h for 11 s (`NFS3Simulation::SetFlatTyres`). GPT: rivals do not
+  steer round strips yet; that is your side if you want it.
+- Units that ticket the player stay behind for 20 s and back off if they are nose to nose with the player.
+- `chase-session` in RaceSceneProbe drives a whole Hot Pursuit without drawing (`ONFS_NO_DRAW=1 ONFS_NULL_AUDIO=1
+  ONFS_PROBE_SMALL=1 ONFS_SESSION_SECONDS=180`, `ONFS_SUPPORT_FIRST=0..3`), about 3 minutes of play in 8 s.

@@ -64,8 +64,7 @@ namespace OpenNFS {
 
     // Of the rows in the next few hundred metres, take the straightest, most level one of ordinary width.
     template<class Road, class Usable>
-    std::optional<RoadblockPlan> PlanRoadblock(Road const &road, std::span<double const> distances, unsigned start, double range,
-                                               std::span<glm::vec2 const> sizes, bool openLeft, Usable usable) {
+    std::optional<unsigned> RoadblockRow(Road const &road, std::span<double const> distances, unsigned start, double range, Usable usable) {
         unsigned const n = unsigned(road.size());
         std::optional<unsigned> best;
         float bestScore = 1e9f;
@@ -83,6 +82,13 @@ namespace OpenNFS {
             travelled += distances[row + 1] - distances[row];
             row = (row + 1) % n;
         }
-        return best ? LayRoadblock(road, *best, sizes, openLeft) : std::nullopt;
+        return best;
+    }
+
+    template<class Road, class Usable>
+    std::optional<RoadblockPlan> PlanRoadblock(Road const &road, std::span<double const> distances, unsigned start, double range,
+                                               std::span<glm::vec2 const> sizes, bool openLeft, Usable usable) {
+        auto const row = RoadblockRow(road, distances, start, range, usable);
+        return row ? LayRoadblock(road, *row, sizes, openLeft) : std::nullopt;
     }
 }

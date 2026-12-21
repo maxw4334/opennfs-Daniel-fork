@@ -20,6 +20,9 @@ namespace OpenNFS {
         static constexpr float kRivalBustSeconds = 4.f;  // rivals are worth less of the police's time
         static constexpr float kRivalWakeRange = 50.f;
         static constexpr float kCooldownSeconds = 8.f; // the ticketed racer is left alone this long
+        // The unit that wrote the ticket stays behind for this long; the next patrol takes over. Without it the same
+        // cars were on a driver again before the first bend, and three tickets came within about a minute.
+        static constexpr float kAfterTicketSeconds = 20.f;
         static constexpr int kTickets = 2;
         // A cop breaks off after chasing this long or this far from its post, and rests before it
         // will start another chase (owner: cops must give up at some point).
@@ -126,7 +129,7 @@ namespace OpenNFS {
                     else if (!orders.message) orders.message = "A rival was ticketed";
                 }
                 for (std::size_t c = 0; c < m_cops.size(); ++c)
-                    if (m_cops[c].target == int(r)) { m_cops[c].target = -1; if (c < orders.target.size()) orders.target[c] = -1; }
+                    if (m_cops[c].target == int(r)) { m_cops[c].target = -1; if (r == 0) m_cops[c].rest = kAfterTicketSeconds; if (c < orders.target.size()) orders.target[c] = -1; }
             }
             if (Chased()) {
                 if (!wasChased) orders.message="Police in pursuit!";
@@ -135,6 +138,8 @@ namespace OpenNFS {
             }
             return orders;
         }
+        // Just ticketed and free to drive off.
+        [[nodiscard]] bool LetGo(std::size_t racer = 0) const { return m_racers.at(racer).cooldown > 0.f; }
         [[nodiscard]] int Tickets(std::size_t racer = 0) const { return std::min(m_racers.at(racer).busts, kTickets); }
         [[nodiscard]] float BustProgress(std::size_t racer = 0) const { return m_racers.at(racer).bust / kBustSeconds; }
         [[nodiscard]] bool Arrested(std::size_t racer = 0) const { return m_racers.at(racer).arrested; }

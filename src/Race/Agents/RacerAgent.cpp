@@ -57,6 +57,19 @@ namespace OpenNFS {
             return;
         }
         if (auto *simulation = vehicle->GetNFS3Simulation(); simulation && m_police) simulation->SetYawAssist(0.f);
+        if (m_police && m_giveWay && !m_chase) {
+            auto const &body = vehicle->GetVehicleRigidBody()->getWorldTransform();
+            auto offset = *m_giveWay - Utils::bulletToGlm(body.getOrigin());
+            offset.y = 0;
+            float const range = glm::length(offset);
+            if (range < 11.f && glm::dot(offset, Utils::bulletToGlm(vehicle->GetVehicle()->getForwardVector())) > .4f * range) {
+                VehicleControls back;
+                back.gear = Gear::REVERSE;
+                back.throttleAxis = .7f;
+                vehicle->ApplyControls(back);
+                return;
+            }
+        }
         if (m_police && _PoliceUnstick(seconds)) return;
         if (m_police && !m_chase) {
             _Patrol();

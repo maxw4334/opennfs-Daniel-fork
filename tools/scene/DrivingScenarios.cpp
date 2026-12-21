@@ -282,6 +282,38 @@ namespace OpenNFS::Tools {
         std::printf("Roadblocks: %zu placed, %d wrong\n", plans.size(), bad);
     }
 
+    // Eight drivers run over spikes at speed: how fast do they slow, do they stay on the road, do they recover?
+    void ReportFlatTyres(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
+        Config::get().race.automaticTransmission = true;
+        Config::get().race.physicsModel = PhysicsModel::NFS3_PC;
+        unsigned const n = unsigned(track->Assets().virtualRoad.size());
+        PhysicsManager physics(track);
+        auto car = CarLoader::LoadCar(NFSVersion::NFS_3, carName);
+        std::vector<std::shared_ptr<RacerAgent>> all;
+        for (unsigned k = 0; k < 8; ++k) {
+            all.push_back(std::make_shared<RacerAgent>(RacerData{"Rival", carName}, car, track, k + 1));
+            physics.RegisterVehicle(all.back()->vehicle);
+            all.back()->ResetToVroad(n * k / 8, 0);
+        }
+        physics.SetNFS3ControlTick([&] { for (auto &e : all) e->Simulate(); });
+        std::vector<uint32_t> blocks;
+        constexpr int Burst = 512 + 64 * 12, Fixed = Burst + 64 * 11;
+        for (int tick = 0; tick < Fixed + 64 * 10; ++tick) {
+            blocks.clear();
+            for (auto &e : all) {
+                if (tick == Burst || tick == Fixed) e->vehicle->GetNFS3Simulation()->SetFlatTyres(tick == Burst);
+                blocks.push_back(e->m_nearestTrackblockID);
+            }
+            if (tick >= Burst && (tick - Burst) % 128 == 0) {
+                std::printf("%+5.1f s:", (tick - Burst) / 64.f);
+                for (auto &e : all) std::printf(" %4.0f", e->vehicle->GetSpeedKmHour());
+                std::printf(" km/h\n");
+            }
+            physics.StepSimulation(1.f / 64, blocks);
+        }
+        physics.SetNFS3ControlTick({});
+    }
+
     // Can a cop catch someone driving well in a fast car? Sixteen cops each chase a point driven round the lap at
     // the pace of a hard-driven Diablo, starting 150 m behind it.
     void ReportPolicePace(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {

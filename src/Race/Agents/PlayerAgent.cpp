@@ -22,6 +22,8 @@ namespace OpenNFS {
             return;
         }
 
+        if (autopilot) { autopilot(); return; }
+
         VehicleControls controls;
         controls.accelerate = m_inputManager.accelerate;
         controls.reverse = m_inputManager.reverse;

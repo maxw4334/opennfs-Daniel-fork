@@ -20,6 +20,7 @@
 #include "../UI/RacePauseMenu.h"
 #include "RacerManager.h"
 #include "PursuitDirector.h"
+#include "PursuitSupport.h"
 #include "../Audio/SirenPlayback.h"
 #include "../Audio/OneShotBank.h"
 #include "SkidMarkSystem.h"
@@ -41,6 +42,8 @@ namespace OpenNFS {
         [[nodiscard]] bool IsFinished() const;
         [[nodiscard]] bool AssetChanged() const;
         [[nodiscard]] int PursuitTickets() const { return m_pursuit ? m_pursuit->Tickets() : -1; }
+        [[nodiscard]] PlayerAgent &Player() { return *m_playerAgent; }
+        [[nodiscard]] std::vector<std::shared_ptr<CarAgent>> const &Racers() const { return m_racerManager.racers; }
         [[nodiscard]] bool Arrested() const { return m_pursuit && m_pursuit->Arrested(); }
         [[nodiscard]] std::optional<RaceResults> Results() const {
             return m_finishing && m_finished ? std::optional{m_results} : std::nullopt;
@@ -91,12 +94,19 @@ namespace OpenNFS {
         std::unique_ptr<OneShotBank> m_radarSound;
         std::unique_ptr<AudioOutput> m_radarOutput;
         float m_radarLevel{}, m_radarTimer{};
-        // Roadblock: up to three parked units placed across the road ahead of a chased player.
+        // Roadblocks and spike strips an officer has asked for, set up on the road ahead of a chased player.
         void _UpdateRoadblock(float deltaTime);
-        float m_chasedSeconds{}, m_roadblockSeconds{}, m_roadblockCooldown{};
+        void _UpdateSpikeStrip(float deltaTime);
+        float m_chasedSeconds{}, m_roadblockSeconds{};
+        PursuitSupport m_support{FirstSupport()}; // not the same order every race
+        static unsigned FirstSupport();
+        std::optional<SpikeStrip> m_strip;
+        std::vector<glm::vec3> m_stripBefore; // each racer's position a frame ago
+        struct FlatTyres { float seconds{}; int tickets{}; };
+        std::vector<FlatTyres> m_flat;
+        int m_nearestChaser{-1}; // patrol unit closest behind the player
         std::optional<unsigned> m_roadblockRow;
-        unsigned m_roadblockCount{};
-        std::size_t m_roadblockUnits{}; // units in the current or last roadblock
+        std::vector<std::size_t> m_roadblockUnits; // racers in the current or last roadblock
         bool m_roadblockWarned{};
         float m_roadblockChase{}; // seconds the breached roadblock's cars keep chasing
         std::unique_ptr<AudioOutput> m_sirenOutput;

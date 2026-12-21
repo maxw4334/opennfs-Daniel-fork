@@ -29,6 +29,8 @@ namespace OpenNFS {
         [[nodiscard]] bool Police() const { return m_police; }
         // role: 0 aggressor (rear corner), 1 blocker (nose), 2+ flank; -1 tail only (rivals).
         void SetChase(std::optional<glm::vec3> target, glm::vec3 velocity = {}, int role = 0);
+        // A unit whose nose is against a driver it has just ticketed backs off so they can leave.
+        void GiveWay(std::optional<glm::vec3> driver) { m_giveWay = driver; }
         [[nodiscard]] bool Chasing() const { return m_chase.has_value(); }
         [[nodiscard]] std::optional<glm::vec3> ChasingPosition() const { return m_chase; }
         // Arrested in Hot Pursuit: pull over and stay stopped for the rest of the race.
@@ -58,7 +60,7 @@ namespace OpenNFS {
         // Identity and tracking
         uint32_t m_racerID = 0;
         bool m_police{}, m_retired{}, m_patrolReverse{};
-        std::optional<glm::vec3> m_chase;
+        std::optional<glm::vec3> m_chase, m_giveWay;
         glm::vec3 m_chaseVelocity{};
         int m_chaseRole{};
         float m_chasePower{1.f}; // engine help while chasing

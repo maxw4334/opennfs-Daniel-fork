@@ -290,6 +290,31 @@ namespace OpenNFS::NFS3 {
             r.pending=0;
             return true;
         }
+        // The original's own request and approval: "Request permission to set up a roadblock", "Go ahead with the
+        // roadblock". Holds back other calls while it is said.
+        void AskSupport(bool strip, int cop) {
+            if (arrested) return;
+            unsigned const id=unsigned(std::max(cop,0))%8, voice=Officer+128*(id%3), turn=serial++%2;
+            Say({voice+16+id,voice+(strip ? 55 : 51)+turn,Dispatch+20+id,Dispatch+(strip ? 52 : 58)+turn});
+            delay=std::max(delay,8.f);
+            horn=false;
+        }
+        // "The spike strip is deployed on the left." / "Roadblock set."
+        void SupportReady(bool strip, bool onLeft, int cop) {
+            if (arrested) return;
+            unsigned const id=unsigned(std::max(cop,0))%8, voice=Officer+128*(id%3), turn=serial++%2;
+            if (strip) Say({voice+16+id,voice+(onLeft ? 58u : 59u)});
+            else Say({voice+16+id,voice+53+turn,Dispatch+60});
+            delay=std::max(delay,4.f);
+        }
+        // "Suspect has run the roadblock." / "The suspect missed the spike strip."
+        void SupportFailed(bool strip, int cop) {
+            if (arrested) return;
+            unsigned const id=unsigned(std::max(cop,0))%8, voice=Officer+128*(id%3);
+            Say({voice+16+id,voice+(strip ? 49u : 50u)});
+            delay=std::max(delay,3.f);
+            ++serial;
+        }
         void Mix(std::span<float> stereo, unsigned rate) noexcept {
             MixSpeech(stereo,rate);
             talking.store(speech.Playing() || gap || cursor<active.count);

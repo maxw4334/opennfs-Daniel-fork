@@ -214,6 +214,25 @@ int main(int argc, char **argv) {
         player.radio.Update(.05f,0,50,177,0,false,1,false,false,1,880);
         if (player.radio.Rival(60,0,-1,false,150,880) || player.radio.Rival(.05f,0,1,false,150,880)) return 34; // the player's call first
     }
+    // Roadblocks and spike strips: asked for, approved and reported in every region and by every officer voice.
+    for (int track=0;track<9;++track)
+        for (int cop=0;cop<3;++cop)
+            for (bool strip : {false,true}) {
+                SirenPlayback player;
+                player.radio.Load(root,"trk00"+std::to_string(track),"diab","rd");
+                auto seconds=[&] {
+                    int blocks=0;
+                    do render(player,1); while (!player.radio.Idle() && ++blocks<2000);
+                    return blocks*.01f;
+                };
+                player.radio.AskSupport(strip,cop);
+                if (player.radio.Idle()) return 40;
+                if (float const t=seconds(); t<3.f || t>12.f) { std::cerr << "ask " << track << ' ' << t << '\n'; return 41; }
+                player.radio.SupportReady(strip,true,cop);
+                if (float const t=seconds(); t<1.5f || t>8.f) { std::cerr << "ready " << track << ' ' << t << '\n'; return 42; }
+                player.radio.SupportFailed(strip,cop);
+                if (float const t=seconds(); t<1.5f || t>8.f) { std::cerr << "failed " << track << ' ' << t << '\n'; return 43; }
+            }
     for(int i=0;i<9;++i) {
         SirenPlayback player;
         player.radio.Load(root,"trk00"+std::to_string(i),i%2 ? "corv" : "diab","bk");

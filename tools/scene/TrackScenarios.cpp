@@ -87,6 +87,10 @@ namespace OpenNFS::Tools {
             ValidateRoadblocks(track, options.carName.c_str());
             return true;
         }
+        if (options.mode == "flat-tyres") {
+            ReportFlatTyres(track, options.carName.c_str());
+            return true;
+        }
         if (options.mode == "police-pace") {
             ReportPolicePace(track, options.carName.c_str());
             return true;

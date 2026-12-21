@@ -111,6 +111,7 @@ namespace OpenNFS::NFS3 {
                                        p.downforceMultiplier, e.weather, e.assistedGrip, e.gripCheat);
         std::array<float, 4> grip{};
         for (unsigned i = 0; i < grip.size(); ++i) grip[i] = s.roadGrip.surface[i] * (-gravity.y * p.lateralGripMultiplier);
+        if (e.flatTyres) for (auto &value : grip) value *= .6f;
         if (std::none_of(grip.begin(), grip.end(), [](float value) { return value > 0; })) return;
         s.loadTransfer = DampLoadTransfer(s.loadTransfer, s.powertrain.wheelspin, e.weather);
         s.tires.slidingWheels = 0;
@@ -161,6 +162,11 @@ namespace OpenNFS::NFS3 {
             motion.localVelocity.x *= .75f;
             motion.localVelocity.z = std::copysign(std::sqrt(std::max(0.f, planar * planar - motion.localVelocity.x * motion.localVelocity.x)),
                                                    motion.localVelocity.z);
+            motion.velocity = ToWorld(motion.localVelocity, e.roadBasis);
+        }
+        if (constexpr float Limp = 12.5f; e.flatTyres && std::abs(motion.localVelocity.z) > Limp) {
+            // The rims dig in: about 0.9 g down to 45 km/h.
+            motion.localVelocity.z = std::copysign(std::max(Limp, std::abs(motion.localVelocity.z) - 9.f * kTickSeconds), motion.localVelocity.z);
             motion.velocity = ToWorld(motion.localVelocity, e.roadBasis);
         }
         if (motion.localVelocity.z > 2.f && motion.localVelocity.z < e.pursuitSpeed && !s.powertrain.handbrake) {

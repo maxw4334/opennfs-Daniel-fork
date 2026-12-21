@@ -54,8 +54,12 @@ namespace OpenNFS::Tools {
     SceneContext::SceneContext(SceneOptions chosen) : options(std::move(chosen)), logger(std::make_shared<Logger>()) {
         try {
             auto &config = Config::get();
-            config.resX = config.windowSizeX = Width;
-            config.resY = config.windowSizeY = Height;
+            // ONFS_PROBE_SMALL=1: a tiny picture, for sessions checked by their log.
+            bool const small = std::getenv("ONFS_PROBE_SMALL") != nullptr;
+            int const width = small ? 160 : Width, height = small ? 90 : Height;
+            config.resX = config.windowSizeX = width;
+            config.resY = config.windowSizeY = height;
+            if (small) config.graphics.shadowSize = 1024;
             config.display.debugOverlay = false;
             config.display.raceHud = true;
             config.race.physicsModel = options.Bullet() || options.explicitCarVersion || LegacyTrack(options.version) ? PhysicsModel::BULLET
@@ -75,7 +79,7 @@ namespace OpenNFS::Tools {
             glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
             glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
             glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-            window = {glfwCreateWindow(Width, Height, "Race scene probe", nullptr, nullptr), glfwDestroyWindow};
+            window = {glfwCreateWindow(width, height, "Race scene probe", nullptr, nullptr), glfwDestroyWindow};
             if (!window)
                 throw std::runtime_error("Hidden GL context failed");
             glfwMakeContextCurrent(window.get());
@@ -95,7 +99,7 @@ namespace OpenNFS::Tools {
             glEnable(GL_DEPTH_TEST);
             glEnable(GL_BLEND);
             glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-            glViewport(0, 0, Width, Height);
+            glViewport(0, 0, width, height);
             ImGui::CreateContext();
             m_imgui = true;
             ImPlot::CreateContext();

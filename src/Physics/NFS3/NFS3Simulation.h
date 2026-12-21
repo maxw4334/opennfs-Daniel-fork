@@ -37,6 +37,8 @@ namespace OpenNFS::NFS3 {
             m_environment.pursuitSpeed = metresPerSecond;
             m_environment.pursuitGain = gain;
         }
+        void SetFlatTyres(bool flat) { m_environment.flatTyres = flat; }
+        [[nodiscard]] bool FlatTyres() const { return m_environment.flatTyres; }
         void DisableAutomaticReverse() { m_parameters.directionAssist = false; }
         void Tick(DriverInput const &input, int requestedGear, bool handbrake);
         // Drained by presentation on the game thread once per frame.

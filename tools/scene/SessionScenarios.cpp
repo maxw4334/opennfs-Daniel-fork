@@ -144,6 +144,55 @@ namespace OpenNFS::Tools {
             }
             throw std::runtime_error("Pursuit session did not reach an arrest");
         }
+        if (!options.mode.empty() && options.mode == "chase-session") {
+            // A whole Hot Pursuit with a good driver in the player's car who sees other cars and goes round them.
+            config.race.hotPursuit = true;
+            config.race.nRacers = 3;
+            config.race.automaticTransmission = true;
+            auto car = CarLoader::LoadCar(carVersion, options.carName.c_str());
+            AssetData assets{carVersion, options.carName.c_str(), version, options.trackName.c_str()};
+            RaceSession session(window, logger, {}, track, car, assets);
+            RacerAgent driver(RacerData{"Driver", options.carName}, car, track, 6);
+            driver.vehicle = car;
+            session.Player().autopilot = [&] {
+                driver.traffic.clear();
+                for (std::size_t i = 1; i < session.Racers().size(); ++i) {
+                    auto const &other = *session.Racers()[i]->vehicle;
+                    if (glm::distance(other.carBodyModel.position, car->carBodyModel.position) < 120.f)
+                        driver.traffic.push_back({other.carBodyModel.position, std::abs(other.GetSpeedKmHour()) / 3.6f});
+                }
+                driver.Simulate(1.f / 60);
+            };
+            int const seconds = std::getenv("ONFS_SESSION_SECONDS") ? std::atoi(std::getenv("ONFS_SESSION_SECONDS")) : 180;
+            float crawling = 0, longest = 0, moved = 0;
+            int jams = 0, frame = 0;
+            for (; frame < 60 * seconds && !session.Arrested(); ++frame) {
+                glfwPollEvents();
+                Renderer::NewFrame();
+                session.Update(1.f / 60);
+                Renderer::EndFrame();
+                float const kmh = std::abs(car->GetSpeedKmHour());
+                moved += kmh / 3.6f / 60.f;
+                crawling = frame > 60 * 12 && kmh < 8.f ? crawling + 1.f / 60 : 0.f;
+                if (crawling > 6.f && crawling <= 6.f + 1.f / 60) { ++jams; std::cout << "JAM at row " << session.Player().RoadRow() << std::endl; }
+                if (crawling > 6.f && frame % 60 == 0) {
+                    auto const &point = track->Assets().virtualRoad[session.Player().RoadRow()];
+                    std::cout << "  jam kmh=" << int(car->GetSpeedKmHour()) << " state=" << int(driver.State()) << " side=" << glm::dot(car->carBodyModel.position - point.position, glm::vec3(point.right))
+                              << " walls=" << -glm::length(point.leftWall) << ".." << glm::length(point.rightWall) << " near:";
+                    for (std::size_t i = 1; i < session.Racers().size(); ++i) {
+                        auto const d = session.Racers()[i]->vehicle->carBodyModel.position - car->carBodyModel.position;
+                        if (glm::length(d) < 12.f) std::cout << " [" << i << " ahead " << glm::dot(d, glm::normalize(glm::vec3(point.forward))) << " side " << glm::dot(d, glm::normalize(glm::vec3(point.right))) << "]";
+                    }
+                    std::cout << std::endl;
+                }
+                longest = std::max(longest, crawling);
+                if (frame % (60 * 10) == 0)
+                    std::cout << "t=" << frame / 60 << " row=" << session.Player().RoadRow() << " km/h=" << int(kmh) << " tickets=" << session.PursuitTickets() << std::endl;
+            }
+            std::cout << "Chase: " << frame / 60 << " s, " << int(moved) << " m, tickets " << session.PursuitTickets() << (session.Arrested() ? " arrested" : "")
+                      << ", jams " << jams << ", longest standstill " << longest << " s" << std::endl;
+            return true;
+        }
         if (!options.mode.empty() && options.mode == "roadblock-session") {
             // Hot Pursuit roadblock: carry the player down the road at ~33 m/s from just behind the first patrol,
             // so it wakes and chases; after 15 s of chase dispatch must place a roadblock across the road, and
@@ -156,7 +205,8 @@ namespace OpenNFS::Tools {
             auto const &road = track->Assets().virtualRoad;
             unsigned row = unsigned((road.size() * 1) / 6 + road.size() / 12 - 30) % road.size();
             float along = 0.f;
-            for (int frame = 0; frame < 60 * 90; ++frame) {
+            int const seconds = std::getenv("ONFS_SESSION_SECONDS") ? std::atoi(std::getenv("ONFS_SESSION_SECONDS")) : 90;
+            for (int frame = 0; frame < 60 * seconds; ++frame) {
                 glfwPollEvents();
                 Renderer::NewFrame();
                 if (frame >= 60 * 10) {

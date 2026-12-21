@@ -1,3 +1,4 @@
+#include <random>
 #include <cstdio>
 #include "../Physics/CollisionMasks.h"
 #include <imgui.h>
@@ -207,6 +208,9 @@ namespace OpenNFS {
                     glm::distance(cops[j - first], cars[std::size_t(target)].position) < mine) ++rank;
             role[i - first] = target == 0 ? rank : -1;
         }
+        m_nearestChaser = -1;
+        for (std::size_t i = 0; i < orders.target.size(); ++i)
+            if (orders.target[i] == 0 && role[i] == 0) m_nearestChaser = int(i);
         for (std::size_t i = first; i < patrolEnd; ++i) {
             auto cop = std::static_pointer_cast<RacerAgent>(racers[i]);
             int const target = orders.target[i - first];
@@ -215,6 +219,7 @@ namespace OpenNFS {
                 auto const v = chased.GetWorldVelocity();
                 cop->SetChase(chased.carBodyModel.position, v, role[i - first]);
             } else cop->SetChase(std::nullopt);
+            cop->GiveWay(racing && m_pursuit->LetGo() ? std::optional(cars.front().position) : std::nullopt);
             cop->vehicle->vehicleState.emergencyLights = racing && target >= 0;
         }
         for (auto const index : orders.arrested)
@@ -275,6 +280,7 @@ namespace OpenNFS {
             m_siren->Set(orders.sirenVolume, pan); // AudioOutput applies effects volume.
         }
         _UpdateRoadblock(racing ? deltaTime : 0.f);
+        _UpdateSpikeStrip(racing ? deltaTime : 0.f);
         if (m_pursuit->Arrested(0) && !m_finishing) {
             m_finishing = true;
             m_playerAgent->FinishRace();
@@ -283,6 +289,12 @@ namespace OpenNFS {
     }
 
 
+    unsigned RaceSession::FirstSupport() {
+        // ONFS_SUPPORT_FIRST=0..3 fixes it for tools: roadblock or spike strip, open on one side or the other.
+        if (auto const *fixed = std::getenv("ONFS_SUPPORT_FIRST")) return unsigned(std::atoi(fixed));
+        return std::random_device{}() % 4;
+    }
+
     void RaceSession::_UpdateRoadblock(float deltaTime) {
         auto &racers = m_racerManager.racers;
         std::size_t const available = m_racerManager.roadblockUnits;
@@ -290,30 +302,31 @@ namespace OpenNFS {
         if (!available || deltaTime <= 0.f || road.size() < 50 || m_roadDistances.size() != road.size() + 1) return;
         std::size_t const n = road.size();
         unsigned const playerRow = m_playerAgent->RoadRow() % unsigned(n);
-        auto unitAt = [&](std::size_t k) -> RacerAgent & { return static_cast<RacerAgent &>(*racers[racers.size() - available + k]); };
+        auto unit = [&](std::size_t racer) -> RacerAgent & { return static_cast<RacerAgent &>(*racers[racer]); };
         // Units released from a roadblock without a chase (or after one) cruise on as ordinary patrols, so no
         // dark car is left parked across the road.
         auto release = [&] {
-            for (std::size_t k = 0; k < m_roadblockUnits; ++k) {
-                unitAt(k).SetChase(std::nullopt);
-                unitAt(k).Unretire();
-                unitAt(k).vehicle->vehicleState.emergencyLights = false;
+            for (auto const k : m_roadblockUnits) {
+                unit(k).SetChase(std::nullopt);
+                unit(k).Unretire();
+                unit(k).vehicle->vehicleState.emergencyLights = false;
             }
         };
-        m_roadblockCooldown = std::max(0.f, m_roadblockCooldown - deltaTime);
         auto const &player = *m_playerAgent->vehicle;
+        auto *radio = m_siren && m_siren->radio.Ready() ? &m_siren->radio : nullptr;
+        bool const strip = m_support.Current() == PursuitSupport::Kind::SpikeStrip;
         // A breached roadblock breaks formation: every unit turns out and chases the player for a while.
         if (m_roadblockChase > 0.f) {
             m_roadblockChase -= deltaTime;
             auto const v = player.GetWorldVelocity();
-            if (m_roadblockChase > 0.f)
-                for (std::size_t k = 0; k < m_roadblockUnits; ++k) {
-                    unitAt(k).Unretire();
-                    unitAt(k).SetChase(player.carBodyModel.position, v, int(2 + k));
-                    unitAt(k).vehicle->vehicleState.emergencyLights = true;
+            if (m_roadblockChase > 0.f) {
+                int role = 2;
+                for (auto const k : m_roadblockUnits) {
+                    unit(k).Unretire();
+                    unit(k).SetChase(player.carBodyModel.position, v, role++);
+                    unit(k).vehicle->vehicleState.emergencyLights = true;
                 }
-            else
-                release();
+            } else release();
         }
         m_chasedSeconds = m_pursuit->Chased(0) ? m_chasedSeconds + deltaTime : 0.f;
         if (m_roadblockRow) {
@@ -323,39 +336,57 @@ namespace OpenNFS {
             double const metresAhead = ahead < n / 2 ? m_roadDistances[(playerRow + ahead) % n] - m_roadDistances[playerRow] : 0.0;
             if (!m_roadblockWarned && ahead < n / 2 && (metresAhead < 0 ? metresAhead + m_roadDistances.back() : metresAhead) < 350.0) {
                 m_roadblockWarned = true;
-                m_pursuitMessage = "Roadblock ahead!";
+                m_pursuitMessage = strip ? (m_strip && m_strip->from + m_strip->to > 0.f ? "Spike strip ahead! Keep left" : "Spike strip ahead! Keep right")
+                                         : "Roadblock ahead!";
                 m_pursuitMessageSeconds = 3.f;
             }
             bool const passed = ahead > n / 2 && ahead < n - 1;
             bool rammed = false;
-            for (std::size_t k = 0; k < m_roadblockUnits; ++k)
-                rammed |= glm::distance(unitAt(k).vehicle->carBodyModel.position, player.carBodyModel.position) < 7.f;
+            if (!strip)
+                for (auto const k : m_roadblockUnits)
+                    rammed |= glm::distance(unit(k).vehicle->carBodyModel.position, player.carBodyModel.position) < 7.f;
             if ((passed && n - ahead < 80) || rammed) {
                 // Through it (or into it): the whole roadblock gives chase, whether or not a patrol was on the player.
                 m_roadblockChase = 25.f;
                 m_roadblockRow.reset();
-                m_roadblockCooldown = 30.f;
-                LOG(INFO) << "Pursuit: roadblock " << (rammed ? "rammed" : "run") << "; units give chase";
+                m_support.Finish();
+                if (radio && !strip) radio->SupportFailed(false, int(m_roadblockUnits.front()));
+                LOG(INFO) << "Pursuit: " << (strip ? "spike strip" : "roadblock") << (rammed ? " rammed" : " passed") << "; units give chase";
                 return;
             }
-            // Lift it after a minute, or once the chase is over if the player has not seen it yet.
-            if (passed || m_roadblockSeconds > 60.f || (m_chasedSeconds <= 0.f && !m_roadblockWarned)) {
+            // It stands for a minute, whether or not the officers behind keep up.
+            if (passed || m_roadblockSeconds > 60.f) {
                 release();
                 m_roadblockRow.reset();
-                m_roadblockCooldown = 30.f;
+                m_strip.reset();
+                m_support.Finish();
             }
             return;
         }
-        if (m_chasedSeconds < 15.f || m_roadblockCooldown > 0.f || m_roadblockChase > 0.f) return;
-        // Somewhere 700-1100 m ahead: open sky, straight, level, and clear of other cars.
-        auto const &environment = m_track->Assets().environmentRoad;
-        unsigned row = playerRow;
-        for (double travelled = 0; travelled < 700.0; row = (row + 1) % unsigned(n)) travelled += m_roadDistances[row + 1] - m_roadDistances[row];
+        if (m_roadblockChase > 0.f) return;
+        // Spikes act through the original physics; without it officers only ask for roadblocks.
+        auto const step = m_support.Update(deltaTime, m_chasedSeconds, m_nearestChaser >= 0, radio && !radio->Idle(),
+                                           player.GetNFS3Simulation() != nullptr);
+        bool const wantsStrip = step.kind == PursuitSupport::Kind::SpikeStrip;
+        if (step.order == PursuitSupport::Order::Ask) {
+            if (radio) radio->AskSupport(wantsStrip, m_nearestChaser);
+            LOG(INFO) << "Pursuit: unit " << m_nearestChaser << " asks for a " << (wantsStrip ? "spike strip" : "roadblock");
+            return;
+        }
+        if (step.order != PursuitSupport::Order::SetUp) return;
+        // Units near the player stay in traffic: nobody should see a police car vanish.
+        std::vector<std::size_t> units;
         std::vector<glm::vec2> sizes;
-        for (std::size_t k = 0; k < available; ++k) {
-            auto const half = unitAt(k).vehicle->assetData.metadata.nfs3ModelHalfSize;
+        for (std::size_t k = racers.size() - available; k < racers.size(); ++k) {
+            if (glm::distance(racers[k]->vehicle->carBodyModel.position, player.carBodyModel.position) < 250.f) continue;
+            auto const half = racers[k]->vehicle->assetData.metadata.nfs3ModelHalfSize;
+            units.push_back(k);
             sizes.push_back({half.x > .1f ? half.x : 1.f, half.z > .1f ? half.z : 2.4f});
         }
+        // Somewhere 700-1100 m ahead, out of sight: open sky, straight, level, and clear of other cars.
+        auto const &environment = m_track->Assets().environmentRoad;
+        unsigned start = playerRow;
+        for (double travelled = 0; travelled < 700.0; start = (start + 1) % unsigned(n)) travelled += m_roadDistances[start + 1] - m_roadDistances[start];
         auto const usable = [&](unsigned r) {
             for (int offset = -3; offset <= 3; ++offset) {
                 unsigned const e = (r + unsigned(int(n) + offset)) % unsigned(n);
@@ -365,27 +396,77 @@ namespace OpenNFS {
                 if (glm::distance(racers[i]->vehicle->carBodyModel.position, glm::vec3(road[r].position)) < 40.f) return false;
             return true;
         };
-        bool const openLeft = (m_roadblockCount++ % 2) == 0;
-        auto const plan = PlanRoadblock(road, m_roadDistances, row, 400.0, sizes, openLeft, usable);
+        auto const row = RoadblockRow(road, m_roadDistances, start, 400.0, usable);
+        std::optional<RoadblockPlan> plan;
+        std::optional<SpikeStrip> spikes;
+        if (row && !units.empty()) {
+            if (wantsStrip) {
+                // One car stands behind the spikes, on the side they close.
+                unsigned const behind = (*row + 2) % unsigned(n);
+                spikes = LaySpikeStrip(road, *row, step.openLeft);
+                plan = LayRoadblock(road, behind, std::span<glm::vec2 const>(sizes).first(1), step.openLeft);
+                if (!spikes || (plan && plan->opening < spikes->opening - .5f)) plan.reset();
+            } else plan = LayRoadblock(road, *row, sizes, step.openLeft);
+        }
         if (!plan) {
-            m_roadblockCooldown = 10.f; // nowhere suitable: look again further on
+            m_support.NowhereToPlace(); // look again a little further on
             return;
         }
-        row = plan->row;
         // Units that do not fit stay where they are; they are not squeezed in or stacked behind.
-        m_roadblockUnits = plan->cars.size();
-        for (std::size_t k = 0; k < m_roadblockUnits; ++k) {
-            auto &unit = unitAt(k);
-            unit.SetChase(std::nullopt);
-            unit.Retire(); // handbrake on until breached
-            unit.PlaceOnRoad(plan->cars[k].position, plan->cars[k].orientation, row);
-            unit.vehicle->vehicleState.emergencyLights = true;
+        units.resize(plan->cars.size());
+        m_roadblockUnits = units;
+        for (std::size_t k = 0; k < units.size(); ++k) {
+            unit(units[k]).SetChase(std::nullopt);
+            unit(units[k]).Retire(); // handbrake on until breached
+            unit(units[k]).PlaceOnRoad(plan->cars[k].position, plan->cars[k].orientation, plan->row);
+            unit(units[k]).vehicle->vehicleState.emergencyLights = true;
         }
+        m_strip = wantsStrip ? spikes : std::nullopt;
+        m_stripBefore.clear();
         m_roadblockRow = row;
         m_roadblockSeconds = 0.f;
         m_roadblockWarned = false;
-        LOG(INFO) << "Pursuit: roadblock at road row " << row << ", " << m_roadblockUnits << " cars on " << plan->width
-                  << " m of road, " << plan->opening << " m open on the " << (openLeft ? "left" : "right");
+        m_support.Placed();
+        if (radio) radio->SupportReady(wantsStrip, !step.openLeft, int(units.front()));
+        LOG(INFO) << "Pursuit: " << (wantsStrip ? "spike strip" : "roadblock") << " at road row " << *row << ", " << units.size() << " cars on "
+                  << plan->width << " m of road, " << (wantsStrip ? spikes->opening : plan->opening) << " m open on the "
+                  << (step.openLeft ? "left" : "right");
+    }
+
+    // Burst tyres for whoever drives over the spikes, rivals included; the police know where they are.
+    void RaceSession::_UpdateSpikeStrip(float deltaTime) {
+        auto &racers = m_racerManager.racers;
+        std::size_t const field = std::min<std::size_t>(m_racerManager.competitors, racers.size());
+        if (deltaTime <= 0.f || !m_pursuit) return;
+        constexpr float Limping = 11.f;
+        m_flat.resize(field);
+        for (std::size_t i = 0; i < field; ++i) {
+            if (m_flat[i].seconds <= 0.f) continue;
+            m_flat[i].seconds -= deltaTime;
+            if (m_pursuit->Tickets(i) != m_flat[i].tickets) m_flat[i].seconds = 0.f; // ticketed: on fresh tyres
+            if (m_flat[i].seconds <= 0.f)
+                if (auto *simulation = racers[i]->vehicle->GetNFS3Simulation()) simulation->SetFlatTyres(false);
+        }
+        if (!m_strip) return;
+        std::vector<glm::vec3> now;
+        for (std::size_t i = 0; i < field; ++i) now.push_back(racers[i]->vehicle->carBodyModel.position);
+        if (m_stripBefore.size() == field)
+            for (std::size_t i = 0; i < field; ++i) {
+                float const halfWidth = std::max(.6f, racers[i]->vehicle->assetData.metadata.nfs3ModelHalfSize.x);
+                auto const pass = m_strip->Crossed(m_stripBefore[i], now[i], halfWidth);
+                auto *simulation = racers[i]->vehicle->GetNFS3Simulation();
+                if (pass == SpikeStrip::Pass::None || !simulation) continue;
+                if (pass == SpikeStrip::Pass::Hit) {
+                    simulation->SetFlatTyres(true);
+                    m_flat[i] = {Limping, m_pursuit->Tickets(i)};
+                    m_pursuitMessage = i ? "A rival hit the spike strip" : "Your tyres are gone!";
+                    m_pursuitMessageSeconds = 3.f;
+                } else if (i == 0 && m_siren && m_siren->radio.Ready()) m_siren->radio.SupportFailed(true, m_nearestChaser);
+                LOG(INFO) << "Pursuit: racer " << i << (pass == SpikeStrip::Pass::Hit ? " hit" : " missed") << " the spike strip";
+            }
+        m_stripBefore = std::move(now);
+        // Rolled up once the player is well past it.
+        if (!m_roadblockRow && glm::distance(m_strip->centre, racers.front()->vehicle->carBodyModel.position) > 200.f) m_strip.reset();
     }
 
     void RaceSession::_DrawPursuitHud() {
@@ -546,6 +627,7 @@ namespace OpenNFS {
                 if (vehicle && scene) cameraContact=CameraContactFromRoad(*scene,vehicle->state.preparedRoad.contact);
             }
         }
+        m_renderer.SetSpikeStrip(m_strip);
         m_assetChanged = m_renderer.Render(m_totalTime, deltaTime, activeCamera, m_cameras.Spline(), m_orbitalManager.GetActiveGlobalLight(),
                                            m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
                                            m_results.racers.empty() ? std::nullopt : std::optional{m_results.racers.front().standing},

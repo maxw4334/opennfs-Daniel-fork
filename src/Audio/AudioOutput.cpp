@@ -5,6 +5,7 @@
 #include <atomic>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace OpenNFS {
     namespace { std::atomic<float> effectsVolume{1.f}; std::atomic<bool> effectsPaused{false}; }
@@ -47,7 +48,8 @@ namespace OpenNFS {
         auto result=ma_device_init(nullptr,&config,&m_device->device);
         if (result!=MA_SUCCESS) throw std::runtime_error("Cannot initialize audio output: "+std::to_string(result));
         m_device->initialized=true;
-        if (m_device->device.pContext->backend==ma_backend_null) throw std::runtime_error("No physical audio output backend available");
+        // ONFS_NULL_AUDIO=1: play to nowhere, for session checks on machines without sound.
+        if (m_device->device.pContext->backend==ma_backend_null && !std::getenv("ONFS_NULL_AUDIO")) throw std::runtime_error("No physical audio output backend available");
         result=ma_device_start(&m_device->device);
         if (result!=MA_SUCCESS) throw std::runtime_error("Cannot start audio output: "+std::to_string(result));
     }
