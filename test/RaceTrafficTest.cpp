@@ -27,8 +27,11 @@ int main() {
         CHECK(*police.Decide(cop).controls.brakeAxis > .8f);
         cop.clearance[18] = 1;
         cop.chaseTarget = glm::vec3(2,0,-12);
-        auto turn = police.Decide(cop).controls;
-        CHECK(*turn.steeringAngle < 0 && turn.handbrake);
+        cop.assistedGrip = true;
+        auto const round = police.Decide(cop);
+        auto const &turn = round.controls;
+        // Full lock and the steering help the same way, never the handbrake (it slid them into walls).
+        CHECK(*turn.steeringAngle < 0 && round.yawRate < -1.f && !turn.handbrake);
         cop.clearance[18] = 5;
         CHECK(*police.Decide(cop).controls.steeringAngle < 0);
         cop.forward = {0,0,-1};

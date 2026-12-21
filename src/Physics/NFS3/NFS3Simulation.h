@@ -26,7 +26,12 @@ namespace OpenNFS::NFS3 {
         void SetAssistedGrip(bool assisted) { m_environment.assistedGrip = assisted; }
         [[nodiscard]] bool AssistedGrip() const { return m_environment.assistedGrip; }
         // Police only: extra drive force in pursuit (not in the original physics).
-        void SetDrivePower(float scale) { m_environment.drivePower = scale; }
+        void SetDrivePower(float scale, float brakes = 1.f) {
+            m_environment.drivePower = scale;
+            m_environment.brakePower = brakes;
+        }
+        // Police only: steer at this yaw rate (radians/s, OpenNFS world, positive left) with the grip to hold it.
+        void SetYawAssist(float radiansPerSecond) { m_environment.yawAssist = -radiansPerSecond / 6.2831853f; }
         void DisableAutomaticReverse() { m_parameters.directionAssist = false; }
         void Tick(DriverInput const &input, int requestedGear, bool handbrake);
         // Drained by presentation on the game thread once per frame.

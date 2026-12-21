@@ -20,9 +20,15 @@ int main(int argc, char **argv) {
         return peak;
     };
     using Radio=NFS3::PoliceRadio;
-    static_assert(Radio::Landmark(0,200)==67 && Radio::Landmark(0,240)==66);
-    static_assert(Radio::Landmark(2,744)==68 && Radio::Landmark(2,952)==70);
-    static_assert(!Radio::Landmark(6,744) && Radio::Landmark(2,780)==68);
+    // The original's own places: Miller's Farm on both its tracks, the Aquatica Arch at both start lines.
+    static_assert(Radio::Landmark(0,880)==68 && Radio::Landmark(4,1320)==68);
+    static_assert(Radio::Landmark(2,1)==0 && Radio::Landmark(2,0)==78 && Radio::Landmark(2,1323)==78);
+    static_assert(Radio::Landmark(6,0)==78 && Radio::Landmark(6,1432)==78);
+    static_assert(Radio::Landmark(0,200)==67 && Radio::Landmark(2,744)==68 && !Radio::Landmark(-1,200));
+    // "Near the arch" on the way to it, "half a mile from" a church, and either wording in a zone.
+    static_assert(Radio::Word(NFS3::LocatePlace(2,1316),false).name==110);
+    static_assert(Radio::Word(NFS3::LocatePlace(0,790),false).name==100 && Radio::Word(NFS3::LocatePlace(0,790),false).distance==126);
+    static_assert(Radio::Word(NFS3::LocatePlace(0,510),true).name==101);
     static_assert(Radio::TrackIndex("tr02")==2 && Radio::TrackIndex("trk002")==2);
     static_assert(Radio::TrackIndex("tr00")==0 && Radio::TrackIndex("tr07")==7);
     static_assert(Radio::TrackIndex("custom")==-1);
@@ -54,13 +60,7 @@ int main(int argc, char **argv) {
     if (clear()) return 24;
     static_assert(NFS3::PatrolSlot("tr02")==3 && NFS3::PatrolSlot("trk006")==3);
     static_assert(NFS3::PatrolSlot("trk008")==0 && NFS3::PatrolSlot("trk007")==4);
-    static_assert(NFS3::PatrolSlot("tr01")==2 && Radio::Landmark(2,1325)==0);
-    static_assert(Radio::Landmark(1,620)==79 && Radio::Landmark(1,1105)==78);
-    static_assert(Radio::Landmark(3,600)==72 && Radio::Landmark(3,950)==77);
-    static_assert(!Radio::Landmark(3,1483) && !Radio::Landmark(1,1463));
-    static_assert(Radio::Landmark(0,865)==68 && Radio::Landmark(4,1305)==68);
-    static_assert(Radio::Landmark(2,141)==78 && Radio::Landmark(6,601)==82);
-    static_assert(Radio::Landmark(6,1061)==Radio::Landmark(2,952));
+    static_assert(NFS3::PatrolSlot("tr01")==2);
     SirenPlayback fallback;
     if (render(fallback,10)!=0) return 1;
     fallback.Set(1,0);
@@ -94,10 +94,12 @@ int main(int argc, char **argv) {
             if (std::string_view(argv[2])=="--mountains" && index!=1 && index!=3) continue;
             unsigned previous=0, checks=0;
             for (unsigned row=0;row<1700;++row) {
-                unsigned const place=Radio::Landmark(index,row);
-                if (place==previous) continue;
-                previous=place;
-                if (!place) continue;
+                // Every wording on every track: inside a place, near it, a quarter and a half mile away.
+                auto const at=NFS3::LocatePlace(index,row);
+                unsigned const place=at.place->id;
+                unsigned const wording=place*4+(at.inside ? 0 : at.rows<=50 ? 1 : at.rows<=100 ? 2 : 3);
+                if (wording==previous) continue;
+                previous=wording;
                 SirenPlayback player;
                 auto &radio=player.radio;
                 radio.Load(argv[1],track);

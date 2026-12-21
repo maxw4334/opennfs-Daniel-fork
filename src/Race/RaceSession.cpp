@@ -3,6 +3,7 @@
 #include <imgui.h>
 #include <cfloat>
 #include "RaceSession.h"
+#include "../Camera/RoadCamera.h"
 #include "PursuitSight.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
 #include <Shared/HRZ/TrackSky.h>
@@ -493,7 +494,12 @@ namespace OpenNFS {
             !m_inputManager.lookBehind && m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
             auto const &target = m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle;
             auto const focus = target->carBodyModel.position + glm::vec3(0, .5f, 0);
-            auto const eye = activeCamera.position;
+            auto eye = activeCamera.position;
+            if (auto const *simulation = target->GetNFS3Simulation()) {
+                eye = KeepChaseViewOnRoad(focus, eye, simulation->Roads(), simulation->Contact().row);
+                activeCamera.position = eye;
+                activeCamera.viewMatrix = glm::lookAt(eye, focus, glm::vec3(0, 1, 0));
+            }
             btVector3 const from(focus.x, focus.y, focus.z), to(eye.x, eye.y, eye.z);
             btCollisionWorld::ClosestRayResultCallback wall(from, to);
             wall.m_collisionFilterGroup = COL_RAY;

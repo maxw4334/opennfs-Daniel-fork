@@ -79,6 +79,14 @@ namespace OpenNFS::Tools {
         }
         reportTextures(track->Assets().globalObjects, 9999);
         std::cout << "Texture clips=" << textureClips << '\n';
+        if (options.mode == "chase-camera") {
+            ReportChaseCamera(track, options.carName.c_str());
+            return true;
+        }
+        if (options.mode == "police-turn") {
+            ValidatePoliceTurns(track, options.carName.c_str());
+            return true;
+        }
         if (!options.mode.empty() && options.mode == "ai") {
             ValidateAIProgress(track, options.carName.c_str());
             return true;

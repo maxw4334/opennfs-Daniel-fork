@@ -102,7 +102,7 @@ namespace OpenNFS::NFS3 {
             s.acceleration.x = s.acceleration.z = 0;
             return;
         }
-        float braking = std::min(s.inputs.normalizedBrake * p.maximumBrakingDeceleration,
+        float braking = std::min(s.inputs.normalizedBrake * p.maximumBrakingDeceleration * e.brakePower,
                                  std::abs(motion.localVelocity.z * 32.0f));
         if (motion.localVelocity.z > 0) braking = -braking;
         float const brakeBias = s.powertrain.handbrake ? p.frontBrakeBias + 0.05f : p.frontBrakeBias;
@@ -154,6 +154,15 @@ namespace OpenNFS::NFS3 {
         IntegrateVelocity(motion.angularVelocity, s.angularAcceleration);
         motion.localAngularVelocity = ToLocal(motion.angularVelocity, e.roadBasis);
         DampTurningCircle(motion, me);
+        if (e.yawAssist != 0.f && std::abs(motion.localVelocity.z) > 1.f) {
+            motion.localAngularVelocity.y += (e.yawAssist - motion.localAngularVelocity.y) * .4f;
+            // The tyres hold the line: sideways slip turns into motion along the nose instead of a slide.
+            float const planar = std::hypot(motion.localVelocity.x, motion.localVelocity.z);
+            motion.localVelocity.x *= .75f;
+            motion.localVelocity.z = std::copysign(std::sqrt(std::max(0.f, planar * planar - motion.localVelocity.x * motion.localVelocity.x)),
+                                                   motion.localVelocity.z);
+            motion.velocity = ToWorld(motion.localVelocity, e.roadBasis);
+        }
         motion.angularVelocity = ToWorld(motion.localAngularVelocity, e.roadBasis);
         DampNeutralMotion(motion, me);
     }

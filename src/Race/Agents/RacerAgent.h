@@ -61,6 +61,7 @@ namespace OpenNFS {
         std::optional<glm::vec3> m_chase;
         glm::vec3 m_chaseVelocity{};
         int m_chaseRole{};
+        float m_chasePower{1.f}; // engine help while chasing
         std::vector<glm::vec4> m_obstacles;
         bool m_obstaclesGathered{};
         std::vector<std::vector<glm::vec4>> m_blockedSpans;

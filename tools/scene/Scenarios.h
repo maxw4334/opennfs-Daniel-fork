@@ -14,5 +14,7 @@ namespace OpenNFS::Tools {
     void ValidateSkidCache(std::filesystem::path const &archive, bool groundMarks);
     void ValidateFallbackAI(std::shared_ptr<Track> const &track, NFSVersion carVersion, char const *carName);
     void ValidateAIProgress(std::shared_ptr<Track> const &track, char const *carName);
+    void ValidatePoliceTurns(std::shared_ptr<Track> const &track, char const *carName);
+    void ReportChaseCamera(std::shared_ptr<Track> const &track, char const *carName);
     void ValidateTrackEffects(Track &track, PhysicsManager &physics);
 } // namespace OpenNFS::Tools

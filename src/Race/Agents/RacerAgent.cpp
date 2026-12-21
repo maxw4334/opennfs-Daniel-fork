@@ -56,6 +56,7 @@ namespace OpenNFS {
             vehicle->ApplyControls(parked);
             return;
         }
+        if (auto *simulation = vehicle->GetNFS3Simulation(); simulation && m_police) simulation->SetYawAssist(0.f);
         if (m_police && _PoliceUnstick(seconds)) return;
         if (m_police && !m_chase) {
             _Patrol();
@@ -100,7 +101,8 @@ namespace OpenNFS {
             if (auto *simulation = vehicle->GetNFS3Simulation()) {
                 float power = 1.f;
                 if (target) power = glm::distance(vehicle->carBodyModel.position, *target) > 40.f ? 2.3f : 1.6f;
-                simulation->SetDrivePower(power);
+                simulation->SetDrivePower(power, target ? 1.6f : 1.f);
+                m_chasePower = power;
             }
     }
 
@@ -156,7 +158,8 @@ namespace OpenNFS {
     }
 
     bool RacerAgent::_PoliceUnstick(float seconds) {
-        constexpr float PinnedSeconds = .75f, BackingSeconds = 1.5f, PinnedKmh = 4.f;
+        float const PinnedSeconds = m_chase ? .4f : .75f;
+        constexpr float BackingSeconds = 1.5f, PinnedKmh = 4.f;
         float const dt = std::clamp(seconds, 0.f, .25f);
         auto const &road = m_track->Assets().virtualRoad;
         if (road.size() < 20) return false;
@@ -189,6 +192,8 @@ namespace OpenNFS {
             float const maxSteer = vehicle->assetData.physicsData.steeringClamp;
             VehicleControls controls;
             controls.steeringAngle = lateral >= 0.f ? -maxSteer : maxSteer;
+            if (auto *simulation = vehicle->GetNFS3Simulation(); simulation && m_chase && !aligned)
+                simulation->SetYawAssist(lateral >= 0.f ? 1.6f : -1.6f);
             if (vehicle->Model() == PhysicsModel::NFS3_PC) {
                 controls.gear = Gear::REVERSE;
                 controls.accelerate = true;
@@ -340,6 +345,14 @@ namespace OpenNFS {
             m_futureVroadID = decision.targetRow;
             targetVroadPosition = decision.targetPosition;
         }
+        if (m_police && m_chase)
+            if (auto *simulation = vehicle->GetNFS3Simulation()) {
+                simulation->SetYawAssist(decision.yawRate);
+                // The extra chase power is for straights: feed it out of the car as it corners, or it runs wide.
+                float const lateral = std::abs(decision.yawRate * observation.speedKmh / 3.6f);
+                float const straight = std::clamp(1.f - lateral / 15.f, 0.f, 1.f);
+                simulation->SetDrivePower(1.f + (m_chasePower - 1.f) * straight, 1.6f);
+            }
         vehicle->ApplyControls(decision.controls);
     }
 } // namespace OpenNFS

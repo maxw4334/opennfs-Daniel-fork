@@ -2,6 +2,7 @@
 #include "../SampleVoice.h"
 #include <array>
 #include "PursuitSpeech.h"
+#include "PoliceLocations.h"
 #include "../../Race/PcTrackId.h"
 #include <cstdint>
 #include <atomic>
@@ -19,7 +20,7 @@ namespace OpenNFS::NFS3 {
         // One producer (race thread), one consumer (audio callback). Keep
         // the complete exchange together, including the dispatcher's reply.
         struct Call {
-            std::array<unsigned,8> ids{};
+            std::array<unsigned,12> ids{};
             unsigned count{}, hornToken{}, witness{};
             bool loss{};
         };
@@ -103,82 +104,22 @@ namespace OpenNFS::NFS3 {
         static constexpr int TrackIndex(std::string_view track) { return PcTrackIndex(track); }
         unsigned PlaceReports() const { return placeReports; }
         static constexpr float SightRange=120.f, HornRange=28.f;
-        // PC FRD nStartPos ranges around identifiable texture groups.
-        // Return no clip outside mapped stretches, including custom tracks.
-        static constexpr unsigned Landmark(int track,unsigned row) {
-            // COL centre lines coincide through row 265 and for the final
-            // 338 rows. Address the farm and highway from the finish.
-            if (track==0 || track==4) {
-                unsigned const length=track==0 ? 959 : 1399;
-                if (row>=length) return 0;
-                unsigned const remaining=length-row;
-                if (remaining>=45 && remaining<=124) return 68; // Miller's Farm
-                if (remaining>=125 && remaining<=300) return 74; // highway
-                if (row>=388 && row<436 && track==0) return 72; // paired underpasses
-                if (track==4 && row>=577 && row<619) return 71;
-                if (track==4 && row>=1001 && row<1072) return 80;
-                if (row>=160 && row<232) return 67; // covered bridges, 123/155
-                if (row>=232 && row<264) return 66; // Crystal Lake sign, 150
-                if (track==0 && row>=488 && row<568) return 69; // Main Street storefronts, 52
-            }
-            // PC COL rows, including short approaches to the physical features.
-            if (track==1) {
-                if (row>=192 && row<324) return 76; // divided highway
-                if (row>=583 && row<654) return 79; // tight reversal near row 620
-                if (row>=677 && row<740) return 81; // series of rock arches
-                if (row>=1092 && row<1237) return 78; // Redrock tunnel
-                if ((row>=1390 && row<1463) || row<120) return 73; // Redrock
-            }
-            if (track==3) {
-                if (row>=136 && row<215) return 67; // cliffside climb
-                if (row>=343 && row<401) return 74; // hairpins
-                if (row>=576 && row<651) return 72; // old tunnel
-                if (row>=804 && row<837) return 71; // open tunnel
-                if (row>=929 && row<988) return 77; // broken tunnel
-                if (row>=1140 && row<1244) return 74; // downhill hairpins
-                if (row>=1260 && row<1370) return 76; // Rocky Pass highway
-                if ((row>=1370 && row<1483) || row<100) return 66; // Rocky Pass
-            }
-            // Atlantica and Aquatica split at row 124 and converge
-            // 420 rows before the finish (109 extra rows on Aquatica).
-            if (track==2 || track==6) {
-                if (row>=88 && row<124) return 69;
-                if (track==6) {
-                    if (row>=160 && row<231) return 85; // split tunnels
-                    if (row>=300 && row<369) return 84;
-                    if (row>=435 && row<505) return 86;
-                    if (row>=541 && row<731) return 82; // long Aquatica tunnel
-                    if (row<1014) return 0;
-                    row-=109;
-                }
-                if (row>=124 && row<184) return 78; // Aquatica Arch
-                // Contact is sampled before the officer speaks. Include approaches
-                // to signs and portals, without moving the report after it is queued.
-                if (row>=208 && row<352) return 76;   // repeating overhead crossings
-                if (row>=408 && row<540) return 77;   // enclosed tunnel, covered rows 429-518
-                if (row>=612 && row<704) return 66;   // Civic Center
-                if (row>=704 && row<816) return 68;   // EA sign, 21/22 at 744
-                if (row>=832 && row<1096) return 70;  // boardwalk planks, 129/130
-                if (row>=1144 && row<1200) return 72; // short open tunnel
-                if (row>=1216 && row<1325) return 88; // waterfront tunnel
-            }
-            if (track==5) {
-                if (row>=192 && row<324) return 76;
-                if (row>=884 && row<1082) return 84;
-                if (row>=1135 && row<1185) return 85;
-                if (row>=1468 && row<1568) return 90;
-                if (row<55 || (row>=1580 && row<1690)) return 89;
-            }
-            if (track==8) {
-                if (row>=184 && row<225) return 72; // underpass
-                if (row>=330 && row<391) return 76; // downtown tunnel
-                if (row>=909 && row<971) return 80; // Empire tunnel
-            }
-            if (track==7) {
-                if (row>=592 && row<652) return 68; // Summit tunnel
-                if (row>=872 && row<1185) return 74; // switchbacks, multiple hairpin signs
-            }
-            return 0;
+        // Slot of the place this row is inside, 0 between places and on custom tracks.
+        static constexpr unsigned Landmark(int track, unsigned row) {
+            auto const at = LocatePlace(track, row);
+            return at.inside ? at.place->id : 0;
+        }
+        // How an officer words a place: an optional distance clip, then the name (0x40af89..0x40b17d).
+        struct PlaceCall { unsigned distance{}, name{}; };
+        static constexpr PlaceCall Word(NearestPlace at, bool alternate) {
+            if (!at) return {};
+            unsigned const id = at.place->id;
+            if (at.place->kind == PoliceLocation::Zone) return {0, alternate ? id + 32 : id};
+            if (at.inside) return {0, id};
+            if (at.place->kind == PoliceLocation::Spot) return {0, id + 32};
+            if (at.rows > 100) return {127, id + 32}; // half a mile from
+            if (at.rows > 50) return {126, id + 32};  // a quarter mile from
+            return {0, id};
         }
         // visible contains only unobstructed units targeting the player.
         void Update(float dt, int cop, float metres, float kmh, int count, bool busted, unsigned pursuing,
@@ -233,10 +174,13 @@ namespace OpenNFS::NFS3 {
             blind=0;
             unsigned fresh=visible & ~reported;
             if (delay>0) return; // impacts during other calls expire immediately
-            unsigned location=Landmark(trackIndex,row);
+            // Place updates start a little before short stretches (the Aquatica Arch is two rows long).
+            constexpr unsigned UpdateRows = 20;
+            auto const at=LocatePlace(trackIndex,row);
+            unsigned const location=at ? at.place->id : 0;
             float mph=kmh/1.609344f;
             unsigned speed=clocked ? 0 : mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
-            if (fresh || regained || (location && location!=lastPlace)) {
+            if (fresh || regained || (location && at.rows<=UpdateRows && location!=lastPlace)) {
                 int caller=cop;
                 if (fresh && !(fresh&(1u<<cop))) {
                     caller=0;
@@ -244,26 +188,35 @@ namespace OpenNFS::NFS3 {
                 }
                 unsigned id=unsigned(caller)%8, voice=Officer+128*(id%3);
                 unsigned token=Description+16*(1+id%3);
-                if (location && clips[voice+location]) {
+                // A few slots hold only one wording (Lost Canyons' old highway): use the other one then.
+                auto word=[&](unsigned base) -> PlaceCall {
+                    auto call=Word(at,serial&1);
+                    if (!call.name) return {1023,1023};
+                    if (!clips[base+call.name]) call={0,call.name>=96 ? call.name-32 : call.name+32};
+                    return {call.distance ? base+call.distance : 1023,base+call.name};
+                };
+                auto const spoken=word(voice), echoed=word(Dispatch);
+                bool const update=!fresh && !regained;
+                if (location && clips[spoken.name]) {
                     lastPlace=location;
                     ++placeReports;
                 }
+                ++serial;
                 if (speed) clocked=true;
-                unsigned place=location ? voice+location : 1023;
                 speaker=caller;
                 horn=false;
                 if (!reported) {
-                    Say({voice+16+id,clips[token] ? token : voice+39,place,speed ? voice+speed : 1023,
-                         Dispatch+16,Dispatch+20+id,Description,location ? Dispatch+location : 1023});
+                    Say({voice+16+id,clips[token] ? token : voice+39,spoken.distance,spoken.name,speed ? voice+speed : 1023,
+                         Dispatch+16,Dispatch+20+id,Description,echoed.distance,echoed.name});
                     delay=9.f;
                     hornDelay=0;
                     backupDelay=16.f;
                     backup=false;
                 } else {
                     token+=fresh ? 1 : 2;
-                    Say({voice+16+id,clips[token] ? token : voice+36+serial%3,place,
+                    Say({voice+16+id,clips[token] ? token : voice+36+serial%3,spoken.distance,spoken.name,
                          speed ? voice+speed : 1023,Dispatch+32+id%2},false,false,fresh ? 0 : 1u<<caller);
-                    delay=4.f;
+                    delay=update ? 7.f : 4.f;
                 }
                 reported|=1u<<caller;
                 return;

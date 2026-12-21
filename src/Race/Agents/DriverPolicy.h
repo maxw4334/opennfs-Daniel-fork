@@ -45,6 +45,7 @@ namespace OpenNFS {
         VehicleControls controls;
         unsigned targetRow{};
         glm::vec3 targetPosition{};
+        float yawRate{}; // police steering help, radians/s, positive left; 0 for none
         bool apply{};
     };
     class DriverPolicy {
@@ -167,7 +168,7 @@ namespace OpenNFS {
                     low = std::max(low, std::min(0.f, 1.65f - glm::length(point.leftWall) - bias));
                     high = std::min(high, std::max(0.f, glm::length(point.rightWall) - 1.65f - bias));
                     // Keep a pass on the same side of posts and closed lanes as the planned line.
-                    if (rival && i < m_passBounds.size()) {
+                    if ((rival || view.chaseTarget) && i < m_passBounds.size()) {
                         low = std::max(low, m_passBounds[i].x);
                         high = std::min(high, m_passBounds[i].y);
                     }
@@ -282,6 +283,11 @@ namespace OpenNFS {
                     float const side = facing.z * to.x - facing.x * to.z;
                     float const aim = std::atan2(2.f * view.wheelbase * side, std::max(glm::dot(to, to), 1.f));
                     controls.steeringAngle = std::clamp(aim * gain, -view.maximumSteer, view.maximumSteer);
+                    // Police corner harder than the car's own tyres allow (the owner wants them brutal).
+                    if (view.assistedGrip && speed > 4.f) {
+                        float const most = std::min(2.4f, PoliceLateral / speed);
+                        result.yawRate = std::clamp(speed * 2.f * side / std::max(glm::dot(to, to), 1.f) * std::min(gain, 1.2f), -most, most);
+                    }
                 };
                 // Hard driving that still respects the road: full power up to the road's own corner-speed
                 // plan (desiredSpeed, from the same curvature and braking planner the rivals use), brakes
@@ -297,7 +303,7 @@ namespace OpenNFS {
                 float const sightCap = view.clearance[FrontRay] < RangefinderNoHit ? std::sqrt(2 * BrakingAcceleration * clearance) : topSpeed;
                 // Police run the original's assisted grip (x1.41 lateral), worth ~1.19x the corner speed the
                 // planner assumes; use it so they stay with the car through sweepers.
-                float const gripScale = view.assistedGrip ? 1.3f : 1.f;
+                float const gripScale = view.assistedGrip ? 1.15f : 1.f;
                 float const roadCap = planValid ? desiredSpeed * gripScale : std::min(topSpeed, sightCap);
                 auto flatOut = [&] {
                     float cap = roadCap;
@@ -309,13 +315,35 @@ namespace OpenNFS {
                     controls.brake = false;
                     controls.handbrake = false;
                 };
-                // Steer at a point only while the straight line to it runs roughly along the road. Across a
-                // bend (over ~25 degrees off the road path) follow the road path instead, so the cop reaches
+                // Steer at a point only while the straight line to it stays on the road all the way: inside the
+                // walls, clear of posts and closed lanes. Otherwise follow the road path, so the cop reaches
                 // the car round the corner, not through the wall on its inside.
+                auto lineClear = [&](glm::vec3 point) {
+                    auto const to = flat(point - view.position);
+                    float const length = glm::length(to);
+                    if (length < 8.f) return true;
+                    glm::vec3 const along = to / length;
+                    int const step = glm::dot(flat(view.road[row].forward), along) >= 0.f ? 1 : -1;
+                    for (int i = 1; i < 60; ++i) {
+                        auto const at = std::size_t(((int(row) + i * step) % int(count) + int(count)) % int(count));
+                        auto const &r = view.road[at];
+                        glm::vec3 const ahead = flat(r.forward), right = flat(r.right);
+                        float const cross = glm::dot(along, ahead);
+                        if (std::abs(cross) < .3f || glm::length(right) < .1f) return false;
+                        float const t = glm::dot(flat(r.position - view.position), ahead) / cross;
+                        if (t < 0.f) continue;
+                        if (t > length) return true;
+                        float const across = glm::dot(flat(view.position - r.position) + along * t, glm::normalize(right));
+                        if (across < 1.8f - glm::length(r.leftWall) || across > glm::length(r.rightWall) - 1.8f) return false;
+                        if (at < m_passBounds.size()) {
+                            float const line = glm::dot(flat(lineOffset(unsigned(at))), glm::normalize(right));
+                            if (across < line + m_passBounds[at].x || across > line + m_passBounds[at].y) return false;
+                        }
+                    }
+                    return false;
+                };
                 auto pursue = [&](glm::vec3 point, float gain) {
-                    auto const to = flat(point - view.position), path = flat(roadAim - view.position);
-                    float const lt = glm::length(to), lp = glm::length(path);
-                    bool const acrossBend = planValid && lt > 20.f && lp > 1.f && glm::dot(to, path) < std::cos(glm::radians(25.f)) * lt * lp;
+                    bool const acrossBend = planValid && !lineClear(point);
                     steerAt(acrossBend ? roadAim : point, acrossBend ? 1.f : gain);
                     flatOut();
                 };
@@ -326,20 +354,27 @@ namespace OpenNFS {
                     // Commit until facing the escape route. A moving target crossing
                     // the rear axle must not reverse full lock halfway through.
                     if (!m_turnSign) {
+                        // Free width either side: the road's walls, or anything solid the side rays see first.
                         auto const &r = view.road[row];
                         glm::vec3 const right{facing.z, 0, -facing.x};
-                        float const offset = glm::dot(flat(view.position-r.position), right);
-                        float const room = view.clearance[RightRay] - view.clearance[LeftRay];
+                        glm::vec3 const across = flat(r.right);
+                        bool const with = glm::dot(across, right) >= 0.f;
+                        float const offset = glm::dot(flat(view.position - r.position), right);
+                        float const wallRight = glm::length(with ? r.rightWall : r.leftWall) - offset;
+                        float const wallLeft = glm::length(with ? r.leftWall : r.rightWall) + offset;
+                        float const roomRight = std::min(wallRight, view.clearance[RightRay]);
+                        float const roomLeft = std::min(wallLeft, view.clearance[LeftRay]);
                         float const side = glm::dot(toCar, right);
-                        m_turnSign = std::abs(room) > 1.f ? (room > 0 ? 1 : -1)
-                                   : std::abs(offset) > 1.f ? (offset > 0 ? -1 : 1)
-                                   : (side >= 0 ? 1 : -1);
+                        m_turnSign = std::abs(roomRight - roomLeft) > 1.f ? (roomRight > roomLeft ? 1 : -1) : (side >= 0 ? 1 : -1);
+                        // The half circle must fit in that width, less half a car's length at the nose.
+                        m_turnSpeed = std::clamp(PoliceTurnRate * (std::max(roomRight, roomLeft) - 3.f) * .5f, 4.f, 9.f);
                     }
+                    // Brake down to the speed whose circle fits, then swing round with the police steering help.
                     controls = {};
                     controls.steeringAngle = float(m_turnSign) * view.maximumSteer;
-                    controls.handbrake = speed > 8.f && alignment < .15f;
-                    controls.throttleAxis = speed < 10.f ? .65f : 0.f;
-                    controls.brakeAxis = std::clamp((speed - 12.f) / 5.f, 0.f, 1.f);
+                    controls.throttleAxis = std::clamp((m_turnSpeed - speed) / 2.f, 0.f, 1.f);
+                    controls.brakeAxis = std::clamp((speed - m_turnSpeed - .5f) / 2.f, 0.f, 1.f);
+                    if (view.assistedGrip) result.yawRate = float(m_turnSign) * std::min(PoliceTurnRate, 2.f * PoliceLateral / std::max(speed, 1.f));
                 } else if (headOn && range < 160.f) {
                     // Account for both cars closing during braking. Keep a rolling
                     // entry speed so the rear can pivot as the suspect passes.
@@ -392,6 +427,9 @@ namespace OpenNFS {
                     // Closing from behind: full plan speed, cutting straight at the car only where the road
                     // between is straight enough (pursue checks).
                     pursue(*view.chaseTarget + targetVelocity * .4f, 1.2f);
+                } else if (planValid) {
+                    steerAt(roadAim, 1.f);
+                    flatOut();
                 }
                 // ONFS_CHASE_DEBUG=1: about once a second per chasing cop, range, speeds and pedals.
                 static bool const chaseDebug = std::getenv("ONFS_CHASE_DEBUG") != nullptr;
@@ -545,6 +583,9 @@ namespace OpenNFS {
         std::vector<std::uint8_t> m_caution;
         float m_lastSpeed{};
         int m_turnSign{};
+        float m_turnSpeed{};
+        static constexpr float PoliceLateral = 60.f; // m/s2: the most sideways pull the steering help may ask for
+        static constexpr float PoliceTurnRate = 2.4f; // m/s2, radians/s
         unsigned m_chaseDebugTick{};
         float m_skill;
     };

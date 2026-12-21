@@ -53,7 +53,9 @@ namespace OpenNFS::NFS3 {
         bool gripCheat{};
         bool specialHandling{};
         // Not in the original: police pursuit power (scales drive force on throttle; 1 = off).
-        float drivePower{1};
+        float drivePower{1}, brakePower{1};
+        // Police only: yaw rate (turns/s, about the road normal) the car is helped toward. 0 leaves handling alone.
+        float yawAssist{};
     };
 
     struct DriverInput {
