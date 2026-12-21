@@ -44,6 +44,7 @@ namespace OpenNFS {
         void _InitialisePlayerVehicle(std::shared_ptr<PlayerAgent> const &playerAgent, PhysicsManager &physicsManager);
         void _SpawnRacers(PhysicsManager &physicsManager);
         void _PlaceStartingGrid();
+        void _PlaceOnDuty();
         void _SpawnPolice(PhysicsManager &physicsManager);
         void _LoadRacerData(std::string const &jsonPath);
 

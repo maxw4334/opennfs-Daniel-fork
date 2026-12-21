@@ -18,5 +18,7 @@ namespace OpenNFS {
         bool arrested{};      // Hot Pursuit: the player was arrested (third bust)
         int tickets{};        // Hot Pursuit tickets collected
         bool hotPursuit{};
+        bool onDuty{};        // the player was the police: arrests and tickets are the ones they made
+        int arrests{};
     };
 }

@@ -51,6 +51,8 @@ namespace OpenNFS {
             if (++m_tries >= 5) Finish(10.f);
         }
         void Finish(float rest = Rest) { m_asked = m_standing = false; m_tries = 0; m_rest = rest; }
+        // Free for a new call.
+        [[nodiscard]] bool Ready() const { return !m_asked && !m_standing && m_rest <= 0.f; }
         [[nodiscard]] bool Asked() const { return m_asked; }
         [[nodiscard]] bool Standing() const { return m_standing; }
         [[nodiscard]] Kind Current() const { return m_kind; }

@@ -32,6 +32,8 @@ namespace OpenNFS {
         bool reset{};
         bool lookBehind{}; // held in driving views
         bool horn{};   // held
+        // Pressed: a police player's radio calls (1, 2, 3; D-pad up, right, down).
+        bool callBackup{}, callRoadblock{}, callSpikes{};
         bool escape{};
         bool cameraForwards{};
         bool cameraBackwards{};
@@ -77,6 +79,7 @@ namespace OpenNFS {
         bool m_mapKeyPrev{};
         bool m_cameraKeyPrev{};
         bool m_mapZoomInPrev{}, m_mapZoomOutPrev{};
+        bool m_callPrev[3]{};
         bool m_shiftUpKeyPrev{};
         bool m_shiftDownKeyPrev{};
 

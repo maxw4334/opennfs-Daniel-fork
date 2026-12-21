@@ -1,6 +1,7 @@
 #include "RaceLoadState.h"
 #include "../Loaders/CarLoader.h"
 #include "../Loaders/TrackLoader.h"
+#include "../Race/OpponentRoster.h"
 #include "../Race/RaceSession.h"
 
 namespace OpenNFS {
@@ -34,7 +35,13 @@ namespace OpenNFS {
             m_track = TrackLoader::Load(assets.trackTag, assets.track, {Config::get().race.raceNight, Config::get().race.raceWeather});
             break;
         case 1:
-            m_car = CarLoader::LoadCar(assets.carTag, assets.car);
+        {
+            auto const &race = Config::get().race;
+            auto const id = race.OnPoliceDuty() && race.physicsModel == PhysicsModel::NFS3_PC ? DutyCar(assets.carTag, assets.car) : assets.car;
+            if (id != assets.car) LOG(INFO) << "Police duty: driving " << id << " instead of " << assets.car;
+            m_car = CarLoader::LoadCar(assets.carTag, id);
+            if (id != assets.car) break; // the chosen paint belongs to the other car
+        }
             if (assets.colour >= 0 && assets.colour < static_cast<int>(m_car->assetData.metadata.colours.size())) {
                 auto const &paint = m_car->assetData.metadata.colours[assets.colour];
                 m_car->SetColour(paint);

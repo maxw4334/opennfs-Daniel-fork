@@ -23,6 +23,22 @@ namespace OpenNFS {
         return result;
     }
 
+    bool IsPoliceCar(NFSVersion version, std::string const &car) {
+        if (car.find("pursuit/") != std::string::npos) return true; // traffic/pursuit and traffic/origpursuit
+        try {
+            auto const data = CarLoader::LoadCarMenuData(version, car);
+            return data && data->police;
+        } catch (std::exception const &) { return false; }
+    }
+
+    std::string DutyCar(NFSVersion version, std::string const &chosen) {
+        if (version != NFSVersion::NFS_3 || IsPoliceCar(version, chosen)) return chosen;
+        auto const cars = std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/carmodel";
+        for (std::string const id : {"traffic/origpursuit/0005", "traffic/origpursuit/0001", "pcms", "pavd", "traffic/pursuit/0000"})
+            if (std::error_code error; std::filesystem::is_regular_file(cars / id / "car.viv", error)) return id;
+        return chosen;
+    }
+
     std::vector<std::string> SelectOpponentRoster(OpponentCatalog const &catalog, std::string const &player,
                                                  OpponentSettings const &settings, unsigned count) {
         std::vector<std::string> result;

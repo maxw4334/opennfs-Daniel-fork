@@ -6,6 +6,7 @@
 #include "../Menu/MenuCatalog.h"
 #include "../Menu/ReleaseChoice.h"
 #include "../Menu/RaceResultsPage.h"
+#include "../Race/OpponentRoster.h"
 #include "../Race/VehicleSelection.h"
 #include "../UI/UIShape.h"
 #include "../Audio/AudioOutput.h"
@@ -74,7 +75,8 @@ namespace OpenNFS {
             {"onPlay", [this] { m_pendingPage = "mainMenu"; }},
             {"onRaceAgain", [this] { m_nextState = GameState::RaceLoad; }},
             {"onRaceMode", [this] {
-                m_context.hotPursuit = m_uiManager->GetSelection("raceMode") == 1;
+                m_context.hotPursuit = m_uiManager->GetSelection("raceMode") >= 1;
+                Config::get().race.policePlayer = m_uiManager->GetSelection("raceMode") == 2;
                 Config::get().race.hotPursuit = m_context.hotPursuit;
                 RefreshSummary();
             }},
@@ -316,10 +318,16 @@ namespace OpenNFS {
             if (data && !data->carName.empty()) carName = data->carName;
         }
         m_uiManager->SetOptions("theme", {"Style: Modern", "Style: Classic"}, m_context.classicMenu ? 1 : 0);
-        m_uiManager->SetOptions("raceMode", {"Single Race", "Hot Pursuit"}, m_context.hotPursuit ? 1 : 0);
+        m_uiManager->SetOptions("raceMode", {"Single Race", "Hot Pursuit", "Hot Pursuit: Police"},
+                                 !m_context.hotPursuit ? 0 : Config::get().race.policePlayer ? 2 : 1);
         if (!m_context.classicMenu && (m_context.menuPage == "mainMenu" || m_context.menuPage == "raceSetup"))
             m_uiManager->SetText("title", m_context.hotPursuit ? "Hot Pursuit" : "Quick race");
-        m_uiManager->SetText("modeHint", m_context.hotPursuit ? "Police on patrol. 3 busts = arrest." : "");
+        auto setup = Config::get().race;
+        setup.ResolvePhysics(selection.carTag, selection.trackTag);
+        bool const policed = setup.physicsModel == PhysicsModel::NFS3_PC;
+        bool const duty = m_context.hotPursuit && Config::get().race.policePlayer;
+        m_uiManager->SetText("modeHint", !m_context.hotPursuit ? "" : !policed ? "No police here: needs NFS III (PC) cars and physics." : !duty ? "Police on patrol. 3 busts = arrest."
+            : IsPoliceCar(selection.carTag, selection.car) ? "Stop every racer. 3 stops = arrest." : "Stop every racer, in a pursuit car.");
         std::vector<std::string> opponents;
         for (int i = 0; i < 8; ++i) opponents.push_back("Opponents: " + std::to_string(i));
         m_uiManager->SetOptions("opponents", std::move(opponents), Config::get().race.nRacers);

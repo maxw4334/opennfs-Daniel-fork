@@ -93,6 +93,9 @@ namespace OpenNFS::Tools::Render {
                         ui.SetOptions("raceHud", {"HUD: Automatic", "HUD: NFS3", "HUD: NFS4", "HUD: Off"}, 2);
                         ui.SetOptions("hudInstruments", {"Gauges: Digital", "Gauges: Analog"}, 0);
                     } else if (race) {
+                        ui.SetOptions("raceMode", {"Single Race", "Hot Pursuit", "Hot Pursuit: Police"}, 2);
+                        ui.SetText("title", "Hot Pursuit");
+                        ui.SetText("modeHint", "Stop every racer, in a pursuit car.");
                         ui.SetText("physicsNotice", "NFS3 player physics; opponents currently use Bullet.");
                         ui.SetOptions("physics", {"Physics: Bullet", "Physics: NFS3"}, 1);
                         ui.SetOptions("transmission", {"Transmission: Manual", "Transmission: Auto"}, 1);

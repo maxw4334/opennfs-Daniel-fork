@@ -144,6 +144,62 @@ namespace OpenNFS::Tools {
             }
             throw std::runtime_error("Pursuit session did not reach an arrest");
         }
+        if (!options.mode.empty() && options.mode == "duty-session") {
+            // A shift in a police car: a police driver in the player's seat, siren on, radioing for help in turn.
+            config.race.hotPursuit = config.race.policePlayer = true;
+            config.race.nRacers = 3;
+            config.race.automaticTransmission = true;
+            auto car = CarLoader::LoadCar(carVersion, options.carName.c_str());
+            AssetData assets{carVersion, options.carName.c_str(), version, options.trackName.c_str()};
+            RaceSession session(window, logger, {}, track, car, assets);
+            RacerAgent driver(RacerData{"Officer", options.carName}, car, track, 9);
+            driver.vehicle = car;
+            driver.MakePolice();
+            float close = 0, chasing = 0;
+            session.Player().autopilot = [&] {
+                int const suspect = session.Duty() ? session.Duty()->Suspect() : -1;
+                if (suspect >= 0) {
+                    auto const &chased = *session.Racers()[std::size_t(suspect) + 1]->vehicle;
+                    driver.SetChase(chased.carBodyModel.position, chased.GetWorldVelocity(), 0);
+                    chasing += 1.f / 60;
+                    close += glm::distance(chased.carBodyModel.position, car->carBodyModel.position) < 40.f ? 1.f / 60 : 0.f;
+                } else driver.SetChase(std::nullopt);
+                driver.Simulate(1.f / 60);
+            };
+            int const seconds = std::getenv("ONFS_SESSION_SECONDS") ? std::atoi(std::getenv("ONFS_SESSION_SECONDS")) : 240;
+            bool const alone = std::getenv("ONFS_DUTY_ALONE") != nullptr;
+            int frame = 0;
+            for (; frame < 60 * seconds && !(session.Duty() && session.Duty()->Over()); ++frame) {
+                glfwPollEvents();
+                Renderer::NewFrame();
+                session.Update(1.f / 60);
+                Renderer::EndFrame();
+                if (auto const *skipped = std::getenv("ONFS_NO_DRAW"); skipped && std::atoi(skipped) > 1 && frame == std::atoi(skipped) + 4) {
+                    std::vector<unsigned char> pixels(width * height * 3);
+                    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+                    std::ofstream out(options.output, std::ios::binary);
+                    out << "P6\n" << width << ' ' << height << "\n255\n";
+                    for (int y = height - 1; y >= 0; --y) out.write(reinterpret_cast<char const *>(pixels.data() + y * width * 3), width * 3);
+                    return true;
+                }
+                if (frame == 60 * 14) session.PressDuty(true);
+                if (!alone && frame > 60 * 15 && frame % (60 * 12) == 0) session.PressDuty(false, frame / (60 * 12) % 3);
+                if (frame % (60 * 20) == 0) {
+                    std::cout << "t=" << frame / 60 << " row=" << session.Player().RoadRow() << " km/h=" << int(car->GetSpeedKmHour());
+                    if (auto const *duty = session.Duty())
+                        for (std::size_t r = 0; r < 3; ++r)
+                            std::cout << " | " << duty->TicketsOf(r) << (duty->Arrested(r) ? "A " : " ") << int(session.Racers()[r + 1]->vehicle->GetSpeedKmHour()) << " km/h "
+                                      << int(glm::distance(session.Racers()[r + 1]->vehicle->carBodyModel.position, car->carBodyModel.position)) << " m";
+                    std::cout << std::endl;
+                }
+            }
+            auto const *duty = session.Duty();
+            int arrested = 0, tickets = 0;
+            for (std::size_t r = 0; duty && r < 3; ++r) { arrested += duty->Arrested(r); tickets += duty->TicketsOf(r); }
+            std::cout << "Duty: " << frame / 60 << " s, arrested " << arrested << " of 3, tickets " << tickets << ", by the player " << (duty ? duty->PlayerArrests() : 0)
+                      << " + " << (duty ? duty->PlayerTickets() : 0) << ", within 40 m " << (chasing > 0 ? int(100 * close / chasing) : 0) << "% of " << int(chasing) << " s chasing" << std::endl;
+            return true;
+        }
         if (!options.mode.empty() && options.mode == "chase-session") {
             // A whole Hot Pursuit with a good driver in the player's car who sees other cars and goes round them.
             config.race.hotPursuit = true;

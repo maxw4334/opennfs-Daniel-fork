@@ -46,6 +46,12 @@ namespace OpenNFS {
         lookBehind = allowDrivingCapture && !ImGui::GetIO().WantCaptureKeyboard &&
                      glfwGetKey(m_window.get(), GLFW_KEY_V) == GLFW_PRESS;
         horn = glfwGetKey(m_window.get(), GLFW_KEY_H) == GLFW_PRESS;
+        bool *const calls[]{&callBackup, &callRoadblock, &callSpikes};
+        for (int i = 0; i < 3; ++i) {
+            bool const down = glfwGetKey(m_window.get(), GLFW_KEY_1 + i) == GLFW_PRESS;
+            *calls[i] = down && !m_callPrev[i] && allowDrivingCapture && !ImGui::GetIO().WantCaptureKeyboard;
+            m_callPrev[i] = down;
+        }
         escape = glfwGetKey(m_window.get(), GLFW_KEY_ESCAPE) == GLFW_PRESS;
         camSpeedUp = glfwGetKey(m_window.get(), GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
 
@@ -176,6 +182,9 @@ namespace OpenNFS {
             horn |= held(GLFW_GAMEPAD_BUTTON_LEFT_THUMB);        // L3: horn, or siren in a police car
             lights |= pressed(GLFW_GAMEPAD_BUTTON_RIGHT_THUMB);  // R3
             cycleMap |= pressed(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT);
+            callBackup |= pressed(GLFW_GAMEPAD_BUTTON_DPAD_UP);
+            callRoadblock |= pressed(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT);
+            callSpikes |= pressed(GLFW_GAMEPAD_BUTTON_DPAD_DOWN);
             mapZoom += int(pressed(GLFW_GAMEPAD_BUTTON_DPAD_UP)) - int(pressed(GLFW_GAMEPAD_BUTTON_DPAD_DOWN));
         }
         std::copy(std::begin(pad.buttons), std::end(pad.buttons), m_padPrev);

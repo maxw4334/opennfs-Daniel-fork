@@ -305,8 +305,13 @@ namespace OpenNFS {
         bool newAssetSelected = false;
         m_numRacers = racers.size();
         // Race rules checked by their log alone (tools, ONFS_NO_DRAW=1): software drawing is 20 times slower than play.
-        static bool const undrawn = std::getenv("ONFS_NO_DRAW") != nullptr;
-        if (undrawn) return false;
+        // A larger number leaves out that many frames and draws the rest, for a picture of a moment in a race.
+        static int undrawn = std::getenv("ONFS_NO_DRAW") ? std::max(1, std::atoi(std::getenv("ONFS_NO_DRAW"))) : 0;
+        if (undrawn == 1) return false;
+        if (undrawn > 1) {
+            if (--undrawn == 1) undrawn = 0;
+            return false;
+        }
         _UpdateFog(activeCamera,userParams.drawSkydome,userParams.highStakesFogMode,cameraContact);
 
         // Perform frustum culling to get visible entities, from perspective of active camera

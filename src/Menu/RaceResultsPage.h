@@ -15,6 +15,18 @@ namespace OpenNFS {
         std::stable_sort(racers.begin(), racers.end(), [](auto const &a, auto const &b) {
             return a.standing.position < b.standing.position;
         });
+        if (results.onDuty) {
+            // The police car is not in the race.
+            std::erase_if(racers, [](auto const &racer) { return racer.player; });
+            int caught = 0;
+            for (std::size_t i = 0; i < racers.size(); ++i) {
+                racers[i].standing.position = int(i + 1);
+                caught += racers[i].arrested;
+            }
+            ui.SetText("resultSummary", std::format("{} of {} racers arrested    By you: {} arrest{}, {} ticket{}", caught, racers.size(),
+                results.arrests, results.arrests == 1 ? "" : "s", results.tickets, results.tickets == 1 ? "" : "s"));
+            ui.SetText("resultLaps", "");
+        }
         for (unsigned row = 0; row < 8; ++row) {
             std::string const id = "result" + std::to_string(row);
             for (auto column : {"Position", "Name", "Laps", "Best", "Total"}) ui.SetText(id + column, "");

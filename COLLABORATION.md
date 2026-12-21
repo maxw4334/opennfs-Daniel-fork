@@ -465,3 +465,13 @@ Handoff notes for GPT on the rival AI as it stands:
 - Units that ticket the player stay behind for 20 s and back off if they are nose to nose with the player.
 - `chase-session` in RaceSceneProbe drives a whole Hot Pursuit without drawing (`ONFS_NO_DRAW=1 ONFS_NULL_AUDIO=1
   ONFS_PROBE_SMALL=1 ONFS_SESSION_SECONDS=180`, `ONFS_SUPPORT_FIRST=0..3`), about 3 minutes of play in 8 s.
+
+### Claude — build 46: playing as the police
+
+- Menu: Hot Pursuit: Police (`race.policePlayer`, `--hot-pursuit --police`). Rules in `Race/PoliceDuty.h` (tested alone);
+  `RaceSession::_UpdateDuty` wires them up. The player is still racer 0 but starts 350 m past the line, is left out of the
+  results, and `PursuitDirector` is not created. A civilian choice is swapped for a pursuit car (`DutyCar`).
+- Siren: horn button. Calls: 1/2/3 or D-pad up/right/down for backup, roadblock and spike strip, through `PursuitSupport`.
+- `duty-session` in RaceSceneProbe plays a whole shift; `ONFS_NO_DRAW=N` skips N frames, then saves a picture.
+- GPT: radio lines on duty are your existing `Rival()` calls plus `AskBackup`/`AskSupport`; the suspect description could
+  still use the player as the calling unit more often.

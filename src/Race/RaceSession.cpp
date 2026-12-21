@@ -109,6 +109,11 @@ namespace OpenNFS {
             m_results.tickets = m_pursuit->Tickets(0);
             m_results.arrested = m_pursuit->Arrested(0);
         }
+        if (m_duty) {
+            m_results.hotPursuit = m_results.onDuty = true;
+            m_results.tickets = m_duty->PlayerTickets();
+            m_results.arrests = m_duty->PlayerArrests();
+        }
         for (unsigned index = 0; index < competitors; ++index) {
             auto const original = m_racerManager.Standing(index);
             m_results.racers.push_back({names[index], index == 0,
@@ -117,9 +122,12 @@ namespace OpenNFS {
             if (m_pursuit) {
                 m_results.racers.back().tickets = m_pursuit->Tickets(index);
                 m_results.racers.back().arrested = m_pursuit->Arrested(index);
+            } else if (m_duty && index) {
+                m_results.racers.back().tickets = m_duty->TicketsOf(index - 1);
+                m_results.racers.back().arrested = m_duty->Arrested(index - 1);
             }
         }
-        if (!m_finishing && !m_results.racers.empty() && m_results.racers.front().standing.finished) {
+        if (!m_finishing && !m_duty && !m_results.racers.empty() && m_results.racers.front().standing.finished) {
             m_finishing = true;
             m_playerAgent->FinishRace();
             m_cameras.BeginFinish();
@@ -128,43 +136,53 @@ namespace OpenNFS {
     }
 
 
+    void RaceSession::_LoadPoliceAudio() {
+        auto &racers = m_racerManager.racers;
+        std::size_t const first = m_racerManager.competitors;
+        try {
+            LibOpenNFS::Shared::EaSoundBank bank(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/siren.bnk");
+            std::vector<PcmSample> chirps;
+            for (auto slot : {49,48}) chirps.push_back(PcmSample::FromBank(bank,slot));
+            m_radarSound = std::make_unique<OneShotBank>(std::move(chirps));
+            m_radarOutput = std::make_unique<AudioOutput>(*m_radarSound, OneShotBank::OutputRate);
+        } catch (std::exception const &error) {
+            LOG(WARNING) << "Radar detector sound unavailable: " << error.what();
+            m_radarSound.reset();
+        }
+        try {
+            m_siren = std::make_unique<SirenPlayback>();
+            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
+                auto const colour=m_playerAgent->vehicle->vehicleState.colour;
+                m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().tag,
+                                    m_playerAgent->vehicle->assetPath, NFS3::PaintCode(colour.r,colour.g,colour.b),
+                                    m_track->Assets().name);
+                for (std::size_t i = 1; i < first; ++i) {
+                    auto const &car = *racers[i]->vehicle;
+                    auto const paint = car.vehicleState.colour;
+                    m_siren->radio.LoadRival(unsigned(i - 1), std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio",
+                                             car.assetPath, NFS3::PaintCode(paint.r, paint.g, paint.b));
+                }
+                if (!m_siren->radio.Ready()) LOG(WARNING) << "Incomplete PC police audio banks";
+            }
+            m_sirenOutput = std::make_unique<AudioOutput>(*m_siren, SirenPlayback::OutputRate);
+        } catch (std::exception const &error) {
+            LOG(WARNING) << "Siren unavailable: " << error.what();
+            m_siren.reset();
+        }
+    }
+
     void RaceSession::_UpdatePursuit(float deltaTime) {
         auto &racers = m_racerManager.racers;
         std::size_t const first = m_racerManager.competitors;
         if (!first || first >= racers.size()) return;
         std::size_t const patrolEnd = racers.size() - m_racerManager.roadblockUnits;
+        if (m_duty || (!m_pursuit && Config::get().race.OnPoliceDuty() && first > 1)) {
+            _UpdateDuty(deltaTime);
+            return;
+        }
         if (!m_pursuit) {
             m_pursuit = std::make_unique<PursuitDirector>(patrolEnd - first, first);
-            try {
-                LibOpenNFS::Shared::EaSoundBank bank(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/siren.bnk");
-                std::vector<PcmSample> chirps;
-                for (auto slot : {49,48}) chirps.push_back(PcmSample::FromBank(bank,slot));
-                m_radarSound = std::make_unique<OneShotBank>(std::move(chirps));
-                m_radarOutput = std::make_unique<AudioOutput>(*m_radarSound, OneShotBank::OutputRate);
-            } catch (std::exception const &error) {
-                LOG(WARNING) << "Radar detector sound unavailable: " << error.what();
-                m_radarSound.reset();
-            }
-            try {
-                m_siren = std::make_unique<SirenPlayback>();
-                if (m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
-                    auto const colour=m_playerAgent->vehicle->vehicleState.colour;
-                    m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().tag,
-                                        m_playerAgent->vehicle->assetPath, NFS3::PaintCode(colour.r,colour.g,colour.b),
-                                        m_track->Assets().name);
-                    for (std::size_t i = 1; i < first; ++i) {
-                        auto const &car = *racers[i]->vehicle;
-                        auto const paint = car.vehicleState.colour;
-                        m_siren->radio.LoadRival(unsigned(i - 1), std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio",
-                                                 car.assetPath, NFS3::PaintCode(paint.r, paint.g, paint.b));
-                    }
-                    if (!m_siren->radio.Ready()) LOG(WARNING) << "Incomplete PC police audio banks";
-                }
-                m_sirenOutput = std::make_unique<AudioOutput>(*m_siren, SirenPlayback::OutputRate);
-            } catch (std::exception const &error) {
-                LOG(WARNING) << "Siren unavailable: " << error.what();
-                m_siren.reset();
-            }
+            _LoadPoliceAudio();
         }
         m_pursuitMessageSeconds = std::max(0.f, m_pursuitMessageSeconds - deltaTime);
         if (deltaTime <= 0.f) {
@@ -301,7 +319,7 @@ namespace OpenNFS {
         auto const &road = m_track->Assets().virtualRoad;
         if (!available || deltaTime <= 0.f || road.size() < 50 || m_roadDistances.size() != road.size() + 1) return;
         std::size_t const n = road.size();
-        unsigned const playerRow = m_playerAgent->RoadRow() % unsigned(n);
+        unsigned const playerRow = racers[m_quarry]->RoadRow() % unsigned(n); // of whoever it is for
         auto unit = [&](std::size_t racer) -> RacerAgent & { return static_cast<RacerAgent &>(*racers[racer]); };
         // Units released from a roadblock without a chase (or after one) cruise on as ordinary patrols, so no
         // dark car is left parked across the road.
@@ -312,7 +330,8 @@ namespace OpenNFS {
                 unit(k).vehicle->vehicleState.emergencyLights = false;
             }
         };
-        auto const &player = *m_playerAgent->vehicle;
+        auto const &player = *racers[m_quarry]->vehicle;
+        float const rest = m_duty ? 10.f : PursuitSupport::Rest;
         auto *radio = m_siren && m_siren->radio.Ready() ? &m_siren->radio : nullptr;
         bool const strip = m_support.Current() == PursuitSupport::Kind::SpikeStrip;
         // A breached roadblock breaks formation: every unit turns out and chases the player for a while.
@@ -328,13 +347,14 @@ namespace OpenNFS {
                 }
             } else release();
         }
-        m_chasedSeconds = m_pursuit->Chased(0) ? m_chasedSeconds + deltaTime : 0.f;
+        // On duty nobody asks unless the player does.
+        m_chasedSeconds = m_duty ? 1.f : m_pursuit->Chased(0) ? m_chasedSeconds + deltaTime : 0.f;
         if (m_roadblockRow) {
             unsigned const ahead = (*m_roadblockRow + unsigned(n) - playerRow) % unsigned(n);
             m_roadblockSeconds += deltaTime;
             // Warn when it comes into view (~350 m), not when dispatch places it.
             double const metresAhead = ahead < n / 2 ? m_roadDistances[(playerRow + ahead) % n] - m_roadDistances[playerRow] : 0.0;
-            if (!m_roadblockWarned && ahead < n / 2 && (metresAhead < 0 ? metresAhead + m_roadDistances.back() : metresAhead) < 350.0) {
+            if (!m_duty && !m_roadblockWarned && ahead < n / 2 && (metresAhead < 0 ? metresAhead + m_roadDistances.back() : metresAhead) < 350.0) {
                 m_roadblockWarned = true;
                 m_pursuitMessage = strip ? (m_strip && m_strip->from + m_strip->to > 0.f ? "Spike strip ahead! Keep left" : "Spike strip ahead! Keep right")
                                          : "Roadblock ahead!";
@@ -349,8 +369,12 @@ namespace OpenNFS {
                 // Through it (or into it): the whole roadblock gives chase, whether or not a patrol was on the player.
                 m_roadblockChase = 25.f;
                 m_roadblockRow.reset();
-                m_support.Finish();
+                m_support.Finish(rest);
                 if (radio && !strip) radio->SupportFailed(false, int(m_roadblockUnits.front()));
+                if (m_duty) {
+                    m_pursuitMessage = racers[m_quarry]->name + (strip ? " is past the spikes" : rammed ? " hit the roadblock" : " ran the roadblock");
+                    m_pursuitMessageSeconds = 3.f;
+                }
                 LOG(INFO) << "Pursuit: " << (strip ? "spike strip" : "roadblock") << (rammed ? " rammed" : " passed") << "; units give chase";
                 return;
             }
@@ -359,7 +383,7 @@ namespace OpenNFS {
                 release();
                 m_roadblockRow.reset();
                 m_strip.reset();
-                m_support.Finish();
+                m_support.Finish(rest);
             }
             return;
         }
@@ -378,7 +402,9 @@ namespace OpenNFS {
         std::vector<std::size_t> units;
         std::vector<glm::vec2> sizes;
         for (std::size_t k = racers.size() - available; k < racers.size(); ++k) {
-            if (glm::distance(racers[k]->vehicle->carBodyModel.position, player.carBodyModel.position) < 250.f) continue;
+            auto const at = racers[k]->vehicle->carBodyModel.position;
+            if (glm::distance(at, player.carBodyModel.position) < 250.f ||
+                glm::distance(at, m_playerAgent->vehicle->carBodyModel.position) < 250.f) continue;
             auto const half = racers[k]->vehicle->assetData.metadata.nfs3ModelHalfSize;
             units.push_back(k);
             sizes.push_back({half.x > .1f ? half.x : 1.f, half.z > .1f ? half.z : 2.4f});
@@ -393,7 +419,7 @@ namespace OpenNFS {
                 if (e < environment.size() && (environment[e].leftCovered || environment[e].rightCovered)) return false;
             }
             for (std::size_t i = 0; i + available < racers.size(); ++i)
-                if (glm::distance(racers[i]->vehicle->carBodyModel.position, glm::vec3(road[r].position)) < 40.f) return false;
+                if (glm::distance(racers[i]->vehicle->carBodyModel.position, glm::vec3(road[r].position)) < (m_duty && i == 0 ? 150.f : 40.f)) return false;
             return true;
         };
         auto const row = RoadblockRow(road, m_roadDistances, start, 400.0, usable);
@@ -410,6 +436,10 @@ namespace OpenNFS {
         }
         if (!plan) {
             m_support.NowhereToPlace(); // look again a little further on
+            if (m_duty && !m_support.Asked()) {
+                m_pursuitMessage = "No good spot for it here";
+                m_pursuitMessageSeconds = 3.f;
+            }
             return;
         }
         // Units that do not fit stay where they are; they are not squeezed in or stacked behind.
@@ -427,6 +457,10 @@ namespace OpenNFS {
         m_roadblockSeconds = 0.f;
         m_roadblockWarned = false;
         m_support.Placed();
+        if (m_duty) {
+            m_pursuitMessage = wantsStrip ? "Spike strip deployed" : "Roadblock set";
+            m_pursuitMessageSeconds = 3.f;
+        }
         if (radio) radio->SupportReady(wantsStrip, !step.openLeft, int(units.front()));
         LOG(INFO) << "Pursuit: " << (wantsStrip ? "spike strip" : "roadblock") << " at road row " << *row << ", " << units.size() << " cars on "
                   << plan->width << " m of road, " << (wantsStrip ? spikes->opening : plan->opening) << " m open on the "
@@ -437,13 +471,13 @@ namespace OpenNFS {
     void RaceSession::_UpdateSpikeStrip(float deltaTime) {
         auto &racers = m_racerManager.racers;
         std::size_t const field = std::min<std::size_t>(m_racerManager.competitors, racers.size());
-        if (deltaTime <= 0.f || !m_pursuit) return;
+        if (deltaTime <= 0.f || (!m_pursuit && !m_duty)) return;
         constexpr float Limping = 11.f;
         m_flat.resize(field);
         for (std::size_t i = 0; i < field; ++i) {
             if (m_flat[i].seconds <= 0.f) continue;
             m_flat[i].seconds -= deltaTime;
-            if (m_pursuit->Tickets(i) != m_flat[i].tickets) m_flat[i].seconds = 0.f; // ticketed: on fresh tyres
+            if (_TicketsOf(i) != m_flat[i].tickets) m_flat[i].seconds = 0.f; // ticketed: on fresh tyres
             if (m_flat[i].seconds <= 0.f)
                 if (auto *simulation = racers[i]->vehicle->GetNFS3Simulation()) simulation->SetFlatTyres(false);
         }
@@ -451,25 +485,224 @@ namespace OpenNFS {
         std::vector<glm::vec3> now;
         for (std::size_t i = 0; i < field; ++i) now.push_back(racers[i]->vehicle->carBodyModel.position);
         if (m_stripBefore.size() == field)
-            for (std::size_t i = 0; i < field; ++i) {
+            for (std::size_t i = m_duty ? 1 : 0; i < field; ++i) {
                 float const halfWidth = std::max(.6f, racers[i]->vehicle->assetData.metadata.nfs3ModelHalfSize.x);
                 auto const pass = m_strip->Crossed(m_stripBefore[i], now[i], halfWidth);
                 auto *simulation = racers[i]->vehicle->GetNFS3Simulation();
                 if (pass == SpikeStrip::Pass::None || !simulation) continue;
                 if (pass == SpikeStrip::Pass::Hit) {
                     simulation->SetFlatTyres(true);
-                    m_flat[i] = {Limping, m_pursuit->Tickets(i)};
-                    m_pursuitMessage = i ? "A rival hit the spike strip" : "Your tyres are gone!";
+                    m_flat[i] = {Limping, _TicketsOf(i)};
+                    m_pursuitMessage = m_duty ? racers[i]->name + " hit the spikes!" : i ? "A rival hit the spike strip" : "Your tyres are gone!";
                     m_pursuitMessageSeconds = 3.f;
-                } else if (i == 0 && m_siren && m_siren->radio.Ready()) m_siren->radio.SupportFailed(true, m_nearestChaser);
+                } else if (i == m_quarry && m_siren && m_siren->radio.Ready()) m_siren->radio.SupportFailed(true, m_nearestChaser);
                 LOG(INFO) << "Pursuit: racer " << i << (pass == SpikeStrip::Pass::Hit ? " hit" : " missed") << " the spike strip";
             }
         m_stripBefore = std::move(now);
         // Rolled up once the player is well past it.
-        if (!m_roadblockRow && glm::distance(m_strip->centre, racers.front()->vehicle->carBodyModel.position) > 200.f) m_strip.reset();
+        if (!m_roadblockRow && glm::distance(m_strip->centre, racers[m_quarry]->vehicle->carBodyModel.position) > 200.f) m_strip.reset();
+    }
+
+    int RaceSession::_TicketsOf(std::size_t racer) const {
+        if (m_duty) return racer ? m_duty->TicketsOf(racer - 1) + m_duty->Arrested(racer - 1) : 0;
+        return m_pursuit ? m_pursuit->Tickets(racer) : 0;
+    }
+
+    namespace { constexpr int kPlayerUnit = 7; } // "Unit seventeen": not a patrol's number on most tracks
+
+    void RaceSession::PressDuty(bool siren, int call) {
+        if (!m_duty || m_finishing) return;
+        if (siren) m_sirenOn = !m_sirenOn;
+        if (call == 0) {
+            if (m_duty->CallBackup(m_dutyRacers, m_dutyUnits, m_playerAgent->vehicle->carBodyModel.position)) {
+                if (m_siren && m_siren->radio.Ready()) m_siren->radio.AskBackup(kPlayerUnit);
+                m_pursuitMessage = "Backup on the way";
+                LOG(INFO) << "Pursuit: backup called";
+            } else m_pursuitMessage = "Backup is not available yet";
+            m_pursuitMessageSeconds = 3.f;
+        }
+        if (call == 1) _CallSupport(PursuitSupport::Kind::Roadblock);
+        if (call == 2) _CallSupport(PursuitSupport::Kind::SpikeStrip);
+    }
+
+    void RaceSession::_CallSupport(PursuitSupport::Kind kind) {
+        bool const strip = kind == PursuitSupport::Kind::SpikeStrip;
+        int const quarry = m_duty->Quarry(m_dutyRacers, m_playerAgent->vehicle->carBodyModel.position);
+        m_pursuitMessageSeconds = 3.f;
+        if (quarry < 0 || !m_support.Ready() || m_roadblockChase > 0.f) {
+            m_pursuitMessage = "The crew is not ready yet";
+            return;
+        }
+        m_quarry = std::size_t(quarry) + 1;
+        (void)m_support.Ask(kind);
+        if (m_siren && m_siren->radio.Ready()) m_siren->radio.AskSupport(strip, kPlayerUnit);
+        m_pursuitMessage = std::string(strip ? "Spike strip" : "Roadblock") + " requested for " + m_racerManager.racers[m_quarry]->name;
+        LOG(INFO) << "Pursuit: " << m_pursuitMessage;
+    }
+
+    void RaceSession::_UpdateDuty(float deltaTime) {
+        auto &racers = m_racerManager.racers;
+        std::size_t const first = m_racerManager.competitors, patrolEnd = racers.size() - m_racerManager.roadblockUnits;
+        auto &own = *m_playerAgent->vehicle;
+        if (!m_duty) {
+            m_duty = std::make_unique<PoliceDuty>(first - 1);
+            _LoadPoliceAudio();
+            m_pursuitMessage = "Stop every racer. Siren: H / L3";
+            m_pursuitMessageSeconds = 8.f;
+        }
+        m_pursuitMessageSeconds = std::max(0.f, m_pursuitMessageSeconds - deltaTime);
+        if (deltaTime <= 0.f) {
+            if (m_siren) m_siren->Set(0, 0);
+            return;
+        }
+        bool const racing = !(m_originalStart && m_startSequence.Waiting()) && !m_finishing;
+        m_dutyRacers.clear();
+        for (std::size_t i = 1; i < first; ++i)
+            m_dutyRacers.push_back({racers[i]->vehicle->carBodyModel.position, std::abs(racers[i]->vehicle->GetSpeedKmHour()),
+                                    i < m_flat.size() && m_flat[i].seconds > 0.f, m_results.racers.size() > i && m_results.racers[i].standing.finished});
+        m_dutyUnits.clear();
+        bool const crewOut = m_roadblockRow || m_roadblockChase > 0.f;
+        for (std::size_t i = first; i < racers.size(); ++i)
+            m_dutyUnits.push_back({racers[i]->vehicle->carBodyModel.position,
+                i < patrolEnd ? -1 : crewOut && std::ranges::find(m_roadblockUnits, i) != m_roadblockUnits.end() ? int(m_quarry) - 1 : -2});
+        // -2: a parked roadblock car nobody has called out. It is neither backup nor able to stop anyone.
+        bool const pressed = m_inputManager.horn && !m_sirenHeld;
+        m_sirenHeld = m_inputManager.horn;
+        if (racing && pressed) PressDuty(true);
+        if (racing) PressDuty(false, m_inputManager.callBackup ? 0 : m_inputManager.callRoadblock ? 1 : m_inputManager.callSpikes ? 2 : -1);
+
+        auto const position = own.carBodyModel.position;
+        auto const orders = m_duty->Update(racing ? deltaTime : 0.f, position, racing && m_sirenOn, m_dutyRacers, m_dutyUnits);
+        own.vehicleState.emergencyLights = m_sirenOn;
+        int const suspect = m_duty->Suspect();
+        // Help to catch up, for the police only: with the siren on and the throttle down, on the way to a suspect.
+        if (auto *simulation = own.GetNFS3Simulation()) {
+            float const range = suspect < 0 ? 0.f : glm::distance(m_dutyRacers[std::size_t(suspect)].position, position);
+            bool const throttle = std::max(m_inputManager.throttleAxis, m_inputManager.accelerate ? 1.f : 0.f) > .5f || m_playerAgent->autopilot;
+            bool const straight = std::abs(m_inputManager.steeringAxis) < .35f && !m_inputManager.left && !m_inputManager.right;
+            bool const help = racing && throttle && straight && range > 25.f;
+            simulation->SetDrivePower(m_sirenOn ? 1.3f : 1.f, 1.25f);
+            simulation->SetPursuitSpeed(help ? std::min(95.f, m_dutyRacers[std::size_t(suspect)].kmh / 3.6f + std::min(18.f, range * .15f)) : 0.f, help ? 4.f : 0.f);
+        }
+        // Backup units, nearest first: one goes for the rear corner, the next gets in front.
+        for (std::size_t i = first; i < patrolEnd; ++i) {
+            auto cop = std::static_pointer_cast<RacerAgent>(racers[i]);
+            int const target = racing ? orders.target[i - first] : -1;
+            if (target >= 0) {
+                auto const &chased = *racers[std::size_t(target) + 1]->vehicle;
+                float const mine = glm::distance(m_dutyUnits[i - first].position, chased.carBodyModel.position);
+                int rank = 0;
+                for (std::size_t j = 0; j < patrolEnd - first; ++j)
+                    rank += j != i - first && orders.target[j] == target && glm::distance(m_dutyUnits[j].position, chased.carBodyModel.position) < mine;
+                cop->SetChase(chased.carBodyModel.position, chased.GetWorldVelocity(), rank);
+            } else cop->SetChase(std::nullopt);
+            std::optional<glm::vec3> leaving;
+            for (std::size_t r = 0; r + 1 < first; ++r)
+                if (m_duty->LetGo(r) && glm::distance(m_dutyRacers[r].position, m_dutyUnits[i - first].position) < 11.f) leaving = m_dutyRacers[r].position;
+            cop->GiveWay(leaving);
+            cop->vehicle->vehicleState.emergencyLights = target >= 0;
+        }
+        for (auto const &stop : orders.stops) {
+            auto const &name = racers[std::size_t(stop.racer) + 1]->name;
+            if (stop.arrest) std::static_pointer_cast<RacerAgent>(racers[std::size_t(stop.racer) + 1])->Retire();
+            m_pursuitMessage = stop.arrest ? (stop.byPlayer ? "You arrested " : "Your units arrested ") + name
+                                           : (stop.byPlayer ? "Ticket for " : "Your units ticketed ") + name + ": " +
+                                                 std::to_string(m_duty->TicketsOf(std::size_t(stop.racer))) + " of " + std::to_string(PoliceDuty::Tickets);
+            m_pursuitMessageSeconds = 4.f;
+            LOG(INFO) << "Pursuit: " << m_pursuitMessage;
+        }
+        float const nearest = suspect < 0 ? 1e9f : glm::distance(m_dutyRacers[std::size_t(suspect)].position, position);
+        m_radarLevel += (std::clamp(1.f - nearest / 600.f, 0.f, 1.f) - m_radarLevel) * std::min(1.f, deltaTime * 6.f);
+        m_nearestChaser = kPlayerUnit;
+        if (m_siren) {
+            if (racing && m_siren->radio.Ready()) {
+                m_siren->radio.OnDuty(deltaTime);
+                for (std::size_t r = 0; r + 1 < first; ++r) {
+                    int unit = suspect == int(r) ? kPlayerUnit : -1;
+                    for (std::size_t u = 0; unit < 0 && u < patrolEnd - first; ++u)
+                        if (orders.target[u] == int(r)) unit = int(u);
+                    bool const caught = std::ranges::any_of(orders.stops, [&](auto const &stop) { return stop.racer == int(r) && stop.arrest; });
+                    (void)m_siren->radio.Rival(deltaTime, unsigned(r), unit, caught, m_dutyRacers[r].kmh, racers[r + 1]->RoadRow());
+                }
+            }
+            // The yelp takes over close behind a suspect.
+            m_siren->Set(m_sirenOn && racing ? (nearest < 60.f ? 1.f : .85f) : 0.f, 0.f);
+        }
+        _UpdateRoadblock(racing ? deltaTime : 0.f);
+        _UpdateSpikeStrip(racing ? deltaTime : 0.f);
+        if (racing && m_duty->Over()) {
+            int caught = 0;
+            for (std::size_t r = 0; r + 1 < first; ++r) caught += m_duty->Arrested(r);
+            m_pursuitMessage = caught + 1 == int(first) ? "Every racer arrested" : std::to_string(caught) + " of " + std::to_string(first - 1) + " racers arrested";
+            m_pursuitMessageSeconds = 8.f;
+            LOG(INFO) << "Pursuit: " << m_pursuitMessage;
+            m_finishing = true;
+            m_playerAgent->FinishRace();
+            m_cameras.BeginFinish();
+        }
+    }
+
+    void RaceSession::_DrawDutyHud() {
+        auto *draw = ImGui::GetForegroundDrawList();
+        auto *font = ImGui::GetFont();
+        auto const size = ImGui::GetIO().DisplaySize;
+        float const scale = size.y / 1080.f;
+        // align: 0 left of x, .5 centred on it, 1 right-aligned.
+        auto text = [&](std::string const &line, float x, float y, float height, ImU32 colour, float align) {
+            auto const extent = font->CalcTextSizeA(height * scale, FLT_MAX, 0, line.c_str());
+            ImVec2 const at{x - extent.x * align, y * scale};
+            draw->AddText(font, height * scale, {at.x + 2 * scale, at.y + 2 * scale}, IM_COL32(0, 0, 0, 200), line.c_str());
+            draw->AddText(font, height * scale, at, colour, line.c_str());
+        };
+        float const middle = size.x * .5f, edge = size.x - 24.f * scale;
+        ImU32 const white = IM_COL32(255, 255, 255, 255), grey = IM_COL32(190, 190, 190, 220), amber = IM_COL32(255, 200, 60, 255);
+        bool const blue = std::fmod(m_totalTime, .5f) < .25f;
+        int const suspect = m_duty->Suspect();
+        float const mph = Config::get().display.metricHud ? 1.f : 1.f / 1.609344f;
+        char const *const unit = Config::get().display.metricHud ? " km/h" : " mph";
+        if (suspect >= 0) {
+            auto const &racer = m_dutyRacers[std::size_t(suspect)];
+            float const range = glm::distance(racer.position, m_playerAgent->vehicle->carBodyModel.position);
+            text(m_racerManager.racers[std::size_t(suspect) + 1]->name + "   " + std::to_string(int(racer.kmh * mph)) + unit + "   " +
+                 std::to_string(int(range)) + " m", middle, 205, 34, blue ? IM_COL32(120, 170, 255, 255) : IM_COL32(255, 110, 110, 255), .5f);
+            if (float const held = m_duty->Held(std::size_t(suspect)); held > .05f)
+                text("Stopping... " + std::to_string(int(held * 100)) + "%", middle, 325, 30, amber, .5f);
+        } else text(m_sirenOn ? "Siren on: looking for a racer..." : "Siren off", middle, 205, 30, grey, .5f);
+        if (m_pursuitMessageSeconds > 0) text(m_pursuitMessage, middle, 270, 36, white, .5f);
+
+        // Every racer: tickets, and how far along the road.
+        auto const &road = m_roadDistances;
+        double const lap = road.empty() ? 1. : road.back();
+        auto along = [&](std::size_t racer) { return road.size() < 2 ? 0. : road[m_racerManager.racers[racer]->RoadRow() % (road.size() - 1)]; };
+        float y = 330;
+        draw->AddRectFilled({edge - 430 * scale, (y - 10) * scale}, {size.x, (y + 34 * float(m_dutyRacers.size()) + (m_sirenOn ? 112 : 142)) * scale}, IM_COL32(0, 0, 0, 110), 6 * scale);
+        for (std::size_t r = 0; r < m_dutyRacers.size(); ++r, y += 34) {
+            double ahead = along(r + 1) - along(0);
+            ahead -= std::round(ahead / lap) * lap;
+            bool const wanted = m_duty->Wanted(int(r));
+            std::string line = m_racerManager.racers[r + 1]->name + "   ";
+            if (m_duty->Arrested(r)) line += "ARRESTED";
+            else if (!wanted) line += "GOT AWAY";
+            else line += std::to_string(m_duty->TicketsOf(r)) + "/" + std::to_string(PoliceDuty::Tickets) + "   " + std::to_string(int(std::abs(ahead))) + (ahead >= 0 ? " m ahead" : " m behind");
+            text(line, edge, y, 26, int(r) == suspect ? amber : wanted ? white : grey, 1.f);
+        }
+        // Radio calls.
+        y += 14;
+        bool const pad = m_inputManager.gamepadActive, crew = m_support.Ready() && m_roadblockChase <= 0.f;
+        bool const strip = m_support.Current() == PursuitSupport::Kind::SpikeStrip;
+        auto call = [&](std::string const &key, std::string const &name, std::string const &state, bool ready) {
+            text(key + "  " + name + (state.empty() ? "" : "  " + state), edge, y, 24, ready ? white : grey, 1.f);
+            y += 30;
+        };
+        auto state = [&](bool mine) -> std::string { return !mine ? "" : m_support.Asked() ? "(on the way)" : m_support.Standing() ? "(in place)" : ""; };
+        call(pad ? "D-pad up" : "1", "Backup", m_duty->BackupOut() ? "(responding)" : "", m_duty->BackupReady());
+        call(pad ? "D-pad right" : "2", "Roadblock", state(!strip), crew);
+        call(pad ? "D-pad down" : "3", "Spike strip", state(strip), crew);
+        if (!m_sirenOn) call(pad ? "L3" : "H", "Siren", "", true);
     }
 
     void RaceSession::_DrawPursuitHud() {
+        if (m_duty) { _DrawDutyHud(); return; }
         if (!m_pursuit) return;
         auto *draw = ImGui::GetForegroundDrawList();
         auto const size = ImGui::GetIO().DisplaySize;
@@ -517,7 +750,8 @@ namespace OpenNFS {
 
     void RaceSession::Update(float deltaTime) {
         m_inputManager.Scan(!m_paused);
-        m_audio->SetHorn(!m_paused && m_inputManager.horn);
+        bool const duty = m_duty != nullptr; // the horn button works the siren, the D-pad the radio
+        m_audio->SetHorn(!m_paused && !duty && m_inputManager.horn);
         if (m_inputManager.escape && !m_escapeHeld) {
             if (!m_paused) SetPaused(true);
             else if (m_pauseMenu.Back()) SetPaused(false);
@@ -531,9 +765,9 @@ namespace OpenNFS {
             m_userParams.attachCamToCar = true;
             m_userParams.attachCamToHermite = false;
         }
-        if (!m_paused && m_inputManager.cycleMap)
+        if (!m_paused && m_inputManager.cycleMap && !(duty && m_inputManager.callRoadblock))
             m_renderer.CycleMap();
-        if (!m_paused && m_inputManager.mapZoom)
+        if (!m_paused && m_inputManager.mapZoom && !(duty && (m_inputManager.callBackup || m_inputManager.callSpikes)))
             m_renderer.ZoomMap(m_inputManager.mapZoom);
         float simulationTime = deltaTime;
         float raceTime = deltaTime;
@@ -630,9 +864,9 @@ namespace OpenNFS {
         m_renderer.SetSpikeStrip(m_strip);
         m_assetChanged = m_renderer.Render(m_totalTime, deltaTime, activeCamera, m_cameras.Spline(), m_orbitalManager.GetActiveGlobalLight(),
                                            m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
-                                           m_results.racers.empty() ? std::nullopt : std::optional{m_results.racers.front().standing},
+                                           m_results.racers.empty() || m_duty ? std::nullopt : std::optional{m_results.racers.front().standing},
                                            m_originalStart ? &m_startSequence.Frame() : nullptr,
-                                           cameraContact, m_fieldTiming ? m_fieldTiming->Field() : std::span<RaceFieldEntry const>{}, &m_particles);
+                                           cameraContact, m_fieldTiming && !m_duty ? m_fieldTiming->Field() : std::span<RaceFieldEntry const>{}, &m_particles);
 
         if (!m_paused) m_audio->UpdateWeather(m_renderer.RainIntensity(), m_renderer.WeatherSounds());
 

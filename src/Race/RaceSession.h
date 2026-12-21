@@ -20,6 +20,7 @@
 #include "../UI/RacePauseMenu.h"
 #include "RacerManager.h"
 #include "PursuitDirector.h"
+#include "PoliceDuty.h"
 #include "PursuitSupport.h"
 #include "../Audio/SirenPlayback.h"
 #include "../Audio/OneShotBank.h"
@@ -41,6 +42,9 @@ namespace OpenNFS {
         [[nodiscard]] unsigned ActiveParticleCount() const { return m_particles.ActiveCount(); }
         [[nodiscard]] bool IsFinished() const;
         [[nodiscard]] bool AssetChanged() const;
+        [[nodiscard]] PoliceDuty const *Duty() const { return m_duty.get(); }
+        // As if the player pressed the siren key or one of the radio calls (0 backup, 1 roadblock, 2 spikes).
+        void PressDuty(bool siren, int call = -1);
         [[nodiscard]] int PursuitTickets() const { return m_pursuit ? m_pursuit->Tickets() : -1; }
         [[nodiscard]] PlayerAgent &Player() { return *m_playerAgent; }
         [[nodiscard]] std::vector<std::shared_ptr<CarAgent>> const &Racers() const { return m_racerManager.racers; }
@@ -89,6 +93,17 @@ namespace OpenNFS {
         void _UpdatePursuit(float deltaTime);
         void _DrawPursuitHud();
         std::unique_ptr<PursuitDirector> m_pursuit;
+        void _LoadPoliceAudio();
+        // The player in a police car (Hot Pursuit: Police). Racers in PoliceDuty are racers[1..] here.
+        void _UpdateDuty(float deltaTime);
+        void _DrawDutyHud();
+        void _CallSupport(PursuitSupport::Kind kind);
+        [[nodiscard]] int _TicketsOf(std::size_t racer) const;
+        std::unique_ptr<PoliceDuty> m_duty;
+        std::vector<PoliceDuty::Racer> m_dutyRacers;
+        std::vector<PoliceDuty::Unit> m_dutyUnits;
+        bool m_sirenOn{}, m_sirenHeld{};
+        std::size_t m_quarry{}; // racer the roadblock or strip is for; 0 unless on duty
         std::unique_ptr<SirenPlayback> m_siren;
         // Radar detector: NFS III's chirp (gen.bnk slot 5) repeats faster as the nearest cop closes in.
         std::unique_ptr<OneShotBank> m_radarSound;

@@ -299,7 +299,16 @@ namespace OpenNFS::NFS3 {
             delay=std::max(delay,8.f);
             horn=false;
         }
-        // "The spike strip is deployed on the left." / "Roadblock set."
+        // "Request backup" / "Backup is on its way."
+        void AskBackup(int cop) {
+            if (arrested) return;
+            unsigned const id=unsigned(std::max(cop,0))%8, voice=Officer+128*(id%3), turn=serial++%4;
+            Say({voice+16+id,voice+40+turn,Dispatch+20+id,Dispatch+48+turn});
+            delay=std::max(delay,6.f);
+        }
+        // Time passing while the player is an officer, not the one described by Update.
+        void OnDuty(float dt) { delay-=dt; }
+        // "The spike strip is deployed on the left."  / "Roadblock set."
         void SupportReady(bool strip, bool onLeft, int cop) {
             if (arrested) return;
             unsigned const id=unsigned(std::max(cop,0))%8, voice=Officer+128*(id%3), turn=serial++%2;

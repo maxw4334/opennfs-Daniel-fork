@@ -118,7 +118,10 @@ namespace OpenNFS {
     // Construct and register opponents; grid placement needs the complete field.
     void RacerManager::_SpawnRacers(PhysicsManager &physicsManager) {
         // Hot Pursuit: up to 3 rivals until there are enough police for a full field (owner).
-        unsigned const rivals = Config::get().race.hotPursuit ? std::min<unsigned>(Config::get().race.nRacers, 3) : Config::get().race.nRacers;
+        auto const &setup = Config::get().race;
+        // A police player needs someone to stop: 0 opponents means the usual three.
+        unsigned const wanted = setup.OnPoliceDuty() && !setup.nRacers ? 3 : setup.nRacers;
+        unsigned const rivals = setup.hotPursuit ? std::min<unsigned>(wanted, 3) : wanted;
         if (rivals == 0)
             return;
 
@@ -278,7 +281,9 @@ namespace OpenNFS {
         }
         auto const grid = BuildStartingGrid(m_currentTrack->Assets().virtualRoad,
                                             static_cast<unsigned>(racers.size()), width, length);
-        for (size_t index = 0; index < racers.size(); ++index) {
+        bool const duty = Config::get().race.OnPoliceDuty() && racers.size() > 1 && racers.front()->vehicle->GetNFS3Simulation();
+        if (duty) _PlaceOnDuty();
+        for (size_t index = duty; index < racers.size(); ++index) {
             // Keep roster/rule indices stable: player is index zero, last on grid.
             auto const &slot = grid[index == 0 ? racers.size() - 1 : index - 1];
             racers[index]->PlaceOnRoad(slot.position, slot.orientation, slot.roadRow);
@@ -287,6 +292,24 @@ namespace OpenNFS {
                 simulation->state.raceProgress.reverseCrossings = 1;
             }
         }
+    }
+
+    // A police player waits on the shoulder some 350 m past the line, facing the way the race will come through.
+    void RacerManager::_PlaceOnDuty() {
+        auto const &road = m_currentTrack->Assets().virtualRoad;
+        auto const &cover = m_currentTrack->Assets().environmentRoad;
+        std::size_t row = 0;
+        auto covered = [&](std::size_t r) { return r < cover.size() && (cover[r].leftCovered || cover[r].rightCovered); };
+        for (float travelled = 0; row + 1 < road.size() / 2 && (travelled < 350.f || covered(row) || covered(row + 1)); ++row)
+            travelled += glm::distance(road[row].position, road[row + 1].position);
+        auto const &point = road[row];
+        glm::vec3 right{point.right.x, 0, point.right.z};
+        right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
+        float const lane = std::max(0.f, std::min(glm::length(point.rightWall) - 2.5f, 6.f));
+        glm::vec3 const position = point.position + point.drivingLineOffset + point.respawn + right * lane;
+        glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - point.forward, point.normal)))};
+        racers.front()->PlaceOnRoad(position, orientation, unsigned(row));
+        LOG(INFO) << "Police duty: waiting at road row " << row;
     }
 
     void RacerManager::_LoadRacerData(std::string const &jsonPath) {

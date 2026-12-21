@@ -49,6 +49,7 @@ namespace OpenNFS {
             .default_value(std::string("normal")).action([this](std::string const &v) {
                 race.aiSkill = v == "easy" ? .3f : v == "normal" ? .65f : v == "hard" ? 1.f : std::stof(v);
             });
+        program.add_argument("--police").help("With --hot-pursuit: drive a police car and stop the racers").flag().store_into(race.policePlayer);
         program.add_argument("--hot-pursuit").help("Race with police patrolling the course").flag().store_into(race.hotPursuit);
         program.add_argument("--chase-distance").help("Chase camera distance multiplier (1 = original)")
             .default_value(std::to_string(DEFAULT_CHASE_DISTANCE)).action([this](std::string const &v) { chaseDistance = std::stof(v); });

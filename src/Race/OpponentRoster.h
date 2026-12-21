@@ -8,6 +8,9 @@ namespace OpenNFS {
     OpponentCatalog LoadOpponentCatalog(NFSVersion version);
     std::vector<std::string> SelectOpponentRoster(OpponentCatalog const &catalog, std::string const &player,
                                                  OpponentSettings const &settings, unsigned count);
+    bool IsPoliceCar(NFSVersion version, std::string const &car);
+    // What a police player drives: the chosen car if it is a police car, else an original pursuit car.
+    std::string DutyCar(NFSVersion version, std::string const &chosen);
     // The make the NFS III police radio has recorded lines for, empty for the rest ("red sports car").
     std::string RadioMake(std::string const &car);
     // Hot Pursuit field: every racer in a different car, as far as possible of makes the police call by name, so
