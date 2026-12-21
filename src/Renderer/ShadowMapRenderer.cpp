@@ -33,6 +33,8 @@ namespace OpenNFS {
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
 
         // Attach first layer initially (change per cascade)
+        GLint previousFramebuffer{};
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
         glBindFramebuffer(GL_FRAMEBUFFER, m_depthMapFbo);
         glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, m_depthTextureArrayID, 0, 0);
         glDrawBuffer(GL_NONE);
@@ -40,7 +42,7 @@ namespace OpenNFS {
 
         // Check that the framebuffer is ok
         CHECK_F(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE, "CSM Depth FBO is not complete");
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, GLuint(previousFramebuffer));
 
 #ifndef __APPLE__
         // Gahh, this won't work on a Mac, we can't request more than a GL 4.1 Context
@@ -103,6 +105,8 @@ namespace OpenNFS {
 
         m_depthShader.use();
 
+        GLint previousFramebuffer{};
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
         glBindFramebuffer(GL_FRAMEBUFFER, m_depthMapFbo);
         glViewport(0, 0, Config::get().activeShadowSize, Config::get().activeShadowSize);
 
@@ -113,7 +117,7 @@ namespace OpenNFS {
 
         // Restore viewport
         glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, GLuint(previousFramebuffer));
         m_depthShader.unbind();
         m_depthShader.HotReload();
     }

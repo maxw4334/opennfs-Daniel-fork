@@ -122,6 +122,9 @@ namespace OpenNFS {
             vehicleState.colourDriver = paint.colourDriver;
         }
         [[nodiscard]] float GetSpeedKmHour() const override;
+        // World velocity in m/s from whichever physics model drives this car. The Bullet body's own velocity reads
+        // zero under the original PC models, which move it kinematically.
+        [[nodiscard]] glm::vec3 GetWorldVelocity() const;
 
         // Physics Engine registration
         void SetBulletTransmission(bool automatic) {

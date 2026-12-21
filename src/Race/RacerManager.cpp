@@ -9,6 +9,7 @@
 #include "Agents/RacerAgent.h"
 #include "NFS4/AIRaceAssets.h"
 #include "OpponentRoster.h"
+#include "../Audio/NFS3/PursuitSpeech.h"
 #include "StartingGrid.h"
 #include <map>
 #include <optional>
@@ -129,9 +130,12 @@ namespace OpenNFS {
 
         auto const &player = racers.front()->vehicle;
         auto const catalog = LoadOpponentCatalog(player->assetData.tag);
-        auto const roster = SelectOpponentRoster(catalog, player->assetData.id, Config::get().race.opponents, rivals);
+        auto const roster = (Config::get().race.hotPursuit ? SelectPursuitRoster : SelectOpponentRoster)(catalog, player->assetData.id, Config::get().race.opponents, rivals);
         std::map<std::string, std::shared_ptr<Car>> templates;
         templates[player->assetData.id] = player;
+        std::vector<std::string> paints;
+        auto const paintOf = [](glm::vec4 const &c) { return NFS3::PaintCode(c.r, c.g, c.b); };
+        paints.push_back(paintOf(player->vehicleState.colour));
         for (uint32_t racerIdx = 0; racerIdx < rivals; ++racerIdx) {
             uint32_t const racerDataIdx = racerIdx % m_racerData.size();
             auto &racerVehicle = templates[roster[racerIdx]];
@@ -159,6 +163,17 @@ namespace OpenNFS {
             }
             LOG(INFO) << "Opponent " << racerIdx + 1 << ": " << racerVehicle->assetData.id;
             auto racer{std::make_shared<RacerAgent>(m_racerData[racerDataIdx], racerVehicle, m_currentTrack, racerIdx + 1)};
+            // In a pursuit the police call racers by colour, so no two share one if the cars' paints allow.
+            if (auto const &colours = racerVehicle->assetData.metadata.colours; Config::get().race.hotPursuit && !colours.empty()) {
+                std::size_t const start = Config::get().race.opponents.seed * 7 + racerIdx * 3;
+                for (std::size_t i = 0; i < colours.size(); ++i) {
+                    auto const &colour = colours[(start + i) % colours.size()];
+                    if (std::ranges::find(paints, paintOf(colour.colour)) != paints.end()) continue;
+                    racer->vehicle->SetColour(colour);
+                    break;
+                }
+                paints.push_back(paintOf(racer->vehicle->vehicleState.colour));
+            }
             physicsManager.RegisterVehicle(racer->vehicle);
             racers.emplace_back(racer);
         }
@@ -207,7 +222,7 @@ namespace OpenNFS {
         for (std::size_t r = 0; r < road.size(); ++r) length += glm::distance(road[r].position, road[(r + 1) % road.size()].position);
         unsigned const kPatrols = std::clamp(unsigned(length / 900.0), 4u, 12u);
         // Plus three roadblock units: parked until dispatch moves them across the road ahead of a chase.
-        constexpr unsigned kRoadblockUnits = 4; // four cars close a 20 m road edge to edge (three left 2 m slots between them), leaving one gap
+        constexpr unsigned kRoadblockUnits = 3; // the plan uses only as many as fit the road without touching
         for (unsigned i = 0; i < kPatrols + kRoadblockUnits; ++i) {
             bool const roadblock = i >= kPatrols;
             std::shared_ptr<Car> car;

@@ -51,4 +51,46 @@ namespace OpenNFS {
             result.push_back(pool[NFS4::SelectOpponent(uses, static_cast<std::uint8_t>(random()))]);
         return result;
     }
+
+    std::string RadioMake(std::string const &car) {
+        std::string const id = std::filesystem::path(car).filename().string();
+        if (id == "walm") return "corv"; // both are Corvettes on the radio
+        if (id.starts_with("jx")) return "jagu";
+        for (auto const *named : {"amd7", "corv", "cout", "diab", "lstm", "scig", "sr42"})
+            if (id == named) return id;
+        return {};
+    }
+
+    std::vector<std::string> SelectPursuitRoster(OpponentCatalog const &catalog, std::string const &player,
+                                                OpponentSettings const &settings, unsigned count) {
+        auto const self = std::ranges::find_if(catalog, [&](auto const &car) { return car->id == player; });
+        if (self == catalog.end() || (*self)->nfsVersion != NFSVersion::NFS_3 ||
+            (settings.mode != OpponentMode::SameClass && settings.mode != OpponentMode::Mixed))
+            return SelectOpponentRoster(catalog, player, settings, count);
+        std::mt19937 random(settings.seed);
+        struct Choice { std::string id, make; int order; unsigned draw; };
+        std::vector<Choice> choices;
+        for (auto const &car : catalog) {
+            if (!car->availableToAI || car->police || car->id == player) continue;
+            auto const make = RadioMake(car->id);
+            int const apart = settings.mode == OpponentMode::Mixed ? 0 : std::abs(int(car->vehicleClass) - int((*self)->vehicleClass));
+            // Named classmates, then unnamed classmates (one at most, below), then the nearest class.
+            choices.push_back({car->id, make, apart * 2 + int(make.empty()), unsigned(random())});
+        }
+        std::ranges::sort(choices, {}, [](auto const &c) { return std::pair(c.order, c.draw); });
+        std::vector<std::string> result;
+        std::vector<std::string> makes{RadioMake(player)};
+        // First pass: every make once, "sports car" for one racer only. Second: any car not taken yet.
+        for (int pass = 0; pass < 2; ++pass)
+            for (auto const &choice : choices) {
+                if (result.size() >= count) break;
+                if (std::ranges::find(result, choice.id) != result.end()) continue;
+                if (pass == 0 && std::ranges::find(makes, choice.make) != makes.end()) continue;
+                result.push_back(choice.id);
+                makes.push_back(choice.make);
+            }
+        if (result.empty()) return SelectOpponentRoster(catalog, player, settings, count);
+        for (std::size_t i = 0; result.size() < count; ++i) result.push_back(result[i]);
+        return result;
+    }
 }

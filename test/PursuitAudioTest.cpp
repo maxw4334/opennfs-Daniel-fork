@@ -189,6 +189,31 @@ int main(int argc, char **argv) {
         }
         if (!heardLoss) return 21;
     }
+    {
+        // Rival chases: named by make and paint, only into silence, once per chase.
+        SirenPlayback player;
+        player.radio.Load(root,"trk000","diab","rd");
+        for (auto const *car : {"corv","lstm","f355"})
+            for (auto const *paint : {"rd","bl","bk"}) {
+                player.radio.LoadRival(0,root,car,paint);
+                if (!player.radio.HasRival(0)) return 30;
+            }
+        auto calls=[&](float seconds,int cop,bool caught=false) {
+            int count=0;
+            for (; seconds>0; seconds-=.05f) {
+                player.radio.Update(.05f,-1,200,150,0,false,0);
+                count+=player.radio.Rival(.05f,0,cop,caught,150,880);
+                caught=false;
+                render(player,5);
+            }
+            return count;
+        };
+        if (calls(3,-1)!=0 || calls(20,2)!=1) return 31;      // one call per chase
+        if (calls(3,-1)!=0 || calls(10,2)!=0) return 32;      // the same rival again too soon
+        if (calls(12,-1,true)!=1) return 33;                  // caught
+        player.radio.Update(.05f,0,50,177,0,false,1,false,false,1,880);
+        if (player.radio.Rival(60,0,-1,false,150,880) || player.radio.Rival(.05f,0,1,false,150,880)) return 34; // the player's call first
+    }
     for(int i=0;i<9;++i) {
         SirenPlayback player;
         player.radio.Load(root,"trk00"+std::to_string(i),i%2 ? "corv" : "diab","bk");

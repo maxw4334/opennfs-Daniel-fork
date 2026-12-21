@@ -11,6 +11,8 @@ file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/runtime")
 add_executable(VehicleLampTests
     VehicleLampTests.cpp
     ${PROJECT_SOURCE_DIR}/src/Renderer/Shaders/ShaderSet.cpp
+    ${PROJECT_SOURCE_DIR}/src/Renderer/SceneUniforms.cpp
+    ${PROJECT_SOURCE_DIR}/src/Scene/Spotlight.cpp
 )
 target_link_libraries(VehicleLampTests PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
 target_compile_definitions(VehicleLampTests PRIVATE ONFS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -20,6 +22,8 @@ set_tests_properties(VehicleLampTests PROPERTIES LABELS graphics RUN_SERIAL TRUE
 add_executable(NightLightingTests
     NightLightingTests.cpp
     ${PROJECT_SOURCE_DIR}/src/Renderer/Shaders/ShaderSet.cpp
+    ${PROJECT_SOURCE_DIR}/src/Renderer/SceneUniforms.cpp
+    ${PROJECT_SOURCE_DIR}/src/Scene/Spotlight.cpp
 )
 target_link_libraries(NightLightingTests PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
 target_compile_definitions(NightLightingTests PRIVATE ONFS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -29,6 +33,8 @@ set_tests_properties(NightLightingTests PROPERTIES LABELS graphics RUN_SERIAL TR
 add_executable(FogRenderTests
     FogRenderTests.cpp
     ${PROJECT_SOURCE_DIR}/src/Renderer/Shaders/ShaderSet.cpp
+    ${PROJECT_SOURCE_DIR}/src/Renderer/SceneUniforms.cpp
+    ${PROJECT_SOURCE_DIR}/src/Scene/Spotlight.cpp
 )
 target_link_libraries(FogRenderTests PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
 target_compile_definitions(FogRenderTests PRIVATE ONFS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -40,6 +46,8 @@ add_executable(SkyFogRenderTests
     ${PROJECT_SOURCE_DIR}/src/Renderer/TrackSkyRenderer.cpp
     ${PROJECT_SOURCE_DIR}/src/Renderer/Shaders/BaseShader.cpp
     ${PROJECT_SOURCE_DIR}/src/Renderer/Shaders/ShaderSet.cpp
+    ${PROJECT_SOURCE_DIR}/src/Renderer/SceneUniforms.cpp
+    ${PROJECT_SOURCE_DIR}/src/Scene/Spotlight.cpp
 )
 target_link_libraries(SkyFogRenderTests PRIVATE LibOpenNFS libglew_static glfw g3log LinearMath ${OPENGL_LIBRARIES})
 target_compile_definitions(SkyFogRenderTests PRIVATE ONFS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

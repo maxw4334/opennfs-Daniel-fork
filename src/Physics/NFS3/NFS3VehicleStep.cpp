@@ -163,6 +163,10 @@ namespace OpenNFS::NFS3 {
                                                    motion.localVelocity.z);
             motion.velocity = ToWorld(motion.localVelocity, e.roadBasis);
         }
+        if (motion.localVelocity.z > 2.f && motion.localVelocity.z < e.pursuitSpeed && !s.powertrain.handbrake) {
+            motion.localVelocity.z = std::min(e.pursuitSpeed, motion.localVelocity.z + e.pursuitGain * kTickSeconds);
+            motion.velocity = ToWorld(motion.localVelocity, e.roadBasis);
+        }
         motion.angularVelocity = ToWorld(motion.localAngularVelocity, e.roadBasis);
         DampNeutralMotion(motion, me);
     }

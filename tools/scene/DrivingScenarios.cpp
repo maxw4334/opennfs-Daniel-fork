@@ -4,6 +4,7 @@
 #include "../../src/Loaders/CarLoader.h"
 #include "../../src/Physics/NFS3/NFS3Simulation.h"
 #include "../../src/Race/Agents/RacerAgent.h"
+#include "../../src/Race/RoadblockPlan.h"
 #include "Scenarios.h"
 #include <algorithm>
 #include <chrono>
@@ -213,6 +214,220 @@ namespace OpenNFS::Tools {
         }
         std::printf("Police turns: %d of %d turned, mean %.2f s, worst %.2f s, impacts %d\n", Units - failed, Units,
                     sum / std::max(1, Units - failed), worst, impacts);
+    }
+
+    // Roadblocks all round the lap, left standing for four seconds: every car must stay upright, where it was put,
+    // and clear of the others.
+    void ValidateRoadblocks(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
+        Config::get().race.automaticTransmission = true;
+        Config::get().race.physicsModel = PhysicsModel::NFS3_PC;
+        auto const &road = track->Assets().virtualRoad;
+        auto const &environment = track->Assets().environmentRoad;
+        unsigned const n = unsigned(road.size());
+        std::vector<double> distances{0};
+        for (unsigned i = 0; i < n; ++i) distances.push_back(distances.back() + glm::distance(road[i].position, road[(i + 1) % n].position));
+        PhysicsManager physics(track);
+        auto car = CarLoader::LoadCar(NFSVersion::NFS_3, carName);
+        auto const half = car->assetData.metadata.nfs3ModelHalfSize;
+        std::vector<glm::vec2> const sizes(3, {half.x, half.z});
+        struct Standing { std::shared_ptr<RacerAgent> cop; glm::vec3 start; std::size_t block; };
+        std::vector<Standing> all;
+        std::vector<RoadblockPlan> plans;
+        auto usable = [&](unsigned r) {
+            for (auto const &plan : plans)
+                if (glm::distance(glm::vec3(road[r].position), glm::vec3(road[plan.row].position)) < 40.f) return false;
+            for (unsigned k = 0; k < 7; ++k) {
+                unsigned const e = (r + n + k - 3) % n;
+                if (e < environment.size() && (environment[e].leftCovered || environment[e].rightCovered)) return false;
+            }
+            return true;
+        };
+        for (unsigned k = 0; k < 16; ++k) {
+            auto plan = PlanRoadblock(road, distances, n * k / 16, 400., sizes, k % 2, usable);
+            if (!plan) { std::printf("start row %u: nowhere suitable\n", n * k / 16); continue; }
+            for (auto const &spot : plan->cars) {
+                auto cop = std::make_shared<RacerAgent>(RacerData{"Cop", carName}, car, track, unsigned(all.size() + 1));
+                physics.RegisterVehicle(cop->vehicle);
+                cop->MakePolice(false);
+                cop->Retire();
+                cop->PlaceOnRoad(spot.position, spot.orientation, plan->row);
+                all.push_back({cop, cop->vehicle->carBodyModel.position, plans.size()});
+            }
+            plans.push_back(std::move(*plan));
+        }
+        physics.SetNFS3ControlTick([&] { for (auto &e : all) e.cop->Simulate(); });
+        std::vector<uint32_t> blocks;
+        for (int tick = 0; tick < 64 * 4; ++tick) {
+            blocks.clear();
+            for (auto &e : all) blocks.push_back(e.cop->m_nearestTrackblockID);
+            physics.StepSimulation(1.f / 64, blocks);
+        }
+        physics.SetNFS3ControlTick({});
+        int bad = 0;
+        for (std::size_t b = 0; b < plans.size(); ++b) {
+            float moved = 0, upright = 1, apart = 100;
+            for (std::size_t i = 0; i < all.size(); ++i) {
+                if (all[i].block != b) continue;
+                auto const &body = all[i].cop->vehicle->carBodyModel;
+                moved = std::max(moved, glm::distance(body.position, all[i].start));
+                upright = std::min(upright, glm::dot(body.orientation * glm::vec3(0, 1, 0), glm::normalize(glm::vec3(road[plans[b].row].normal))));
+                for (std::size_t j = 0; j < i; ++j)
+                    if (all[j].block == b) apart = std::min(apart, glm::distance(body.position, all[j].cop->vehicle->carBodyModel.position) - 2 * half.z);
+            }
+            bool const wrong = moved > 1.f || upright < .97f || apart < .2f;
+            bad += wrong;
+            std::printf("row %u width %.1f cars %zu open %.1f moved %.2f upright %.2f apart %.1f%s\n", plans[b].row, plans[b].width,
+                        plans[b].cars.size(), plans[b].opening, moved, upright, apart, wrong ? "  WRONG" : "");
+        }
+        std::printf("Roadblocks: %zu placed, %d wrong\n", plans.size(), bad);
+    }
+
+    // Can a cop catch someone driving well in a fast car? Sixteen cops each chase a point driven round the lap at
+    // the pace of a hard-driven Diablo, starting 150 m behind it.
+    void ReportPolicePace(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
+        Config::get().race.automaticTransmission = true;
+        Config::get().race.physicsModel = PhysicsModel::NFS3_PC;
+        auto const &road = track->Assets().virtualRoad;
+        int const n = int(road.size());
+        constexpr int Units = 16, Lead = 512 + 64 * 4, Total = Lead + 64 * 40;
+        std::vector<float> along(n + 1), pace(n);
+        for (int i = 0; i < n; ++i) along[i + 1] = along[i] + glm::distance(road[i].position, road[(i + 1) % n].position);
+        for (int i = 0; i < n; ++i) {
+            auto flat = [&](int r) { auto const f = road[(r + n) % n].forward; return glm::normalize(glm::vec3(f.x, 0, f.z)); };
+            float const turn = std::acos(std::clamp(glm::dot(flat(i - 3), flat(i + 3)), -1.f, 1.f));
+            float const length = std::max(1.f, std::remainder(along[(i + 3) % n] - along[(i - 3 + n) % n], along[n]));
+            pace[i] = std::min(88.f, std::sqrt(13.f / std::max(turn / std::abs(length), .0015f)));
+        }
+        for (int pass = 0; pass < 2; ++pass) {
+            for (int i = 0; i < n; ++i) {
+                float const v = pace[i], step = along[i + 1] - along[i];
+                pace[(i + 1) % n] = std::min(pace[(i + 1) % n], std::sqrt(v * v + 2 * step * std::min(6.f, 260.f / std::max(v, 5.f))));
+            }
+            for (int i = n - 1; i >= 0; --i) {
+                float const v = pace[(i + 1) % n];
+                pace[i] = std::min(pace[i], std::sqrt(v * v + 2 * 11.f * (along[i + 1] - along[i])));
+            }
+        }
+        PhysicsManager physics(track);
+        auto car = CarLoader::LoadCar(NFSVersion::NFS_3, carName);
+        struct Chase { std::shared_ptr<RacerAgent> cop; float at{}, last{}, caught{-1}, gap{}, best{1e9f}; int impacts{}, close{}; };
+        std::vector<Chase> all(Units);
+        for (int k = 0; k < Units; ++k) {
+            auto &e = all[k];
+            e.cop = std::make_shared<RacerAgent>(RacerData{"Cop", carName}, car, track, k + 1);
+            physics.RegisterVehicle(e.cop->vehicle);
+            unsigned const row = unsigned(n * k / Units);
+            e.cop->ResetToVroad(row, 0);
+            e.cop->MakePolice(false);
+        }
+        physics.SetNFS3ControlTick([&] { for (auto &e : all) e.cop->Simulate(); });
+        std::vector<uint32_t> blocks;
+        for (int tick = 0; tick < Total; ++tick) {
+            blocks.clear();
+            for (auto &e : all) {
+                if (tick == Lead) e.at = along[e.cop->RoadRow()] + 150.f;
+                if (tick >= Lead) {
+                    e.at = std::fmod(e.at, along[n]);
+                    int const i = std::clamp(int(std::upper_bound(along.begin(), along.end(), e.at) - along.begin()) - 1, 0, n - 1);
+                    e.at += pace[i] / 64.f;
+                    glm::vec3 const from = road[i].position, to = road[(i + 1) % n].position;
+                    glm::vec3 const target = glm::mix(from, to, (e.at - along[i]) / std::max(along[i + 1] - along[i], .01f));
+                    e.cop->SetChase(target, glm::normalize(to - from) * pace[i], 0);
+                    e.gap = std::remainder(e.at - along[e.cop->RoadRow()], along[n]);
+                    e.best = std::min(e.best, std::abs(e.gap));
+                    if (e.caught < 0 && std::abs(e.gap) < 20.f) e.caught = (tick - Lead) / 64.f;
+                    e.close += std::abs(e.gap) < 40.f;
+                    if (tick % 4 == 0) {
+                        float const speed = std::abs(e.cop->vehicle->GetSpeedKmHour());
+                        e.impacts += e.last - speed > 15.f;
+                        e.last = speed;
+                    }
+                }
+                blocks.push_back(e.cop->m_nearestTrackblockID);
+            }
+            physics.StepSimulation(1.f / 64, blocks);
+        }
+        physics.SetNFS3ControlTick({});
+        int caught = 0, impacts = 0, close = 0;
+        float seconds = 0;
+        for (auto const &e : all) {
+            std::printf("cop caught %.1f s, gap at end %.0f m, close %.0f%%, impacts %d\n", e.caught, e.gap, e.close / 25.6f, e.impacts);
+            caught += e.caught >= 0;
+            seconds += std::max(e.caught, 0.f);
+            impacts += e.impacts;
+            close += e.close;
+        }
+        std::printf("Police pace: %d of %d caught, mean %.1f s, close %.0f%% of the time, impacts %d\n", caught, Units, seconds / std::max(caught, 1),
+                    close / 25.6f / Units, impacts);
+    }
+
+    // Eight rivals driving normally, each with one cop 30 m behind: how often is the rival spun round, and what does
+    // it cost the cop?
+    void ReportPolicePit(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
+        Config::get().race.automaticTransmission = true;
+        Config::get().race.physicsModel = PhysicsModel::NFS3_PC;
+        auto const &road = track->Assets().virtualRoad;
+        unsigned const n = unsigned(road.size());
+        constexpr int Pairs = 8, Lead = 512 + 64 * 9, Total = Lead + 64 * 40;
+        PhysicsManager physics(track);
+        auto car = CarLoader::LoadCar(NFSVersion::NFS_3, carName);
+        auto fast = CarLoader::LoadCar(NFSVersion::NFS_3, "diab");
+        struct Pair { std::shared_ptr<RacerAgent> cop, rival; bool sideways{}; int spins{}, first{-1}, copSideways{}, contact{}; bool touching{}, copWas{}; };
+        std::vector<Pair> all(Pairs);
+        for (int k = 0; k < Pairs; ++k) {
+            auto &e = all[k];
+            unsigned const row = n * k / Pairs;
+            e.rival = std::make_shared<RacerAgent>(RacerData{"Rival", "diab"}, fast, track, 2 * k + 1);
+            e.cop = std::make_shared<RacerAgent>(RacerData{"Cop", carName}, car, track, 2 * k + 2);
+            physics.RegisterVehicle(e.rival->vehicle);
+            physics.RegisterVehicle(e.cop->vehicle);
+            e.rival->ResetToVroad((row + 6) % n, 0);
+            e.cop->ResetToVroad(row, 0);
+            e.cop->MakePolice(false);
+        }
+        physics.SetNFS3ControlTick([&] { for (auto &e : all) { e.rival->Simulate(); e.cop->Simulate(); } });
+        std::vector<uint32_t> blocks;
+        static char const *trace = std::getenv("ONFS_PIT_TRACE");
+        for (int tick = 0; tick < Total; ++tick) {
+            blocks.clear();
+            for (std::size_t k = 0; k < all.size(); ++k) {
+                auto &e = all[k];
+                auto const v = e.rival->vehicle->GetWorldVelocity();
+                if (tick >= Lead - 64 * 7) e.cop->SetChase(e.rival->vehicle->carBodyModel.position, v, 0);
+                if (tick >= Lead) {
+                    auto off = [&](RacerAgent const &who) {
+                        auto const forward = Utils::bulletToGlm(who.vehicle->GetVehicle()->getForwardVector());
+                        return glm::dot(forward, glm::normalize(glm::vec3(road[who.RoadRow()].forward)));
+                    };
+                    float const rival = off(*e.rival), cop = off(*e.cop);
+                    float const apart = glm::distance(e.rival->vehicle->carBodyModel.position, e.cop->vehicle->carBodyModel.position);
+                    if (rival < .6f && !e.sideways && apart < 25.f) { e.sideways = true; ++e.spins; if (e.first < 0) e.first = tick - Lead; }
+                    if (rival > .9f) e.sideways = false;
+                    if (cop < .5f && !e.copWas) { e.copWas = true; ++e.copSideways; }
+                    if (cop > .9f) e.copWas = false;
+                    bool const touching = apart < 4.6f;
+                    e.contact += touching && !e.touching;
+                    e.touching = touching;
+                    if (trace && std::atoi(trace) == int(k) && tick % 8 == 0) {
+                        auto const forward = Utils::bulletToGlm(e.rival->vehicle->GetVehicle()->getForwardVector());
+                        auto const d = e.cop->vehicle->carBodyModel.position - e.rival->vehicle->carBodyModel.position;
+                        std::printf("t=%.2f rival v %.0f off %.2f | cop v %.0f off %.2f along %.1f across %.1f\n", (tick - Lead) / 64.f,
+                                    e.rival->vehicle->GetSpeedKmHour(), rival, e.cop->vehicle->GetSpeedKmHour(), cop, glm::dot(d, forward),
+                                    glm::dot(d, glm::vec3(forward.z, 0, -forward.x)));
+                    }
+                }
+                blocks.push_back(e.cop->m_nearestTrackblockID);
+                blocks.push_back(e.rival->m_nearestTrackblockID);
+            }
+            physics.StepSimulation(1.f / 64, blocks);
+        }
+        physics.SetNFS3ControlTick({});
+        int spins = 0, done = 0, cops = 0, contacts = 0;
+        for (auto const &e : all) {
+            std::printf("rival spun %d times (first %.1f s), contacts %d, cop spun %d\n", e.spins, e.first / 64.f, e.contact, e.copSideways);
+            spins += e.spins; done += e.spins > 0; cops += e.copSideways; contacts += e.contact;
+        }
+        std::printf("Police PIT: %d of %d rivals spun, %d spins, %d contacts, cops spun %d\n", done, Pairs, spins, contacts, cops);
     }
 
     // Far chase camera at every road row with the car pointing eight ways, as when it spins or sits against a

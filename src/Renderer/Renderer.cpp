@@ -2,6 +2,8 @@
 #include <unordered_set>
 #include "../Camera/RearView.h"
 #include "Renderer.h"
+#include "HdrOutput.h"
+#include "SceneUniforms.h"
 
 #include "../Race/Agents/RacerAgent.h"
 #include "../Race/OrbitalManager.h"
@@ -341,6 +343,21 @@ namespace OpenNFS {
             m_debugRenderer.DrawCameraAnimation(m_track);
         }
 
+        SceneUniforms::Set(m_track->Assets().conditions.night ? Config::get().graphics.NightLight() : 1.f, HdrOutput::HighlightBoost());
+        {
+            std::vector<Spotlight> headlights;
+            for (auto const &racer : racers) {
+                if (!racer->vehicle->vehicleState.headlightsActive) continue;
+                headlights.push_back(racer->vehicle->leftHeadLight);
+                headlights.push_back(racer->vehicle->rightHeadLight);
+            }
+            std::ranges::stable_sort(headlights, {}, [&](auto const &lamp) {
+                auto const offset = lamp.position - activeCamera.position;
+                return glm::dot(offset, offset);
+            });
+            SceneUniforms::SetHeadlights(headlights);
+        }
+
         // Render the environment (CSM shadow pass)
         std::vector<std::shared_ptr<Entity>> shadowCasters;
         std::unordered_set<Entity const *> shadowCasterSet;
@@ -498,6 +515,8 @@ namespace OpenNFS {
     }
 
     void Renderer::NewFrame() {
+        if (auto *window = glfwGetCurrentContext()) HdrOutput::BeginFrame(window);
+        SceneUniforms::Set(1.f, 1.f); // menus and garages; Render sets the track's own lighting
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
@@ -507,6 +526,10 @@ namespace OpenNFS {
     void Renderer::EndFrame() {
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    }
+
+    void Renderer::Present(GLFWwindow *window) {
+        if (!HdrOutput::Present(window, Config::get().graphics.vsync)) glfwSwapBuffers(window);
     }
 
     void Renderer::_FrustumCull(BaseCamera const &camera, GlobalLight const *globalLight,
@@ -730,6 +753,7 @@ namespace OpenNFS {
 
 
     void Renderer::Shutdown() {
+        HdrOutput::Shutdown();
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImPlot::DestroyContext();

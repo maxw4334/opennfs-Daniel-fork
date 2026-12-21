@@ -3,6 +3,7 @@
 #include <imgui.h>
 #include <cfloat>
 #include "RaceSession.h"
+#include "RoadblockPlan.h"
 #include "../Camera/RoadCamera.h"
 #include "PursuitSight.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
@@ -150,6 +151,12 @@ namespace OpenNFS {
                     m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().tag,
                                         m_playerAgent->vehicle->assetPath, NFS3::PaintCode(colour.r,colour.g,colour.b),
                                         m_track->Assets().name);
+                    for (std::size_t i = 1; i < first; ++i) {
+                        auto const &car = *racers[i]->vehicle;
+                        auto const paint = car.vehicleState.colour;
+                        m_siren->radio.LoadRival(unsigned(i - 1), std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio",
+                                                 car.assetPath, NFS3::PaintCode(paint.r, paint.g, paint.b));
+                    }
                     if (!m_siren->radio.Ready()) LOG(WARNING) << "Incomplete PC police audio banks";
                 }
                 m_sirenOutput = std::make_unique<AudioOutput>(*m_siren, SirenPlayback::OutputRate);
@@ -205,8 +212,8 @@ namespace OpenNFS {
             int const target = orders.target[i - first];
             if (racing && target >= 0) {
                 auto const &chased = *racers[std::size_t(target)]->vehicle;
-                auto const v = chased.GetVehicleRigidBody()->getLinearVelocity();
-                cop->SetChase(chased.carBodyModel.position, {v.x(), v.y(), v.z()}, role[i - first]);
+                auto const v = chased.GetWorldVelocity();
+                cop->SetChase(chased.carBodyModel.position, v, role[i - first]);
             } else cop->SetChase(std::nullopt);
             cop->vehicle->vehicleState.emergencyLights = racing && target >= 0;
         }
@@ -252,8 +259,18 @@ namespace OpenNFS {
                 auto const *sim = m_playerAgent->vehicle->GetNFS3Simulation();
                 m_siren->radio.Update(deltaTime,nearest,range,cars.front().kmh,
                                       m_pursuit->Tickets(),m_pursuit->Arrested(),pursuing,
-                                      sim && sim->PeakImpact()>7.f, !orders.arrested.empty(),visible,
+                                      sim && sim->PeakImpact()>7.f, false, visible,
                                       m_playerAgent->RoadRow());
+                for (std::size_t r = 1; r < first; ++r) {
+                    int unit = -1;
+                    float closest = std::numeric_limits<float>::max();
+                    for (std::size_t i = 0; i < orders.target.size(); ++i)
+                        if (orders.target[i] == int(r))
+                            if (float const d = glm::distance(cops[i], cars[r].position); d < closest) { closest = d; unit = int(i); }
+                    bool const caught = std::ranges::find(orders.arrested, r) != orders.arrested.end();
+                    if (m_siren->radio.Rival(deltaTime, unsigned(r - 1), unit, caught, cars[r].kmh, racers[r]->RoadRow()))
+                        LOG(INFO) << "Radio: unit " << unit << " on rival " << r << " (" << racers[r]->vehicle->assetPath << ")";
+                }
             }
             m_siren->Set(orders.sirenVolume, pan); // AudioOutput applies effects volume.
         }
@@ -268,16 +285,16 @@ namespace OpenNFS {
 
     void RaceSession::_UpdateRoadblock(float deltaTime) {
         auto &racers = m_racerManager.racers;
-        std::size_t const units = m_racerManager.roadblockUnits;
+        std::size_t const available = m_racerManager.roadblockUnits;
         auto const &road = m_track->Assets().virtualRoad;
-        if (units < 2 || deltaTime <= 0.f || road.size() < 50 || m_roadDistances.size() != road.size() + 1) return;
+        if (!available || deltaTime <= 0.f || road.size() < 50 || m_roadDistances.size() != road.size() + 1) return;
         std::size_t const n = road.size();
         unsigned const playerRow = m_playerAgent->RoadRow() % unsigned(n);
-        auto unitAt = [&](std::size_t k) -> RacerAgent & { return static_cast<RacerAgent &>(*racers[racers.size() - units + k]); };
+        auto unitAt = [&](std::size_t k) -> RacerAgent & { return static_cast<RacerAgent &>(*racers[racers.size() - available + k]); };
         // Units released from a roadblock without a chase (or after one) cruise on as ordinary patrols, so no
         // dark car is left parked across the road.
         auto release = [&] {
-            for (std::size_t k = 0; k < units; ++k) {
+            for (std::size_t k = 0; k < m_roadblockUnits; ++k) {
                 unitAt(k).SetChase(std::nullopt);
                 unitAt(k).Unretire();
                 unitAt(k).vehicle->vehicleState.emergencyLights = false;
@@ -288,11 +305,11 @@ namespace OpenNFS {
         // A breached roadblock breaks formation: every unit turns out and chases the player for a while.
         if (m_roadblockChase > 0.f) {
             m_roadblockChase -= deltaTime;
-            auto const v = player.GetVehicleRigidBody()->getLinearVelocity();
+            auto const v = player.GetWorldVelocity();
             if (m_roadblockChase > 0.f)
-                for (std::size_t k = 0; k < units; ++k) {
+                for (std::size_t k = 0; k < m_roadblockUnits; ++k) {
                     unitAt(k).Unretire();
-                    unitAt(k).SetChase(player.carBodyModel.position, {v.x(), v.y(), v.z()}, int(2 + k));
+                    unitAt(k).SetChase(player.carBodyModel.position, v, int(2 + k));
                     unitAt(k).vehicle->vehicleState.emergencyLights = true;
                 }
             else
@@ -311,7 +328,7 @@ namespace OpenNFS {
             }
             bool const passed = ahead > n / 2 && ahead < n - 1;
             bool rammed = false;
-            for (std::size_t k = 0; k < units; ++k)
+            for (std::size_t k = 0; k < m_roadblockUnits; ++k)
                 rammed |= glm::distance(unitAt(k).vehicle->carBodyModel.position, player.carBodyModel.position) < 7.f;
             if ((passed && n - ahead < 80) || rammed) {
                 // Through it (or into it): the whole roadblock gives chase, whether or not a patrol was on the player.
@@ -330,56 +347,45 @@ namespace OpenNFS {
             return;
         }
         if (m_chasedSeconds < 15.f || m_roadblockCooldown > 0.f || m_roadblockChase > 0.f) return;
-        // About 900 m ahead along the road; skip covered rows (bridges, tunnels).
+        // Somewhere 700-1100 m ahead: open sky, straight, level, and clear of other cars.
         auto const &environment = m_track->Assets().environmentRoad;
         unsigned row = playerRow;
-        double travelled = 0;
-        while (travelled < 900.0) {
-            travelled += m_roadDistances[row + 1] - m_roadDistances[row];
-            row = (row + 1) % unsigned(n);
+        for (double travelled = 0; travelled < 700.0; row = (row + 1) % unsigned(n)) travelled += m_roadDistances[row + 1] - m_roadDistances[row];
+        std::vector<glm::vec2> sizes;
+        for (std::size_t k = 0; k < available; ++k) {
+            auto const half = unitAt(k).vehicle->assetData.metadata.nfs3ModelHalfSize;
+            sizes.push_back({half.x > .1f ? half.x : 1.f, half.z > .1f ? half.z : 2.4f});
         }
-        for (unsigned tries = 0; tries < 40 && row < environment.size() && (environment[row].leftCovered || environment[row].rightCovered); ++tries)
-            row = (row + 1) % unsigned(n);
-        auto const &point = road[row];
-        glm::vec3 right{point.right.x, 0, point.right.z};
-        if (glm::length(right) < .1f) return;
-        right = glm::normalize(right);
-        glm::vec3 forward{point.forward.x, 0, point.forward.z};
-        forward = glm::length(forward) > .1f ? glm::normalize(forward) : glm::vec3(0, 0, 1);
-        float const left = glm::length(point.leftWall), rightWidth = glm::length(point.rightWall);
-        // Cruisers parked nose to tail across the whole road, leaving one car-width gap (about 3 m) against
-        // alternate walls; the gap is the only way through. (Two cars left a whole lane open, owner capture.)
-        bool const gapLeft = (m_roadblockCount++ % 2) == 0;
-        constexpr float carLength = 4.6f, gap = 3.f, wallMargin = 1.2f;
-        float const from = gapLeft ? -left + gap : -left + wallMargin;
-        float const to = gapLeft ? rightWidth - wallMargin : rightWidth - gap;
-        float const span = std::max(to - from, carLength);
-        std::size_t const inLine = std::clamp<std::size_t>(std::size_t(std::ceil(span / carLength - .25f)), 1, units);
-        for (std::size_t k = 0; k < units; ++k) {
+        auto const usable = [&](unsigned r) {
+            for (int offset = -3; offset <= 3; ++offset) {
+                unsigned const e = (r + unsigned(int(n) + offset)) % unsigned(n);
+                if (e < environment.size() && (environment[e].leftCovered || environment[e].rightCovered)) return false;
+            }
+            for (std::size_t i = 0; i + available < racers.size(); ++i)
+                if (glm::distance(racers[i]->vehicle->carBodyModel.position, glm::vec3(road[r].position)) < 40.f) return false;
+            return true;
+        };
+        bool const openLeft = (m_roadblockCount++ % 2) == 0;
+        auto const plan = PlanRoadblock(road, m_roadDistances, row, 400.0, sizes, openLeft, usable);
+        if (!plan) {
+            m_roadblockCooldown = 10.f; // nowhere suitable: look again further on
+            return;
+        }
+        row = plan->row;
+        // Units that do not fit stay where they are; they are not squeezed in or stacked behind.
+        m_roadblockUnits = plan->cars.size();
+        for (std::size_t k = 0; k < m_roadblockUnits; ++k) {
             auto &unit = unitAt(k);
             unit.SetChase(std::nullopt);
             unit.Retire(); // handbrake on until breached
-            float lateral;
-            glm::vec3 offset{0};
-            if (k < inLine)
-                lateral = from + span * (float(k) + .5f) / float(inLine);
-            else { // narrow road: spare units park a few metres behind the line
-                lateral = from + span * .5f + (float(k - inLine) - .5f) * carLength * .6f;
-                offset = forward * (7.f + 2.f * float(k - inLine));
-            }
-            lateral = std::clamp(lateral, -left + 1.f, rightWidth - 1.f);
-            glm::vec3 const position = point.position + point.respawn + right * lateral + offset;
-            // Across the lanes, angled slightly as police cars stop, alternating which way each faces.
-            glm::vec3 const facing = glm::normalize(right * (k % 2 == 0 ? 1.f : -1.f) + forward * .3f);
-            glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - facing, point.normal)))};
-            unit.PlaceOnRoad(position, orientation, row);
+            unit.PlaceOnRoad(plan->cars[k].position, plan->cars[k].orientation, row);
             unit.vehicle->vehicleState.emergencyLights = true;
         }
         m_roadblockRow = row;
         m_roadblockSeconds = 0.f;
         m_roadblockWarned = false;
-        LOG(INFO) << "Pursuit: roadblock at road row " << row << ", " << inLine << " cars across " << span << " m, gap on the "
-                  << (gapLeft ? "left" : "right");
+        LOG(INFO) << "Pursuit: roadblock at road row " << row << ", " << m_roadblockUnits << " cars on " << plan->width
+                  << " m of road, " << plan->opening << " m open on the " << (openLeft ? "left" : "right");
     }
 
     void RaceSession::_DrawPursuitHud() {

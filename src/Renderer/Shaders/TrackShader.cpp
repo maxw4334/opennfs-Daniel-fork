@@ -38,13 +38,6 @@ namespace OpenNFS {
             lightColourLocation[i] = getUniformLocation("lightColour[" + std::to_string(i) + "]");
             attenuationLocation[i] = getUniformLocation("attenuation[" + std::to_string(i) + "]");
         }
-        for (int i = 0; i < MAX_SPOTLIGHTS; ++i) {
-            spotlightPositionLocation[i] = getUniformLocation("spotlightPosition[" + std::to_string(i) + "]");
-            spotlightColourLocation[i] = getUniformLocation("spotlightColour[" + std::to_string(i) + "]");
-            spotlightDirectionLocation[i] = getUniformLocation("spotlightDirection[" + std::to_string(i) + "]");
-            spotlightInnerCutOffLocation[i] = getUniformLocation("spotlightInnerCutOff[" + std::to_string(i) + "]");
-            spotlightOuterCutOffLocation[i] = getUniformLocation("spotlightOuterCutOff[" + std::to_string(i) + "]");
-        }
 
         // CSM uniforms
         for (int i = 0; i < CSM_NUM_CASCADES; ++i) {
@@ -72,25 +65,6 @@ namespace OpenNFS {
                 loadVec3(lightPositionLocation[i], glm::vec3(0, 0, 0));
                 loadVec4(lightColourLocation[i], glm::vec4(0, 0, 0, 0));
                 loadVec3(attenuationLocation[i], glm::vec3(1, 0, 0));
-            }
-        }
-    }
-
-    void TrackShader::loadSpotlights(std::vector<Spotlight> const &spotlights) const {
-        for (int i = 0; i < MAX_SPOTLIGHTS; ++i) {
-            if (i < spotlights.size()) {
-                loadVec3(spotlightPositionLocation[i], spotlights[i].position);
-                loadVec3(spotlightColourLocation[i], spotlights[i].colour);
-                loadVec3(spotlightDirectionLocation[i], spotlights[i].direction);
-                loadFloat(spotlightInnerCutOffLocation[i], spotlights[i].innerCutOff);
-                loadFloat(spotlightOuterCutOffLocation[i], spotlights[i].outerCutOff);
-            } else {
-                // Set inactive spotlights to zero
-                loadVec3(spotlightPositionLocation[i], glm::vec3(0, 0, 0));
-                loadVec3(spotlightColourLocation[i], glm::vec3(0, 0, 0));
-                loadVec3(spotlightDirectionLocation[i], glm::vec3(0, 0, 0));
-                loadFloat(spotlightInnerCutOffLocation[i], 0.0f);
-                loadFloat(spotlightOuterCutOffLocation[i], 0.0f);
             }
         }
     }

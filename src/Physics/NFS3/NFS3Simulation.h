@@ -32,6 +32,11 @@ namespace OpenNFS::NFS3 {
         }
         // Police only: steer at this yaw rate (radians/s, OpenNFS world, positive left) with the grip to hold it.
         void SetYawAssist(float radiansPerSecond) { m_environment.yawAssist = -radiansPerSecond / 6.2831853f; }
+        // Police only: catch-up help while chasing. 0 turns it off.
+        void SetPursuitSpeed(float metresPerSecond, float gain) {
+            m_environment.pursuitSpeed = metresPerSecond;
+            m_environment.pursuitGain = gain;
+        }
         void DisableAutomaticReverse() { m_parameters.directionAssist = false; }
         void Tick(DriverInput const &input, int requestedGear, bool handbrake);
         // Drained by presentation on the game thread once per frame.

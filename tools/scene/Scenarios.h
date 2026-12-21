@@ -15,6 +15,9 @@ namespace OpenNFS::Tools {
     void ValidateFallbackAI(std::shared_ptr<Track> const &track, NFSVersion carVersion, char const *carName);
     void ValidateAIProgress(std::shared_ptr<Track> const &track, char const *carName);
     void ValidatePoliceTurns(std::shared_ptr<Track> const &track, char const *carName);
+    void ValidateRoadblocks(std::shared_ptr<Track> const &track, char const *carName);
+    void ReportPolicePace(std::shared_ptr<Track> const &track, char const *carName);
+    void ReportPolicePit(std::shared_ptr<Track> const &track, char const *carName);
     void ReportChaseCamera(std::shared_ptr<Track> const &track, char const *carName);
     void ValidateTrackEffects(Track &track, PhysicsManager &physics);
 } // namespace OpenNFS::Tools

@@ -19,6 +19,8 @@ namespace OpenNFS {
         UIManager(std::string const &layoutPath, UILayoutLoader::CallbackRegistry const &callbacks);
         ~UIManager() = default;
         void Update(InputManager const &inputManager);
+        // Whatever is held now does nothing until released: for returning from a page drawn over the menu.
+        void RequireRelease() { m_mouseHeld = m_enterHeld = m_escapeHeld = m_upHeld = m_downHeld = m_leftHeld = m_rightHeld = true; }
         void HandleInput(InputManager const &inputManager);
         void Render(uint32_t firstLayer = 0, uint32_t lastLayer = 200);
         void LoadLayout(std::string const &path, UILayoutLoader::CallbackRegistry const &callbacks);

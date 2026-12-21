@@ -67,6 +67,8 @@ namespace OpenNFS {
         [[nodiscard]] int RainIntensity() const { return m_rainIntensity; }
         static void NewFrame();
         static void EndFrame();
+        // Show the finished frame: through the HDR swap chain when it is in use, else an ordinary buffer swap.
+        static void Present(GLFWwindow *window);
         void CycleMap() {
             m_miniMapRenderer.CycleMode();
         }

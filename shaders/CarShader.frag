@@ -186,9 +186,10 @@ void main(){
         return;
     }
 
-    float fill = length(lightColour[0].rgb) > .001 ? .32 : .18;
-    vec3 lighting = (vec3(fill) + totalDiffuse) * carTexColor.rgb + totalSpecular
-                  + envReflectivity * envTexColor.rgb * .2;
+    float fill = length(lightColour[0].rgb) > .001 ? .32 : .18 * mix(1.0, sceneLight, 0.6);
+    vec3 beams = HeadlightContribution(fragPosWorldSpace, unitNormal);
+    vec3 lighting = (vec3(fill) + totalDiffuse + beams) * carTexColor.rgb + totalSpecular
+                  + envReflectivity * envTexColor.rgb * .2 * sceneLight;
     color = vec4(lighting, 1.0);
     color.rgb = ApplyTrackFog(color.rgb,clipSpaceZ);
 }

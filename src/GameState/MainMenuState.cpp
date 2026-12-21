@@ -94,6 +94,7 @@ namespace OpenNFS {
             }},
             {"onGraphics", [this] { m_pendingPage = "graphics"; }},
             {"onVideo", [this] { VideoOptions(true); }},
+            {"onHdrCalibration", [this] { m_calibration.Open(); }},
             {"onSettings", [this] { m_pendingPage = "settings"; }},
             {"onWeather", [this] { Config::get().race.raceWeather = m_uiManager->GetSelection("weather") == 1; }},
             {"onNight", [this] { Config::get().race.raceNight = m_uiManager->GetSelection("night") == 1; }},
@@ -177,6 +178,8 @@ namespace OpenNFS {
         toggle("filtering", v.crispWorld, "Road: Smooth", "Road: Pixel");
         toggle("hudFilter", v.crispHud, "HUD: Smooth", "HUD: Pixel");
         toggle("particles", v.crispParticles, "FX: Smooth", "FX: Pixel");
+        toggle("hdr", v.hdr, "HDR: Off", "HDR: On");
+        list("nightLight", v.night, v.nights, [](int i) { return std::string(i == 0 ? "Night: Original" : i == 1 ? "Night: Dark" : "Night: Darkest"); });
         list("msaa", v.samples, v.aa, [](int i) { return i ? "MSAA: " + std::to_string(i) + "x" : "MSAA: Off"; });
         list("frameLimit", v.fps, v.caps, [](int i) { return i ? std::to_string(i) + " FPS" : "Uncapped"; });
         list("anisotropy", v.anisotropy, v.af, [](int i) { return "AF: " + std::to_string(i) + "x"; });
@@ -334,8 +337,13 @@ namespace OpenNFS {
     void MainMenuState::OnUpdate(float const deltaTime) {
         m_inputManager.Scan(false);
         glfwSetInputMode(m_context.window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-        m_uiManager->HandleInput(m_inputManager);
-        if (m_uiManager->BackRequested())
+        // The calibration page covers the menu and takes all input until it closes.
+        bool const calibrating = m_calibration.IsOpen();
+        if (calibrating) {
+            m_calibration.Draw(m_inputManager.menuActions);
+            m_uiManager->RequireRelease();
+        } else m_uiManager->HandleInput(m_inputManager);
+        if (!calibrating && m_uiManager->BackRequested())
             m_pendingPage = m_context.menuPage == "graphics" ? "settings" :
                             m_context.menuPage == "mainMenu" ? "quit" : "mainMenu";
         // Switching layouts is deferred until all callbacks have returned.

@@ -7,5 +7,5 @@ void main() {
     if (distanceSquared >= 1.0) discard;
     float glow = exp(-distanceSquared * 5.0) * (1.0 - distanceSquared);
     // Additive light fades out in fog rather than adding the fog's own colour.
-    colour = vec4(ApplyTrackFog(lampColour * glow, fogDepth), 1);
+    colour = vec4(ApplyTrackFog(lampColour * glow * highlightBoost, fogDepth), 1);
 }

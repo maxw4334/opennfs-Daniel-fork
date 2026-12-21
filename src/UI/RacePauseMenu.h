@@ -2,6 +2,7 @@
 #include "../Camera/DrivingView.h"
 #include "../Config.h"
 #include "../Input/MenuPad.h"
+#include "HdrCalibration.h"
 #include <imgui.h>
 
 namespace OpenNFS {
@@ -10,6 +11,7 @@ namespace OpenNFS {
         Page page{Page::Main};
         int selected{};
         int dragging{-1};
+        HdrCalibration calibration;
         void Open(Page next) {
             dragging = -1;
             page = next;
@@ -17,8 +19,9 @@ namespace OpenNFS {
         }
       public:
         enum class Action { None, Continue, Restart, Quit };
-        void Reset() { Open(Page::Main); }
+        void Reset() { calibration.Close(); Open(Page::Main); }
         bool Back() {
+            if (calibration.IsOpen()) { calibration.Close(); return false; }
             if (page == Page::Main) return true;
             dragging = -1;
             selected = static_cast<int>(page);
@@ -30,6 +33,7 @@ namespace OpenNFS {
             auto &io = ImGui::GetIO();
             float const scale = std::min(io.DisplaySize.x / 640.f, io.DisplaySize.y / 480.f);
             if (scale <= 0) return Action::None;
+            if (calibration.IsOpen()) { calibration.Draw(pad); return Action::None; }
             if (pad.back && Back()) return Action::Continue;
             auto &cfg = Config::get();
             auto &hud = cfg.display;
@@ -39,7 +43,7 @@ namespace OpenNFS {
             constexpr char const *views[]{"Cockpit", "Near", "Far", "Orbit"};
             constexpr char const *styles[]{"Automatic", "NFS III", "High Stakes", "Off"};
             bool const confirm = page == Page::Restart || page == Page::Quit;
-            constexpr int counts[]{8, 6, 3, 1, 2, 7, 2, 2};
+            constexpr int counts[]{8, 9, 3, 1, 2, 7, 2, 2};
             int const count = counts[static_cast<int>(page)];
             auto key = [](ImGuiKey k) { return ImGui::IsKeyPressed(k); };
             if (pad.up || key(ImGuiKey_UpArrow)) selected = (selected + count - 1) % count;
@@ -69,16 +73,18 @@ namespace OpenNFS {
             int index = 0;
             auto row = [&](char const *label, std::string value = {}) {
                 int const id = index++;
-                float const y = 99.f + 37 * (id + (page == Page::Controls ? 7 : 0));
-                auto const a = pt(-163, y), b = pt(163, y + 32);
+                float const pitch = page == Page::Graphics ? 33.5f : 37.f; // nine rows have to fit
+                float const y = 99.f + pitch * (id + (page == Page::Controls ? 7 : 0));
+                auto const a = pt(-163, y), b = pt(163, y + pitch - 5);
                 bool const hover = ImGui::IsMouseHoveringRect(a, b, false);
                 bool const click = hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
                 if (click || (hover && (io.MouseDelta.x || io.MouseDelta.y))) selected = id;
                 bool const active = id == selected;
                 draw.AddRectFilled(a, b, active ? gold : IM_COL32(30, 48, 81, 255), 3 * scale);
                 auto const ink = active ? IM_COL32(9, 20, 41, 255) : IM_COL32_WHITE;
-                text(-152, y + 8, 16, ink, label);
-                text(152, y + 8, 16, active ? ink : pale, value, true);
+                float const inset = (pitch - 21) * .5f;
+                text(-152, y + inset, 16, ink, label);
+                text(152, y + inset, 16, active ? ink : pale, value, true);
                 return click || (active && accept);
             };
             auto adjust = [&](char const *label, std::string const &value) {
@@ -109,6 +115,10 @@ namespace OpenNFS {
                 int const n = static_cast<int>(caps.size());
                 int const delta = adjust("Frame cap", gfx.fps ? std::to_string(gfx.fps) + " FPS" : "Unlimited");
                 if (delta) gfx.fps = caps[(GraphicsOptions::Index(caps, gfx.fps) + delta + n) % n];
+                toggle("HDR", gfx.hdr);
+                if (row("HDR calibration", HdrOutput::Active() ? ">" : HdrOutput::Status())) calibration.Open();
+                constexpr char const *nights[]{"Original", "Dark", "Darkest"};
+                if (int const change = adjust("Night", nights[gfx.night])) gfx.night = (gfx.night + change + 3) % 3;
                 toggle("Classic lighting", params.useClassicGraphics);
                 toggle("Sky", params.drawSkydome);
                 toggle("Skid marks", params.drawSkidMarks);

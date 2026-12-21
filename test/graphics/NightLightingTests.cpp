@@ -1,4 +1,5 @@
 #include "../../src/Renderer/Shaders/ShaderSet.h"
+#include "../../src/Renderer/SceneUniforms.h"
 #include "../../tools/GraphicsContext.h"
 #include <GLFW/glfw3.h>
 #include <array>
@@ -40,13 +41,10 @@ int main() {
                 return value;
             };
             auto const unlit = pixel();
-            glUniform3f(glGetUniformLocation(*program, "spotlightPosition[0]"), 0, 0, 1);
-            glUniform3f(glGetUniformLocation(*program, "spotlightDirection[0]"), 0, 0, -1);
-            glUniform3f(glGetUniformLocation(*program, "spotlightColour[0]"), 1, 1, 1);
-            glUniform1f(glGetUniformLocation(*program, "spotlightInnerCutOff[0]"), .95f);
-            glUniform1f(glGetUniformLocation(*program, "spotlightOuterCutOff[0]"), .8f);
+            OpenNFS::Spotlight const lamp({0, 0, 1}, {0, 0, -1}, {1, 1, 1}, .95f, .8f);
+            OpenNFS::SceneUniforms::SetHeadlights({&lamp, 1});
             auto const lit = pixel();
-            glUniform3f(glGetUniformLocation(*program, "spotlightColour[0]"), 0, 0, 0);
+            OpenNFS::SceneUniforms::SetHeadlights({});
             auto const restored = pixel();
             if (unlit[0] < 50 || unlit[0] > 52 || lit[0] <= unlit[0] || restored != unlit)
                 throw std::runtime_error("Classic lighting did not preserve base colour and respond to headlight toggle");
@@ -70,11 +68,11 @@ int main() {
                     throw std::runtime_error("Baked ambient was multiplied twice");
                 glUniform1f(glGetUniformLocation(*program, "probeAmbient"), 0.f);
                 auto const dark = pixel();
-                glUniform3f(glGetUniformLocation(*program, "spotlightColour[0]"), 1, 1, 1);
+                OpenNFS::SceneUniforms::SetHeadlights({&lamp, 1});
                 auto const beam = pixel();
                 if (dark[0] != 0 || beam[0] < 200)
                     throw std::runtime_error("Headlight cannot illuminate black ambient");
-                glUniform3f(glGetUniformLocation(*program, "spotlightColour[0]"), 0, 0, 0);
+                OpenNFS::SceneUniforms::SetHeadlights({});
                 if (pixel() != dark)
                     throw std::runtime_error("Headlight toggle did not restore darkness");
                 std::cout << "Mode " << classic << ": ambient=" << unsigned(base[0]) << ", black=" << unsigned(dark[0])

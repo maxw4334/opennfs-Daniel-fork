@@ -176,11 +176,43 @@
       "tabOrder": 9
     },
     {
+      "type": "dropdown",
+      "id": "hdr",
+      "position": {
+        "x": 48,
+        "y": -755
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 10
+    },
+    {
+      "type": "dropdown",
+      "id": "nightLight",
+      "position": {
+        "x": 598,
+        "y": -755
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 11
+    },
+    {
       "type": "textfield",
       "id": "restartHint",
       "position": {
         "x": 60,
-        "y": -745
+        "y": -815
       },
       "anchor": {
         "x": 0,
@@ -194,7 +226,7 @@
       "id": "videoBack",
       "position": {
         "x": 60,
-        "y": -820
+        "y": -890
       },
       "anchor": {
         "x": 0,
@@ -203,7 +235,23 @@
       "style": "button",
       "text": "Back",
       "onClick": "onSettings",
-      "tabOrder": 10
+      "tabOrder": 13
+    },
+    {
+      "type": "button",
+      "id": "hdrCalibration",
+      "position": {
+        "x": 600,
+        "y": -890
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "HDR calibration",
+      "onClick": "onHdrCalibration",
+      "tabOrder": 12
     }
   ]
 }

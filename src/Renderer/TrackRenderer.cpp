@@ -70,20 +70,6 @@ namespace OpenNFS {
         m_trackShader.loadAmbientFactor(ambientFactor);
         m_trackShader.loadLights(lights);
 
-        // Collect all active spotlights from all racers
-        std::vector<Spotlight> activeSpotlights;
-        for (auto const &racer : racers) {
-            if (racer->vehicle->vehicleState.headlightsActive) {
-                activeSpotlights.push_back(racer->vehicle->leftHeadLight);
-                activeSpotlights.push_back(racer->vehicle->rightHeadLight);
-            }
-        }
-        std::stable_sort(activeSpotlights.begin(), activeSpotlights.end(), [&](auto const &a, auto const &b) {
-            auto const da = a.position - camera.position, db = b.position - camera.position;
-            return glm::dot(da, da) < glm::dot(db, db);
-        });
-        m_trackShader.loadSpotlights(activeSpotlights);
-
         // Global Light is always 0th index
         auto const globalLight{dynamic_cast<GlobalLight const *>(lights.at(0))};
         CHECK_F(globalLight->type == LibOpenNFS::LightType::GLOBAL_LIGHT, "Light 0 is not GLOBAL_LIGHT");

@@ -56,6 +56,9 @@ namespace OpenNFS::NFS3 {
         float drivePower{1}, brakePower{1};
         // Police only: yaw rate (turns/s, about the road normal) the car is helped toward. 0 leaves handling alone.
         float yawAssist{};
+        // Police only, in pursuit: pulled up to this forward speed (m/s) whatever the engine and gears allow, gaining
+        // at most pursuitGain m/s2. 0 leaves the car alone.
+        float pursuitSpeed{}, pursuitGain{};
     };
 
     struct DriverInput {

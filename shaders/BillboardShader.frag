@@ -16,4 +16,5 @@ void main(){
 
 	// Output color = color of the texture at the specified UV
 	color = lightTexColour * lightColour;
+    color.rgb *= highlightBoost;
 } // note to self: needs more tho

@@ -96,6 +96,8 @@ set(SOURCE_FILES
         src/Renderer/HermiteCurve.cpp
         src/Renderer/UIRenderer.cpp
         src/Renderer/Renderer.cpp
+        src/Renderer/SceneUniforms.cpp
+        src/Renderer/HdrOutput.cpp
         src/Renderer/ShadowMapRenderer.cpp
         src/Renderer/SkidMarkRenderer.cpp
         src/Renderer/SkyRenderer.cpp
@@ -176,6 +178,9 @@ add_executable(OpenNFS src/main.cpp resources/asset/icon.rc)
 add_subdirectory(src/Physics/NFS3)
 add_subdirectory(src/Physics/NFS4)
 target_link_libraries(OpenNFSRuntime PUBLIC NFS3Handling NFS4Handling)
+if(WIN32)
+    target_link_libraries(OpenNFSRuntime PUBLIC d3d11 dxgi)
+endif()
 target_link_libraries(OpenNFS PRIVATE OpenNFSRuntime)
 
 #[[IMGUI]]

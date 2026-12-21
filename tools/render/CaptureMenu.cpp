@@ -2,6 +2,9 @@
 #include "../../src/Menu/RaceLoadingScreen.h"
 #include "../../src/Menu/TrackModelPreview.h"
 #include "../../src/Menu/VehiclePerformance.h"
+#include "../../src/Renderer/Renderer.h"
+#include <backends/imgui_impl_opengl3.h>
+#include "../../src/UI/HdrCalibration.h"
 #include "../../src/UI/UIDropdown.h"
 #include "../../src/UI/UIImage.h"
 #include "../../src/UI/UIManager.h"
@@ -26,6 +29,7 @@ namespace OpenNFS::Tools::Render {
             g3::initializeLogging(worker.get());
             bool const classic = std::string(argv[1]).starts_with("classic");
             bool const settings = std::string(argv[1]).ends_with("-settings");
+            bool const graphicsPage = std::string(argv[1]).ends_with("-graphics");
             bool const track = std::string(argv[1]).ends_with("-track");
             bool const play = std::string(argv[1]) == "modern-play";
             bool const race = play || std::string(argv[1]).ends_with("-race");
@@ -35,7 +39,31 @@ namespace OpenNFS::Tools::Render {
             OpenNFS::Config::get().resX = width;
             OpenNFS::Config::get().resY = height;
             {
-                if (std::string(argv[1]) == "loading") {
+                if (std::string(argv[1]).starts_with("calibration")) {
+                    // calibration0..2: the HDR page as an SDR-squeezed preview, one per test pattern.
+                    setenv("ONFS_HDR_PREVIEW", "1", 1);
+                    ImGui::CreateContext();
+                    ImGui_ImplGlfw_InitForOpenGL(glfwGetCurrentContext(), false);
+                    ImGui_ImplOpenGL3_Init("#version 330 core");
+                    HdrCalibration page;
+                    page.Open();
+                    page.Select(std::string(argv[1]).back() - '0');
+                    for (int frame = 0; frame < 2; ++frame) {
+                        HdrOutput::BeginFrame(glfwGetCurrentContext());
+                        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                        ImGui_ImplOpenGL3_NewFrame();
+                        ImGui_ImplGlfw_NewFrame();
+                        ImGui::NewFrame();
+                        page.Draw({});
+                        ImGui::Render();
+                        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+                        HdrOutput::Present(glfwGetCurrentContext(), false);
+                    }
+                    HdrOutput::Shutdown();
+                    ImGui_ImplOpenGL3_Shutdown();
+                    ImGui_ImplGlfw_Shutdown();
+                    ImGui::DestroyContext();
+                } else if (std::string(argv[1]) == "loading") {
                     OpenNFS::RaceLoadingScreen screen(NFSVersion::NFS_3, "trk000");
                     glViewport(0, 0, width, height);
                     glClearColor(0, 0, 0, 1);
@@ -47,6 +75,7 @@ namespace OpenNFS::Tools::Render {
                     OpenNFS::GameContext context;
                     context.classicMenu = classic;
                     auto const page = play       ? "mainMenu"
+                                      : graphicsPage ? "graphics"
                                       : settings ? "settings"
                                       : race     ? "raceSetup"
                                       : track    ? "trackSelection"
@@ -55,7 +84,12 @@ namespace OpenNFS::Tools::Render {
                     if (race && !ui.GetElementWithID("physics"))
                         throw std::runtime_error("Race setup has no physics selector");
                     std::unique_ptr<OpenNFS::TrackModelPreview> model;
-                    if (settings) {
+                    if (graphicsPage) {
+                        for (auto const *id : {"screenMode", "resolution", "msaa", "frameLimit", "sync", "filtering", "anisotropy", "shadowSize", "hudFilter", "particles"})
+                            ui.SetOptions(id, {id}, 0);
+                        ui.SetOptions("hdr", {"HDR: On"}, 0);
+                        ui.SetOptions("nightLight", {"Night: Darkest"}, 0);
+                    } else if (settings) {
                         ui.SetOptions("raceHud", {"HUD: Automatic", "HUD: NFS3", "HUD: NFS4", "HUD: Off"}, 2);
                         ui.SetOptions("hudInstruments", {"Gauges: Digital", "Gauges: Analog"}, 0);
                     } else if (race) {

@@ -158,7 +158,7 @@ class OpenNFSEngine {
                     vsync = video.vsync;
                     glfwSwapInterval(vsync ? 1 : 0);
                 }
-                glfwSwapBuffers(window.get());
+                Renderer::Present(window.get());
                 double const deadline = schedule.Deadline(currentTime, glfwGetTime(), video.fps);
                 if (video.fps > 0) {
                     double const remaining = deadline - glfwGetTime();

@@ -24,11 +24,6 @@ uniform vec3 cameraPosition;
 uniform vec3 lightPosition[MAX_TRACK_CONTRIB_LIGHTS];
 uniform vec4 lightColour[MAX_TRACK_CONTRIB_LIGHTS];
 uniform vec3 attenuation[MAX_TRACK_CONTRIB_LIGHTS];
-uniform vec3 spotlightPosition[MAX_SPOTLIGHTS];
-uniform vec3 spotlightColour[MAX_SPOTLIGHTS];
-uniform vec3 spotlightDirection[MAX_SPOTLIGHTS];
-uniform float spotlightInnerCutOff[MAX_SPOTLIGHTS];
-uniform float spotlightOuterCutOff[MAX_SPOTLIGHTS];
 uniform float shineDamper;
 uniform float reflectivity;
 
@@ -104,38 +99,13 @@ float ShadowCalculationWithBlending(vec3 worldPos, float viewDepth) {
     return shadow * fade;
 }
 
-vec3 HeadlightContribution() {
-    // Accumulate spotlight contributions
-    vec3 spotlightContribution = vec3(0.0);
-    for (int i = 0; i < MAX_SPOTLIGHTS; ++i) {
-        // Skip inactive spotlights (zero colour indicates inactive)
-        if (length(spotlightColour[i]) < 0.001)
-            continue;
-
-        // Calculate spotlight vector in fragment shader (saves varying slots)
-        vec3 toSpotlight = spotlightPosition[i] - fragPosWorldSpace;
-
-        // Check if lighting is inside the spotlight cone
-        float theta = dot(normalize(toSpotlight), normalize(-spotlightDirection[i]));
-        float epsilon = spotlightInnerCutOff[i] - spotlightOuterCutOff[i];
-        float intensity = clamp((theta - spotlightOuterCutOff[i]) / epsilon, 0.0, 1.0);
-
-        // Add spotlight contribution with distance attenuation
-        float distance = length(toSpotlight);
-        float attenuation = 1.0 / (1.0 + 0.09 * distance + 0.032 * distance * distance);
-        spotlightContribution += intensity * attenuation * spotlightColour[i];
-    }
-
-    return spotlightContribution;
-}
-
 void main(){
     // Get NFS texture colour
     vec4 texColour = texture(textureArray, vec3(UV, texIndex)).rgba;
     if (additiveGeometry) {
         // Light shafts retain authored colour without direct lighting or
         // shadows. Black contributes no light and never occludes the scene.
-        vec3 emission = texColour.rgb * nfsDataOut.rgb;
+        vec3 emission = texColour.rgb * nfsDataOut.rgb * highlightBoost;
         // Additive surfaces fade into fog without adding the fog colour again.
         emission = ApplyTrackFog(emission,clipSpaceZ) - ApplyTrackFog(vec3(0),clipSpaceZ);
         color = vec4(emission, texColour.a * nfsDataOut.a);
@@ -143,6 +113,7 @@ void main(){
     }
     // Blend with NFS vertex colour
     vec4 nfsColor = texColour * nfsDataOut;
+    nfsColor.rgb = NightTone(nfsColor.rgb);
 
     // Discard if low alpha, no need to blend
     if (nfsColor.a < 0.1) {
@@ -154,7 +125,7 @@ void main(){
     }
 
     if (useClassic){
-        color = vec4(nfsColor.rgb + texColour.rgb * HeadlightContribution(), nfsColor.a);
+        color = vec4(nfsColor.rgb + texColour.rgb * HeadlightContribution(fragPosWorldSpace, vec3(0.0)), nfsColor.a);
     } else {
         // Lay down summed diffuse and specular on top of NFS fragment colour
         vec3 unitNormal = normalize(surfaceNormal);
@@ -188,7 +159,7 @@ void main(){
         // never street lamps or headlights, and dry scenery stays mostly matte.
         float bakedFill = length(lightColour[0].rgb) > .001 ? .72 : 1.0;
         vec3 lighting = nfsColor.rgb * (bakedFill + totalDiffuse) + totalSpecular
-                      + HeadlightContribution() * texColour.rgb;
+                      + HeadlightContribution(fragPosWorldSpace, vec3(0.0)) * texColour.rgb;
         color = vec4(lighting, 1.0);
     }
     color.rgb = ApplyTrackFog(color.rgb,clipSpaceZ);

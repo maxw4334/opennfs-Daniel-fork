@@ -5,5 +5,5 @@ uniform sampler2D cloudTexture;
 out vec4 colour;
 void main() {
     colour=texture(cloudTexture,cloudUV)*vec4(vec3(cloudShade.x),cloudShade.y);
-    colour.rgb=ApplyTrackFog(colour.rgb,fogDepth);
+    colour.rgb=ApplyTrackFog(NightTone(colour.rgb),fogDepth);
 }

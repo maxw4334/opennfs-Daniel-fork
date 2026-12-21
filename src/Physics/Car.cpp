@@ -281,6 +281,18 @@ namespace OpenNFS {
         vehicleState.taillightsActive = apply;
     }
 
+    glm::vec3 Car::GetWorldVelocity() const {
+        if (m_nfs3Simulation) {
+            auto const &v = m_nfs3Simulation->State().motion.velocity;
+            return {-v.x, v.y, v.z};
+        }
+        if (m_nfs4Simulation) {
+            auto const &v = m_nfs4Simulation->state.collision.body.velocity;
+            return {-v.x, v.y, v.z};
+        }
+        return Utils::bulletToGlm(m_carChassis->getLinearVelocity());
+    }
+
     void Car::SetPositionOnRoad(glm::vec3 position, glm::quat orientation) {
         if (physicsModel == PhysicsModel::BULLET && m_collisionWorld) {
             btVector3 low, high;

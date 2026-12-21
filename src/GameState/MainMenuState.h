@@ -6,6 +6,7 @@
 #include <deque>
 
 #include "../Input/InputManager.h"
+#include "../UI/HdrCalibration.h"
 #include "../UI/UIManager.h"
 #include "../Util/Logger.h"
 #include "GameState.h"
@@ -63,6 +64,7 @@ namespace OpenNFS {
         GameState m_nextState{GameState::MainMenu};
         std::string m_pendingPage;
         std::shared_ptr<VehicleSelection> m_showroom;
+        HdrCalibration m_calibration;
         float m_sirenTime{0};
         int m_musicSelection{};
         NFSVersion m_opponentCatalogVersion{NFSVersion::UNKNOWN};

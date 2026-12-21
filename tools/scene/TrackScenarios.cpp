@@ -83,6 +83,18 @@ namespace OpenNFS::Tools {
             ReportChaseCamera(track, options.carName.c_str());
             return true;
         }
+        if (options.mode == "roadblocks") {
+            ValidateRoadblocks(track, options.carName.c_str());
+            return true;
+        }
+        if (options.mode == "police-pace") {
+            ReportPolicePace(track, options.carName.c_str());
+            return true;
+        }
+        if (options.mode == "police-pit") {
+            ReportPolicePit(track, options.carName.c_str());
+            return true;
+        }
         if (options.mode == "police-turn") {
             ValidatePoliceTurns(track, options.carName.c_str());
             return true;

@@ -55,6 +55,11 @@ namespace OpenNFS::Preferences {
             {"shadowSize", settings.graphics.shadowSize},
             {"fullscreen", settings.graphics.fullscreen},
             {"vsync", settings.graphics.vsync},
+            {"hdr", settings.graphics.hdr},
+            {"hdrPeak", settings.graphics.hdrPeak},
+            {"hdrBlack", settings.graphics.hdrBlack},
+            {"hdrPaperWhite", settings.graphics.hdrPaperWhite},
+            {"night", settings.graphics.night},
             {"crispWorld", settings.graphics.crispWorld},
             {"crispHud", settings.graphics.crispHud},
             {"crispParticles", settings.graphics.crispParticles},
@@ -104,6 +109,11 @@ namespace OpenNFS::Preferences {
         integer("shadowSize", settings.graphics.shadowSize, 0, 16384);
         boolean("fullscreen", settings.graphics.fullscreen);
         boolean("vsync", settings.graphics.vsync);
+        boolean("hdr", settings.graphics.hdr);
+        integer("hdrPeak", settings.graphics.hdrPeak, 0, 4000);
+        integer("hdrBlack", settings.graphics.hdrBlack, -10, 10);
+        integer("hdrPaperWhite", settings.graphics.hdrPaperWhite, 0, 500);
+        integer("night", settings.graphics.night, 0, 2);
         boolean("crispWorld", settings.graphics.crispWorld);
         boolean("crispHud", settings.graphics.crispHud);
         boolean("crispParticles", settings.graphics.crispParticles);

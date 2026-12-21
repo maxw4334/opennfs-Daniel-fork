@@ -45,5 +45,7 @@ void main() {
         horizon.rgb = ApplyTrackFog(horizon.rgb,fogDepth);
         background = mix(background,horizon.rgb,horizon.a);
     }
+    horizon.rgb = NightTone(horizon.rgb);
+    background = NightTone(background);
     colour = panoramaOnly!=0u ? horizon : vec4(background,1.0);
 }

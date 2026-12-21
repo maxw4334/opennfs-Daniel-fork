@@ -15,8 +15,9 @@ namespace OpenNFS::NFS3 {
     // One dispatcher and three officer voices per track family. Bank and slot
     // form a 10-bit clip ID. Only the game thread schedules transmissions.
     class PoliceRadio {
-        static constexpr unsigned Dispatch = 128, Officer = 256, Description = 640;
-        std::array<std::optional<PcmSample>, 768> clips{};
+        static constexpr unsigned Dispatch = 128, Officer = 256, Description = 640, Rivals = 768, None = 4095;
+        static constexpr unsigned MaxRivals = 7;
+        std::array<std::optional<PcmSample>, Rivals+128*MaxRivals> clips{};
         // One producer (race thread), one consumer (audio callback). Keep
         // the complete exchange together, including the dispatcher's reply.
         struct Call {
@@ -37,6 +38,18 @@ namespace OpenNFS::NFS3 {
         unsigned serial{}, warnings{}, reported{};
         float delay{}, hornDelay{}, backupDelay{}, highestMph{180.f}, previousKmh{}, blind{}, lossDelay{};
         bool arrested{}, horn{}, backup{};
+        std::atomic<bool> talking{};
+        struct RivalCall { float pending{}, rest{}; bool chased{}, caught{}; };
+        std::array<RivalCall,MaxRivals> rivals{};
+        float quiet{};
+        // Place wording for a bank. A few slots hold only one wording (Lost Canyons' old highway): use the other then.
+        struct Spoken { unsigned distance{None}, name{None}; };
+        Spoken Worded(NearestPlace at, unsigned base) const {
+            auto call=Word(at,serial&1);
+            if (!call.name) return {};
+            if (!clips[base+call.name]) call={0,call.name>=96 ? call.name-32 : call.name+32};
+            return {call.distance ? base+call.distance : None,base+call.name};
+        }
         int hornUnit{-1};
         void Say(std::initializer_list<unsigned> ids, bool command=false, bool loss=false, unsigned witness=0) {
             auto write=tail.load(std::memory_order_relaxed);
@@ -188,16 +201,9 @@ namespace OpenNFS::NFS3 {
                 }
                 unsigned id=unsigned(caller)%8, voice=Officer+128*(id%3);
                 unsigned token=Description+16*(1+id%3);
-                // A few slots hold only one wording (Lost Canyons' old highway): use the other one then.
-                auto word=[&](unsigned base) -> PlaceCall {
-                    auto call=Word(at,serial&1);
-                    if (!call.name) return {1023,1023};
-                    if (!clips[base+call.name]) call={0,call.name>=96 ? call.name-32 : call.name+32};
-                    return {call.distance ? base+call.distance : 1023,base+call.name};
-                };
-                auto const spoken=word(voice), echoed=word(Dispatch);
+                auto const spoken=Worded(at,voice), echoed=Worded(at,Dispatch);
                 bool const update=!fresh && !regained;
-                if (location && clips[spoken.name]) {
+                if (location && spoken.name<clips.size() && clips[spoken.name]) {
                     lastPlace=location;
                     ++placeReports;
                 }
@@ -206,7 +212,7 @@ namespace OpenNFS::NFS3 {
                 speaker=caller;
                 horn=false;
                 if (!reported) {
-                    Say({voice+16+id,clips[token] ? token : voice+39,spoken.distance,spoken.name,speed ? voice+speed : 1023,
+                    Say({voice+16+id,clips[token] ? token : voice+39,spoken.distance,spoken.name,speed ? voice+speed : None,
                          Dispatch+16,Dispatch+20+id,Description,echoed.distance,echoed.name});
                     delay=9.f;
                     hornDelay=0;
@@ -215,7 +221,7 @@ namespace OpenNFS::NFS3 {
                 } else {
                     token+=fresh ? 1 : 2;
                     Say({voice+16+id,clips[token] ? token : voice+36+serial%3,spoken.distance,spoken.name,
-                         speed ? voice+speed : 1023,Dispatch+32+id%2},false,false,fresh ? 0 : 1u<<caller);
+                         speed ? voice+speed : None,Dispatch+32+id%2},false,false,fresh ? 0 : 1u<<caller);
                     delay=update ? 7.f : 4.f;
                 }
                 reported|=1u<<caller;
@@ -239,7 +245,57 @@ namespace OpenNFS::NFS3 {
             speaker=cop;
             delay=7.f;
         }
+        // The description bank of one rival's make and paint, or the generic "red sports car" one.
+        void LoadRival(unsigned index, std::filesystem::path const &root, std::string const &car, std::string const &paint) {
+            if (index>=MaxRivals) return;
+            unsigned const base=Rivals+128*index;
+            auto load=[&](auto const &archive) {
+                try {
+                    return ReadDescription(archive,paint,[&](auto const &file) { Read(file,base); return bool(clips[base+16]); });
+                } catch (std::exception const &) { return false; }
+            };
+            if (car.empty() || !load(root.parent_path()/"carmodel"/car/"ipspche.viv")) load(root/"sfx/ipspche.viv");
+        }
+        bool HasRival(unsigned index) const { return index<MaxRivals && clips[Rivals+128*index] && clips[Rivals+128*index+16]; }
+        [[nodiscard]] bool Idle() const { return !talking.load() && head.load()==tail.load(); }
+        // Chases of the other racers: one call when a unit takes one up and one when the driver is caught. The
+        // player's own traffic always goes first; these fill silence and expire if there is none.
+        // Returns whether a call was made.
+        bool Rival(float dt, unsigned index, int cop, bool caught, float kmh, unsigned row) {
+            if (index>=MaxRivals || arrested) return false;
+            auto &r=rivals[index];
+            r.rest-=dt;
+            r.pending-=dt;
+            if (index==0) quiet=Idle() ? quiet+dt : 0.f;
+            if (cop>=0 && !r.chased && r.rest<=0) r.pending=8.f;
+            r.chased=cop>=0;
+            if (caught) { r.caught=true; r.pending=12.f; }
+            if (r.pending<=0 || (cop<0 && !r.caught)) { r.caught=false; return false; }
+            if (quiet<1.5f || delay>0 || !HasRival(index)) return false;
+            unsigned const id=unsigned(std::max(cop,0))%8, voice=Officer+128*(id%3), description=Rivals+128*index;
+            unsigned const token=description+16*(1+id%3);
+            auto const at=LocatePlace(trackIndex,row);
+            auto const spoken=Worded(at,voice), echoed=Worded(at,Dispatch);
+            if (r.caught) Say({voice+16+id,clips[token+2] ? token+2 : token,voice+46,Dispatch+32+id%2});
+            else {
+                float const mph=kmh/1.609344f;
+                unsigned const speed=mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
+                Say({voice+16+id,token,spoken.distance,spoken.name,speed ? voice+speed : None,
+                     Dispatch+16,Dispatch+20+id,description,echoed.distance,echoed.name});
+                r.rest=45.f;
+            }
+            ++serial;
+            quiet=0;
+            r.caught=false;
+            r.pending=0;
+            return true;
+        }
         void Mix(std::span<float> stereo, unsigned rate) noexcept {
+            MixSpeech(stereo,rate);
+            talking.store(speech.Playing() || gap || cursor<active.count);
+        }
+      private:
+        void MixSpeech(std::span<float> stereo, unsigned rate) noexcept {
             if (auto id=arrestClip.exchange(0)) {
                 head.store(tail.load());
                 speech.Stop();

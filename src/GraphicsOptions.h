@@ -8,6 +8,13 @@ namespace OpenNFS {
     struct GraphicsOptions {
         int width{}, height{}, fps{60}, samples{}, anisotropy{8}, shadowSize{2048};
         bool fullscreen{}, vsync{}, crispHud{}, crispParticles{}, crispWorld{};
+        bool hdr{true};      // used only while Windows HDR is on
+        int hdrPeak{};       // nits of the brightest highlight; 0 uses what the screen reports to Windows
+        int hdrPaperWhite{}; // nits of ordinary white; 0 follows Windows' SDR brightness slider
+        int hdrBlack{};      // -10 to 10: darker or lighter shadows; 0 leaves them as drawn
+        int night{1};        // 0 original, 1 dark, 2 darkest
+        static constexpr std::array nights{0, 1, 2};
+        float NightLight() const { return night == 0 ? 1.f : night == 1 ? .5f : .28f; }
         static constexpr std::array caps{0, 30, 60, 90, 120, 144, 165, 180, 240, 360, 480};
         static constexpr std::array aa{0, 2, 4, 8};
         static constexpr std::array af{1, 2, 4, 8, 16};
@@ -21,6 +28,10 @@ namespace OpenNFS {
             if (Index(aa, samples) < 0) samples = 0;
             if (Index(af, anisotropy) < 0) anisotropy = 8;
             if (Index(shadows, shadowSize) < 0) shadowSize = 2048;
+            if (hdrPeak) hdrPeak = std::clamp(hdrPeak, 250, 4000);
+            if (hdrPaperWhite) hdrPaperWhite = std::clamp(hdrPaperWhite, 80, 500);
+            hdrBlack = std::clamp(hdrBlack, -10, 10);
+            if (Index(nights, night) < 0) night = 1;
             if (width < 640 || height < 480 || width > 16384 || height > 16384) width = height = 0;
         }
         float FilterLimit(float maximum, bool classic) const {

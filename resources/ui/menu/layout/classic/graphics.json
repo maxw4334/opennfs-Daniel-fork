@@ -132,13 +132,37 @@
       }
     },
     {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "hdr",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 10,
+      "position": {
+        "x": 10,
+        "y": 110
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "nightLight",
+      "text": "",
+      "onClick": "onVideo",
+      "tabOrder": 11,
+      "position": {
+        "x": 255,
+        "y": 110
+      }
+    },
+    {
       "type": "textfield",
       "style": "label",
       "id": "restartHint",
       "text": "Restart for mode, size, MSAA and shadows.",
       "position": {
         "x": 12,
-        "y": 98
+        "y": 86
       }
     },
     {
@@ -151,7 +175,19 @@
         "x": 12,
         "y": 40
       },
-      "tabOrder": 10
+      "tabOrder": 13
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "hdrCalibration",
+      "text": "HDR calibration",
+      "onClick": "onHdrCalibration",
+      "position": {
+        "x": 257,
+        "y": 40
+      },
+      "tabOrder": 12
     }
   ]
 }

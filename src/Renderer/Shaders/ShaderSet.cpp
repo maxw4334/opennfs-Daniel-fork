@@ -1,4 +1,5 @@
 #include "ShaderSet.h"
+#include "../SceneUniforms.h"
 
 #ifdef _WIN32
 #include <sys/stat.h>
@@ -68,6 +69,7 @@ void ShaderSet::SetPreamble(std::string const &preamble) {
 }
 
 GLuint *ShaderSet::AddProgram(std::vector<std::pair<std::string, GLenum>> const &typedShaders) {
+    OpenNFS::SceneUniforms::Ensure(); // the preamble's lighting block must be backed before any draw
     std::vector<ShaderNameTypePair const *> shaderNameTypes;
 
     // find references to existing shaders, and create ones that didn't exist previously.

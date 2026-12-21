@@ -16,6 +16,8 @@ void main() {
         visibility -= mix(fogTable[index], fogTable[min(index + 1, 63)], fract(coordinate));
     }
     vec3 rgb = mix(emission > 0.5 ? vec3(0.0) : fogColour, sampleColour.rgb, visibility);
+    // Smoke darkens with the night; sparks and flames are light sources.
+    rgb *= emission > 0.5 ? highlightBoost : sceneLight;
     // Premultiplied output supports ordinary alpha and additive sprites in the
     // same depth-sorted batch. World depth is tested but never overwritten.
     colour = vec4(rgb * sampleColour.a, emission > 0.5 ? 0.0 : sampleColour.a);

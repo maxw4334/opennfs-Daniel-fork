@@ -103,6 +103,7 @@ namespace OpenNFS {
                 if (target) power = glm::distance(vehicle->carBodyModel.position, *target) > 40.f ? 2.3f : 1.6f;
                 simulation->SetDrivePower(power, target ? 1.6f : 1.f);
                 m_chasePower = power;
+                if (!target) simulation->SetPursuitSpeed(0, 0);
             }
     }
 
@@ -158,6 +159,7 @@ namespace OpenNFS {
     }
 
     bool RacerAgent::_PoliceUnstick(float seconds) {
+        if (auto *simulation = vehicle->GetNFS3Simulation()) simulation->SetPursuitSpeed(0, 0); // set again by _Drive
         float const PinnedSeconds = m_chase ? .4f : .75f;
         constexpr float BackingSeconds = 1.5f, PinnedKmh = 4.f;
         float const dt = std::clamp(seconds, 0.f, .25f);
@@ -348,6 +350,7 @@ namespace OpenNFS {
         if (m_police && m_chase)
             if (auto *simulation = vehicle->GetNFS3Simulation()) {
                 simulation->SetYawAssist(decision.yawRate);
+                simulation->SetPursuitSpeed(decision.pursuitSpeed, decision.pursuitGain);
                 // The extra chase power is for straights: feed it out of the car as it corners, or it runs wide.
                 float const lateral = std::abs(decision.yawRate * observation.speedKmh / 3.6f);
                 float const straight = std::clamp(1.f - lateral / 15.f, 0.f, 1.f);
