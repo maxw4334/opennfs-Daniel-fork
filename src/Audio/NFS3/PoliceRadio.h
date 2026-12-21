@@ -106,10 +106,20 @@ namespace OpenNFS::NFS3 {
         // PC FRD nStartPos ranges around identifiable texture groups.
         // Return no clip outside mapped stretches, including custom tracks.
         static constexpr unsigned Landmark(int track,unsigned row) {
-            if (track==0) {
+            // COL centre lines coincide through row 265 and for the final
+            // 338 rows. Address the farm and highway from the finish.
+            if (track==0 || track==4) {
+                unsigned const length=track==0 ? 959 : 1399;
+                if (row>=length) return 0;
+                unsigned const remaining=length-row;
+                if (remaining>=45 && remaining<=124) return 68; // Miller's Farm
+                if (remaining>=125 && remaining<=300) return 74; // highway
+                if (row>=388 && row<436 && track==0) return 72; // paired underpasses
+                if (track==4 && row>=577 && row<619) return 71;
+                if (track==4 && row>=1001 && row<1072) return 80;
                 if (row>=160 && row<232) return 67; // covered bridges, 123/155
                 if (row>=232 && row<264) return 66; // Crystal Lake sign, 150
-                if (row>=488 && row<568) return 69; // Main Street storefronts, 52
+                if (track==0 && row>=488 && row<568) return 69; // Main Street storefronts, 52
             }
             // PC COL rows, including short approaches to the physical features.
             if (track==1) {
@@ -129,10 +139,21 @@ namespace OpenNFS::NFS3 {
                 if (row>=1260 && row<1370) return 76; // Rocky Pass highway
                 if ((row>=1370 && row<1483) || row<100) return 66; // Rocky Pass
             }
-            if (track==2) {
+            // Atlantica and Aquatica split at row 124 and converge
+            // 420 rows before the finish (109 extra rows on Aquatica).
+            if (track==2 || track==6) {
+                if (row>=88 && row<124) return 69;
+                if (track==6) {
+                    if (row>=160 && row<231) return 85; // split tunnels
+                    if (row>=300 && row<369) return 84;
+                    if (row>=435 && row<505) return 86;
+                    if (row>=541 && row<731) return 82; // long Aquatica tunnel
+                    if (row<1014) return 0;
+                    row-=109;
+                }
+                if (row>=124 && row<184) return 78; // Aquatica Arch
                 // Contact is sampled before the officer speaks. Include approaches
                 // to signs and portals, without moving the report after it is queued.
-                if (row>=88 && row<156) return 69;    // Neptune route sign at 112
                 if (row>=208 && row<352) return 76;   // repeating overhead crossings
                 if (row>=408 && row<540) return 77;   // enclosed tunnel, covered rows 429-518
                 if (row>=612 && row<704) return 66;   // Civic Center
@@ -140,6 +161,18 @@ namespace OpenNFS::NFS3 {
                 if (row>=832 && row<1096) return 70;  // boardwalk planks, 129/130
                 if (row>=1144 && row<1200) return 72; // short open tunnel
                 if (row>=1216 && row<1325) return 88; // waterfront tunnel
+            }
+            if (track==5) {
+                if (row>=192 && row<324) return 76;
+                if (row>=884 && row<1082) return 84;
+                if (row>=1135 && row<1185) return 85;
+                if (row>=1468 && row<1568) return 90;
+                if (row<55 || (row>=1580 && row<1690)) return 89;
+            }
+            if (track==8) {
+                if (row>=184 && row<225) return 72; // underpass
+                if (row>=330 && row<391) return 76; // downtown tunnel
+                if (row>=909 && row<971) return 80; // Empire tunnel
             }
             if (track==7) {
                 if (row>=592 && row<652) return 68; // Summit tunnel

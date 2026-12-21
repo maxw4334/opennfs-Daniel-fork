@@ -487,6 +487,23 @@ namespace OpenNFS {
         if (!m_paused) m_cameras.Update(deltaTime, m_totalTime, m_playerAgent->vehicle,
             m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle,
             m_originalStart && m_startSequence.Waiting() ? &m_startSequence.Frame() : nullptr);
+        auto const drivingView = m_cameras.Driving().View();
+        if (!m_paused && &activeCamera == &m_cameras.Driving() &&
+            (drivingView == DrivingView::Near || drivingView == DrivingView::Far) &&
+            !m_inputManager.lookBehind && m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
+            auto const &target = m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle;
+            auto const focus = target->carBodyModel.position + glm::vec3(0, .5f, 0);
+            auto const eye = activeCamera.position;
+            btVector3 const from(focus.x, focus.y, focus.z), to(eye.x, eye.y, eye.z);
+            btCollisionWorld::ClosestRayResultCallback wall(from, to);
+            wall.m_collisionFilterGroup = COL_RAY;
+            wall.m_collisionFilterMask = COL_TRACK;
+            m_physicsManager.GetDynamicsWorld()->rayTest(from, to, wall);
+            if (wall.hasHit()) {
+                activeCamera.position = ClearChaseView(focus, eye, float(wall.m_closestHitFraction));
+                activeCamera.viewMatrix = glm::lookAt(activeCamera.position, focus, glm::vec3(0, 1, 0));
+            }
+        }
         if (m_cameras.FinishComplete()) m_finished = true;
 
         // Set the active camera dependent upon user input and update Frustum

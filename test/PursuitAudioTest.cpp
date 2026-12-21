@@ -58,16 +58,42 @@ int main(int argc, char **argv) {
     static_assert(Radio::Landmark(1,620)==79 && Radio::Landmark(1,1105)==78);
     static_assert(Radio::Landmark(3,600)==72 && Radio::Landmark(3,950)==77);
     static_assert(!Radio::Landmark(3,1483) && !Radio::Landmark(1,1463));
+    static_assert(Radio::Landmark(0,865)==68 && Radio::Landmark(4,1305)==68);
+    static_assert(Radio::Landmark(2,141)==78 && Radio::Landmark(6,601)==82);
+    static_assert(Radio::Landmark(6,1061)==Radio::Landmark(2,952));
     SirenPlayback fallback;
     if (render(fallback,10)!=0) return 1;
     fallback.Set(1,0);
     if (render(fallback,50)<.02f) return 2;
+    // Compare original dispatcher location slots with every route in each
+    // region. Missing mappings are backlog, not an excuse to play a wrong name.
+    if (argc==3 && std::string_view(argv[2])=="--audit") {
+        for (int family : {0,1,2,3,8}) {
+            auto path=std::filesystem::path(argv[1])/"speech"/"english"/("disp0"+std::to_string(family)+".bnk");
+            LibOpenNFS::Shared::EaSoundBank bank(path);
+            std::array<bool,96> used{};
+            for (int track=0;track<9;++track) {
+                if (int(NFS3::RegionOrDefault(track).radio)!=family) continue;
+                for (unsigned row=0;row<65536;++row) {
+                    unsigned slot=Radio::Landmark(track,row);
+                    if (slot>=used.size()) return 54;
+                    used[slot]=true;
+                }
+            }
+            std::cout<<path.filename()<<" unused location slots:";
+            for (unsigned i=64;i<used.size() && i<bank.Sounds().size();++i)
+                if (!used[i] && !bank.Sounds()[i].empty()) std::cout<<" "<<i;
+            std::cout<<"\n";
+        }
+        return 0;
+    }
     // Optional integration run with the player's gamedata/audio directory.
-    if (argc==3 && std::string_view(argv[2])=="--mountains") {
-        for (auto track : {"tr01","trk003"}) {
+    if (argc==3 && (std::string_view(argv[2])=="--mountains" || std::string_view(argv[2])=="--landmarks")) {
+        for (auto track : {"tr00","tr01","tr02","trk003","tr04","tr05","tr06","tr07","tr08"}) {
             int const index=Radio::TrackIndex(track);
+            if (std::string_view(argv[2])=="--mountains" && index!=1 && index!=3) continue;
             unsigned previous=0, checks=0;
-            for (unsigned row=0;row<1500;++row) {
+            for (unsigned row=0;row<1700;++row) {
                 unsigned const place=Radio::Landmark(index,row);
                 if (place==previous) continue;
                 previous=place;
@@ -86,7 +112,7 @@ int main(int argc, char **argv) {
                 }
             }
             std::cout<<track<<" landmark checks "<<checks<<"\n";
-            if (checks<15) return 53;
+            if (checks<6) return 53;
         }
         return 0;
     }

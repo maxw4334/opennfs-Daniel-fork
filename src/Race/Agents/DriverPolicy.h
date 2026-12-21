@@ -61,6 +61,7 @@ namespace OpenNFS {
         DriverDecision Decide(DriverObservation const &view) override {
             DriverDecision result;
             auto &controls = result.controls;
+            if (!view.chaseTarget || view.state != RacerState::TRACK_FOLLOWING) m_turnSign = 0;
             if (view.state == RacerState::RESETTING || view.road.empty())
                 return result;
             result.apply = true;
@@ -318,19 +319,38 @@ namespace OpenNFS {
                     steerAt(acrossBend ? roadAim : point, acrossBend ? 1.f : gain);
                     flatOut();
                 };
-                if (headOn && range < 160.f) {
-                    // Oncoming: aim for where the car will be when they meet and slam into it.
-                    float const closing = std::max(targetSpeed + speed, 5.f);
-                    float const meet = std::clamp(range / closing, 0.f, 2.5f);
-                    pursue(*view.chaseTarget + targetVelocity * meet, 1.6f);
-                } else if (glm::dot(toCar, facing) < -3.f && range < 300.f) {
-                    // The car is behind (it just went past): handbrake round toward it, then go.
-                    float const side = facing.z * toCar.x - facing.x * toCar.z;
+                float const ahead = glm::dot(toCar, facing);
+                float const alignment = ahead / std::max(range, 1.f);
+                if (alignment > .72f || range > 300.f) m_turnSign = 0;
+                if (m_turnSign || (ahead < -3.f && range < 300.f)) {
+                    // Commit until facing the escape route. A moving target crossing
+                    // the rear axle must not reverse full lock halfway through.
+                    if (!m_turnSign) {
+                        auto const &r = view.road[row];
+                        glm::vec3 const right{facing.z, 0, -facing.x};
+                        float const offset = glm::dot(flat(view.position-r.position), right);
+                        float const room = view.clearance[RightRay] - view.clearance[LeftRay];
+                        float const side = glm::dot(toCar, right);
+                        m_turnSign = std::abs(room) > 1.f ? (room > 0 ? 1 : -1)
+                                   : std::abs(offset) > 1.f ? (offset > 0 ? -1 : 1)
+                                   : (side >= 0 ? 1 : -1);
+                    }
                     controls = {};
-                    controls.steeringAngle = side >= 0 ? view.maximumSteer : -view.maximumSteer;
-                    controls.handbrake = speed > 4.f;
-                    controls.throttleAxis = speed > 22.f ? 0.f : .8f;
-                    controls.brakeAxis = 0.f;
+                    controls.steeringAngle = float(m_turnSign) * view.maximumSteer;
+                    controls.handbrake = speed > 8.f && alignment < .15f;
+                    controls.throttleAxis = speed < 10.f ? .65f : 0.f;
+                    controls.brakeAxis = std::clamp((speed - 12.f) / 5.f, 0.f, 1.f);
+                } else if (headOn && range < 160.f) {
+                    // Account for both cars closing during braking. Keep a rolling
+                    // entry speed so the rear can pivot as the suspect passes.
+                    float const closing = std::max(targetSpeed + speed, 5.f);
+                    float const meet = range / closing;
+                    pursue(*view.chaseTarget + targetVelocity * std::min(meet, 2.5f), 1.6f);
+                    float const entry = 12.f + 8.f * std::max(0.f, meet - .35f);
+                    if (speed > entry) {
+                        controls.throttleAxis = 0.f;
+                        controls.brakeAxis = std::max(*controls.brakeAxis, std::min(1.f, (speed-entry)/3.f));
+                    }
                 } else if (range < 60.f && glm::dot(toCar, facing) > 0.f) {
                     if (targetSpeed < 30.f / 3.6f && range < 30.f) {
                         // Pulling a slow or stopped car over: stop ~7 m behind it rather than shove it away.
@@ -524,6 +544,7 @@ namespace OpenNFS {
         std::vector<glm::vec3> m_racingLine;
         std::vector<std::uint8_t> m_caution;
         float m_lastSpeed{};
+        int m_turnSign{};
         unsigned m_chaseDebugTick{};
         float m_skill;
     };

@@ -20,5 +20,12 @@ int main() {
     for (unsigned i = 0; i < 144; ++i) b = at144.Update(turned, 1.f / 144, false);
     require(glm::distance(a, b) < .0001f);
     require(at60.Update(initial, 0, true) == initial); // Reset/vehicle switch.
+    auto const clipped = ClearChaseView({}, {0,0,-6}, .5f);
+    require(std::abs(clipped.z + 2.7f) < .001f);
+    require(ClearChaseView({}, initial, 1.f) == initial);
+    ChaseOffset spin;
+    spin.Update(initial, 0, true);
+    for (int i=0;i<60;++i)
+        require(std::abs(spin.Update({0,1,4}, 1.f/60, false).z) >= 1.5f);
     require(at60.Update(turned, 0, false) == initial); // Paused camera.
 }

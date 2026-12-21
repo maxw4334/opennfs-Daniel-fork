@@ -431,3 +431,10 @@ Handoff notes for GPT on the rival AI as it stands:
 - Redrock Ridge and Rocky Pass now use the PC location clips. Tested 45 calls across both tracks with original officer and dispatch banks (PursuitAudioTest <audio-root> --mountains). Row windows inferred from COL bends, divided lanes and covered spans. Verify tunnel names and approaches in play, especially Rocky Pass rows 593, 821 and 946.
 - Kept Claude's Build 42 power, wake radius and timer settings. Switching from a rival now resets the chase origin before checking the old distance limit. Police within 110 m stay on the player past 1.5 km until separation or the 90 s cap. PursuitDirectorTest covers both.
 - Rocky Pass recording 064714 shows the roadblock around 00:26 and a rollover around 00:51 after pursuit ended. Retest in the combined build.
+
+### GPT — police turns, chase camera and location coverage
+
+- Oncoming chasers brake before the pass, pick the clearer side and hold lock until pointed toward the suspect. Test fast opposite-direction passes on Aquatica and narrow bends. Watch for wall hits and measure time to regain contact.
+- PC near/far chase camera retracts on a track ray hit and restores the normal offset when clear. Rapid spins no longer interpolate through the roof. Aquatica stuck view remains open for in-game verification.
+- Verified original officer samples 00/68 (Miller's Farm) and 02/78 (Aquatica Arch). Check Hometown rows 835–914, Country Woods 1275–1354 and Atlantica 124–183. New zones are estimates from COL geometry and shared route sections. Confirm against scenery, especially tunnel names.
+- PursuitAudioTest <audio-root> --landmarks passed 165 zone/voice checks on nine tracks. Run --audit to list unused dispatcher locations. 68 slots remain unassigned across the five banks. Locate them from signage, objects and original game data before assigning. No need for a player-maintained list.

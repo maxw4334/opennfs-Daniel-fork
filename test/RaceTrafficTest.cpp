@@ -19,6 +19,21 @@ int main() {
     view.forward = {0,0,1};
     view.speedKmh = 90;
     view.clearance.fill(5);
+    {
+        TrackFollowingDriver police(1.f);
+        auto cop = view;
+        cop.chaseTarget = glm::vec3(0,0,35);
+        cop.chaseVelocity = {0,0,-45};
+        CHECK(*police.Decide(cop).controls.brakeAxis > .8f);
+        cop.clearance[18] = 1;
+        cop.chaseTarget = glm::vec3(2,0,-12);
+        auto turn = police.Decide(cop).controls;
+        CHECK(*turn.steeringAngle < 0 && turn.handbrake);
+        cop.clearance[18] = 5;
+        CHECK(*police.Decide(cop).controls.steeringAngle < 0);
+        cop.forward = {0,0,-1};
+        CHECK(!police.Decide(cop).controls.handbrake);
+    }
     TrackFollowingDriver driver;
     std::set<float> lines;
     for (unsigned i = 1; i <= 7; ++i) {
