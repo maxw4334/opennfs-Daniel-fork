@@ -37,6 +37,8 @@ namespace OpenNFS::NFS3 {
             m_environment.pursuitSpeed = metresPerSecond;
             m_environment.pursuitGain = gain;
         }
+        // Police only: pulls away from a standstill at least this hard, uphill too.
+        void SetLeastPull(float metresPerSecond2) { m_environment.leastPull = metresPerSecond2; }
         void SetFlatTyres(bool flat) { m_environment.flatTyres = flat; }
         [[nodiscard]] bool FlatTyres() const { return m_environment.flatTyres; }
         void DisableAutomaticReverse() { m_parameters.directionAssist = false; }

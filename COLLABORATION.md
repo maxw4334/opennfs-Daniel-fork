@@ -517,3 +517,16 @@ Handoff notes for GPT on the rival AI as it stands:
 
 - Linux and Windows builds, 88 tests, and PursuitAudioTest --ps1 pass. 80 s suspect (PS1 zdiab) and duty sessions (PC car) ran on all ten PS1 routes without a crash; patrols load, chase and ticket.
 - Still open: on 04a/04b police spend about 7 s of a duty session stuck, and on 03b 40 of 396 reset spots are not fully clear.
+
+## Build 50 (Claude)
+
+- **Police strength** is one number, `Race/PoliceStrength.h` (.85 now, 1 = build 49). Over 57 chase sessions of 80 s: 14% fewer stops per minute, arrests 15 -> 7.
+- **Idle police**: police cars have a least drive force at low speed (`SetLeastPull`; the Land Rover could not start uphill at all), patrols steer
+  round pillars (`_Patrol`), and units that wrote a ticket stand there with lights on for as long as the driver is off limits
+  (`Orders::writing`, `HoldStop`), then chase again. Idle near a racer 192 s -> 3 s over the same sessions.
+- **Memory**: shadow map views, model vertex arrays and the debug drawer's buffers were never deleted, so each race left 150 MB or more behind.
+  `RaceSceneProbe ... reload-session` loads race after race and lists what is left.
+- **HDR**: at most three frames wait for the card (`Backlog` in `HdrOutput.cpp`); nothing limited that before, minimised above all.
+- **Watchdog** (`Util/Watchdog.h`): ends the game above 6 GB, when frozen and still growing, or when closing takes over 10 s, and writes
+  `bin/freeze-report.txt` with the main thread's call stack (module + offset; `addr2line` on the same exe). Call `Beat` from any new long loop.
+  On Windows the process leaves through `TerminateProcess` once settings and log are written.

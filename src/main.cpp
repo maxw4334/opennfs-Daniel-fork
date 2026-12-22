@@ -21,6 +21,7 @@
 #include "Util/FrameTrace.h"
 #include "Util/Logger.h"
 #include "Util/PreciseSleep.h"
+#include "Util/Watchdog.h"
 #include "UI/PerformanceOverlay.h"
 #include "UI/UIAssets.h"
 #include "Audio/AudioOutput.h"
@@ -90,6 +91,8 @@ class OpenNFSEngine {
         LOG(INFO) << "Resource directory " << absolute(RESOURCE_PATH).lexically_normal().string();
 
         std::shared_ptr<GLFWwindow> const window{Renderer::InitOpenGL(title)};
+        Watchdog guard;
+        double memorySeconds = 0;
 
         {
             auto const uiAssets = UIAssets::Acquire();
@@ -137,6 +140,11 @@ class OpenNFSEngine {
                 if (pressed && !overlayKey) performance = (performance + 1) % 3;
                 overlayKey = pressed;
 
+                guard.Beat(magic_enum::enum_name(stateManager.GetCurrentState()).data());
+                if ((memorySeconds += frameMs / 1000.) >= 60.) {
+                    memorySeconds = 0;
+                    LOG(INFO) << "Memory: " << (Watchdog::Memory() >> 20) << " MB";
+                }
                 auto &trace = FrameTrace::Get();
                 Renderer::NewFrame();
                 overlay.BeginGpu(performance);
@@ -190,6 +198,7 @@ class OpenNFSEngine {
                 if (auto const hitch = trace.Finish(); hitch && state == GameState::Race) LOG(INFO) << *hitch;
             }
             LOG(INFO) << "Exiting OpenNFS";
+            guard.Closing();
             Config::get().debugWindowLayout = ImGui::SaveIniSettingsToMemory();
             Config::get().SavePreferences();
 
@@ -212,7 +221,14 @@ class OpenNFSEngine {
     }
 };
 
+namespace { int exitCode = EXIT_SUCCESS; }
+
 int main(int const argc, char **argv) {
+#ifdef _WIN32
+    // Registered first, so it runs last: settings and log are safely written by then. Leaving through the clean-up of
+    // every graphics and audio driver still loaded can hang the process for good.
+    std::atexit([] { Watchdog::EndNow(exitCode); });
+#endif
 #ifdef __APPLE__
     try {
         SetBundleWorkingDirectory();
@@ -244,7 +260,7 @@ int main(int const argc, char **argv) {
         OpenNFSEngine game(logger);
     } catch (std::runtime_error const &e) {
         LOG(WARNING) << e.what();
-        return EXIT_FAILURE;
+        return exitCode = EXIT_FAILURE;
     }
 
     return EXIT_SUCCESS;

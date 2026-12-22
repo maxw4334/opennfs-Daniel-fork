@@ -4,6 +4,7 @@
 #include "Shaders/ShaderSet.h"
 #include <GL/glew.h>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -520,8 +521,38 @@ namespace OpenNFS::HdrOutput {
         }
     }
 
+    namespace {
+        // At most this many frames wait for the graphics card. Swapping buffers does that for OpenGL, and here nothing
+        // is ever swapped: frames drawn while minimised or resized were not even handed over, and simply piled up.
+        struct Backlog {
+            std::array<GLsync, 3> frames{};
+            std::size_t next{};
+            // False when the card has not finished a frame for two seconds.
+            bool Hold() {
+                auto &oldest = frames[next];
+                bool finished = true;
+                if (oldest) {
+                    auto const result = glClientWaitSync(oldest, GL_SYNC_FLUSH_COMMANDS_BIT, 2'000'000'000ull);
+                    finished = result == GL_ALREADY_SIGNALED || result == GL_CONDITION_SATISFIED;
+                    glDeleteSync(oldest);
+                }
+                oldest = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+                glFlush();
+                next = (next + 1) % frames.size();
+                return finished;
+            }
+            void Free() {
+                for (auto &one : frames) {
+                    if (one) glDeleteSync(one);
+                    one = nullptr;
+                }
+            }
+        } backlog;
+    }
+
     bool Present(GLFWwindow *window, bool vsync) {
         if (!active) return false;
+        if (!preview && !backlog.Hold()) LOG(WARNING) << "HDR output: the graphics card is not keeping up";
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         if (preview) {
             if (frame.width) Encode(0, false, true);
@@ -545,7 +576,11 @@ namespace OpenNFS::HdrOutput {
     }
 
     void Shutdown() {
+        backlog.Free();
 #ifdef _WIN32
+        if (watch.reading.valid()) watch.Take(); // still asking Windows about the screen
+        Release(watch.factory);
+        glFinish();
         swapChain.Close();
 #endif
         if (frame.width) frame.Free();

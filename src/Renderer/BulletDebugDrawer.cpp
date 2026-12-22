@@ -27,6 +27,8 @@ namespace OpenNFS {
     }
 
     BulletDebugDrawer::~BulletDebugDrawer() {
+        glDeleteVertexArrays(1, &m_lineVAO);
+        glDeleteBuffers(2, m_lineVertexBuffers);
         m_bulletShader.cleanup();
     }
 

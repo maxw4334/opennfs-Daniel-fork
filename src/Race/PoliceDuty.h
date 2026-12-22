@@ -27,6 +27,7 @@ namespace OpenNFS {
         struct Stop { int racer{}; bool arrest{}, byPlayer{}; };
         struct Orders {
             std::vector<int> target; // per unit: racer to chase, or -1
+            std::vector<bool> writing; // per unit: standing at a stop it has just made
             std::vector<Stop> stops; // tickets and arrests made this frame
         };
 
@@ -35,6 +36,7 @@ namespace OpenNFS {
         Orders Update(float seconds, glm::vec3 player, bool siren, std::span<Racer const> racers, std::span<Unit const> units) {
             Orders orders;
             orders.target.assign(units.size(), -1);
+            orders.writing.assign(units.size(), false);
             m_backupRest = std::max(0.f, m_backupRest - seconds);
             std::size_t const count = std::min(racers.size(), m_racers.size());
             for (std::size_t r = 0; r < count; ++r) {
@@ -58,6 +60,8 @@ namespace OpenNFS {
                     if (unit < orders.target.size()) orders.target[unit] = m_backupTarget;
             }
 
+            for (std::size_t u = 0; u < units.size(); ++u) orders.writing[u] = orders.target[u] < 0 && m_patrols[u].writing > 0.f;
+
             for (std::size_t r = 0; r < count; ++r) {
                 auto &racer = m_racers[r];
                 if (racer.arrested || racer.finished) { racer.held = 0.f; continue; }
@@ -76,6 +80,8 @@ namespace OpenNFS {
                 else { ++racer.tickets; racer.free = AfterTicket; }
                 (racer.arrested ? m_arrests : m_written) += byPlayer;
                 orders.stops.push_back({int(r), racer.arrested, byPlayer});
+                for (std::size_t u = 0; u < units.size(); ++u)
+                    if (orders.target[u] == int(r)) m_patrols[u].writing = racer.free;
             }
             return orders;
         }
@@ -134,10 +140,11 @@ namespace OpenNFS {
             auto range = [&](std::size_t u, int r) { return glm::distance(units[u].position, racers[std::size_t(r)].position); };
             for (std::size_t u = 0; u < units.size(); ++u) {
                 auto &patrol = m_patrols[u];
+                patrol.writing = std::max(0.f, patrol.writing - seconds);
                 if (units[u].engaged != -1) { patrol = {}; continue; }
                 if (patrol.target >= 0) {
                     patrol.lost = range(u, patrol.target) > DropRange ? patrol.lost + seconds : 0.f;
-                    if (!fair(patrol.target) || patrol.lost > DropSeconds) patrol = {};
+                    if (!fair(patrol.target) || patrol.lost > DropSeconds) { patrol.target = -1; patrol.lost = 0.f; }
                 }
                 if (patrol.target < 0) {
                     float best = 1e9f;
@@ -166,7 +173,7 @@ namespace OpenNFS {
             if (m_suspect < 0 || range(nearest) + 80.f < range(m_suspect)) m_suspect = nearest;
         }
 
-        struct Patrol { int target{-1}; float lost{}; };
+        struct Patrol { int target{-1}; float lost{}, writing{}; };
 
         std::vector<Record> m_racers;
         std::vector<Patrol> m_patrols;

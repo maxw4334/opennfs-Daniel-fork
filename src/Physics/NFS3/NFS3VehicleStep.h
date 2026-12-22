@@ -59,6 +59,9 @@ namespace OpenNFS::NFS3 {
         // Police only, in pursuit: pulled up to this forward speed (m/s) whatever the engine and gears allow, gaining
         // at most pursuitGain m/s2. 0 leaves the car alone.
         float pursuitSpeed{}, pursuitGain{};
+        // Police only: the least drive force (m/s2, on top of what a hill takes) at low speed on full throttle. The
+        // heavy patrol cars could not pull away uphill from a standstill. 0 leaves the engine alone.
+        float leastPull{};
         // Spiked tyres: little grip and no more than a crawl until they are changed.
         bool flatTyres{};
     };

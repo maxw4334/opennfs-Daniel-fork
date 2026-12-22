@@ -95,6 +95,13 @@ namespace OpenNFS::NFS3 {
                                        s.inputs.normalizedThrottle, s.inputs.throttle, s.inputs.brake, e.airborne, e.weather};
         float traction = StepPowertrain(p.powertrain, d, s.powertrain, pe, p.automatic);
         if (e.drivePower != 1.f && s.inputs.normalizedThrottle > 0 && traction * motion.localVelocity.z >= 0) traction *= e.drivePower;
+        if (e.leastPull > 0.f && s.inputs.normalizedThrottle > 0 && s.powertrain.gear != 1 && !s.powertrain.handbrake) {
+            // Full help up to 8 m/s, none from 16.
+            float const way = s.powertrain.gear == 0 ? -1.f : 1.f;
+            float const fade = std::clamp(2.f - std::abs(motion.localVelocity.z) / 8.f, 0.f, 1.f);
+            float const least = (e.leastPull + std::max(0.f, -gravity.z * way)) * s.inputs.normalizedThrottle * fade;
+            if (traction * way < least) traction = least * way;
+        }
         float const frontTraction = traction * p.frontDriveRatio;
         if (e.airborne || e.handlingDisabled || e.roadNormalY < 0.5f) {
             s.tires.frontSkid = s.tires.rearSkid = 0;

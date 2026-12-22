@@ -1,4 +1,10 @@
 #include "../../src/Loaders/CarLoader.h"
+#include <map>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+#include "../../src/Util/Watchdog.h"
+#include "../../src/Loaders/TrackLoader.h"
 #include "../../src/Physics/NFS3/NFS3Simulation.h"
 #include "../../src/Race/RaceSession.h"
 #include "../../src/Renderer/Renderer.h"
@@ -249,6 +255,66 @@ namespace OpenNFS::Tools {
             police.Print();
             std::cout << "Duty: " << frame / 60 << " s, arrested " << arrested << " of 3, tickets " << tickets << ", by the player " << (duty ? duty->PlayerArrests() : 0)
                       << " + " << (duty ? duty->PlayerTickets() : 0) << ", within 40 m " << (chasing > 0 ? int(100 * close / chasing) : 0) << "% of " << int(chasing) << " s chasing" << std::endl;
+            return true;
+        }
+        if (!options.mode.empty() && options.mode == "reload-session") {
+            // Race after race, as from the menu: memory must not keep growing.
+            config.race.hotPursuit = true;
+            config.race.nRacers = 3;
+            // ONFS_RELOAD: "track", "car" or "session" (all three, the default) loaded each round.
+            std::string const what = std::getenv("ONFS_RELOAD") ? std::getenv("ONFS_RELOAD") : "session";
+            for (int round = 0; round < 6; ++round) {
+                std::weak_ptr<Track> oldTrack;
+                std::weak_ptr<Car> oldCar;
+                {
+                    auto again = what == "car" ? track : TrackLoader::Load(version, options.trackName);
+                    auto car = what == "track" ? nullptr : CarLoader::LoadCar(carVersion, options.carName.c_str());
+                    if (what != "car") oldTrack = again;
+                    oldCar = car;
+                    if (what == "session") {
+                        AssetData assets{carVersion, options.carName.c_str(), version, options.trackName.c_str()};
+                        RaceSession session(window, logger, {}, again, car, assets);
+                        for (int frame = 0; frame < 20; ++frame) {
+                            glfwPollEvents();
+                            Renderer::NewFrame();
+                            session.Update(1.f / 60);
+                            Renderer::EndFrame();
+                            glfwSwapBuffers(window.get());
+                        }
+                    }
+                }
+                glFinish();
+                std::cout << "Race " << round + 1 << ": " << (Watchdog::Memory() >> 20) << " MB, track still held " << oldTrack.use_count()
+                          << ", car still held " << oldCar.use_count() << std::endl;
+                // Graphics objects never given back, with the size of the textures among them.
+                int buffers = 0, arrays = 0, frames = 0, renders = 0, programs = 0;
+                std::map<std::string, int> textures;
+                for (GLuint name = 1; name < 20000; ++name) {
+                    buffers += glIsBuffer(name);
+                    arrays += glIsVertexArray(name);
+                    frames += glIsFramebuffer(name);
+                    renders += glIsRenderbuffer(name);
+                    programs += glIsProgram(name);
+                    if (!glIsTexture(name)) continue;
+                    while (glGetError()) {}
+                    GLenum kind = GL_TEXTURE_2D;
+                    glBindTexture(kind, name);
+                    if (glGetError()) glBindTexture(kind = GL_TEXTURE_2D_ARRAY, name);
+                    GLint w{}, h{}, d{}, f{};
+                    glGetTexLevelParameteriv(kind, 0, GL_TEXTURE_WIDTH, &w);
+                    glGetTexLevelParameteriv(kind, 0, GL_TEXTURE_HEIGHT, &h);
+                    glGetTexLevelParameteriv(kind, 0, GL_TEXTURE_DEPTH, &d);
+                    glGetTexLevelParameteriv(kind, 0, GL_TEXTURE_INTERNAL_FORMAT, &f);
+                    glBindTexture(kind, 0);
+                    ++textures[std::to_string(w) + "x" + std::to_string(h) + "x" + std::to_string(d) + " format " + std::to_string(f)];
+                }
+                std::cout << "  left: " << buffers << " buffers, " << arrays << " vertex arrays, " << frames << " framebuffers, " << renders << " renderbuffers, " << programs << " programs";
+                for (auto const &[size, count] : textures) std::cout << "; " << count << " of " << size;
+#ifdef __GLIBC__
+                std::cout << "; heap in use " << (mallinfo2().uordblks >> 20) << " MB";
+#endif
+                std::cout << std::endl;
+            }
             return true;
         }
         if (!options.mode.empty() && options.mode == "chase-session") {

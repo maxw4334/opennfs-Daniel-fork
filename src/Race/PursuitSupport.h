@@ -1,4 +1,5 @@
 #pragma once
+#include "PoliceStrength.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>
@@ -12,7 +13,7 @@ namespace OpenNFS {
         enum class Kind { Roadblock, SpikeStrip };
         enum class Order { None, Ask, SetUp };
         struct Step { Order order{Order::None}; Kind kind{Kind::Roadblock}; bool openLeft{}; };
-        static constexpr float ChaseBeforeAsking = 9.f, GiveUp = 15.f, LeastWait = 5.f, LongestWait = 14.f, Rest = 25.f;
+        static constexpr float ChaseBeforeAsking = 9.f / PoliceStrength, GiveUp = 15.f, LeastWait = 5.f, LongestWait = 14.f, Rest = 25.f / PoliceStrength;
 
         // first: which of the four turns (kind and side) this race starts on.
         explicit PursuitSupport(unsigned first = 0) : m_count(first % 4) {}

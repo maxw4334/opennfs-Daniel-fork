@@ -1,4 +1,5 @@
 #include <filesystem>
+#include "../Util/PreciseSleep.h"
 #include <unordered_set>
 #include "../Camera/RearView.h"
 #include "Renderer.h"
@@ -540,6 +541,8 @@ namespace OpenNFS {
 
     void Renderer::Present(GLFWwindow *window) {
         if (!HdrOutput::Present(window, Config::get().graphics.vsync)) glfwSwapBuffers(window);
+        // Nobody is watching: no need to draw flat out.
+        if (glfwGetWindowAttrib(window, GLFW_ICONIFIED)) PreciseSleep(.05);
     }
 
     void Renderer::_FrustumCull(BaseCamera const &camera, GlobalLight const *globalLight,

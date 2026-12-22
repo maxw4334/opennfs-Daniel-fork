@@ -70,6 +70,7 @@ GLTrackModel &GLTrackModel::operator=(GLTrackModel &&other) noexcept {
 
 GLTrackModel::~GLTrackModel() {
     if (buffersGenerated) {
+        glDeleteVertexArrays(1, &VertexArrayID);
         glDeleteBuffers(1, &m_vertexBuffer);
         glDeleteBuffers(1, &m_uvBuffer);
         glDeleteBuffers(1, &m_textureIndexBuffer);

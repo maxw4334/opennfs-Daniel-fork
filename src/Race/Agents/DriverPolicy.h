@@ -1,4 +1,5 @@
 #pragma once
+#include "../PoliceStrength.h"
 #include "RaceTraffic.h"
 #include "../../Physics/VehiclePhysics.h"
 #include <Entities/TrackVRoad.h>
@@ -308,7 +309,7 @@ namespace OpenNFS {
                 // Police run the original's assisted grip (x1.41 lateral), worth ~1.19x the corner speed the
                 // planner assumes; use it so they stay with the car through sweepers.
                 // The further behind, the harder they corner: up to 1.5x beyond 100 m.
-                float const gripScale = view.assistedGrip ? 1.15f + .35f * std::clamp((range - 30.f) / 70.f, 0.f, 1.f) : 1.f;
+                float const gripScale = view.assistedGrip ? 1.15f + .35f * PoliceStrength * std::clamp((range - 30.f) / 70.f, 0.f, 1.f) : 1.f;
                 float const roadCap = planValid ? desiredSpeed * gripScale : std::min(topSpeed, sightCap);
                 auto flatOut = [&] {
                     float cap = roadCap;
@@ -317,10 +318,10 @@ namespace OpenNFS {
                     if (view.assistedGrip) {
                         // Close at a rate that falls with the distance left, so a cop arrives beside the car instead
                         // of flying past it.
-                        float const closing = std::clamp(range * .25f, 6.f, 25.f);
+                        float const closing = PoliceStrength * std::clamp(range * .25f, 6.f, 25.f);
                         cap = std::min(cap, std::max(targetSpeed + closing, 20.f));
                         result.pursuitSpeed = cap;
-                        result.pursuitGain = range > 40.f ? 10.f : 7.f;
+                        result.pursuitGain = PoliceStrength * (range > 40.f ? 10.f : 7.f);
                     }
                     controls.throttleAxis = std::clamp((cap - speed) / 2.f, 0.f, 1.f);
                     controls.brakeAxis = std::clamp((speed - cap) / 4.f, 0.f, 1.f);
@@ -517,7 +518,7 @@ namespace OpenNFS {
             auto &controls = result.controls;
             if (m_pitSeconds > 0.f) {
                 m_pitSeconds -= Tick;
-                if (m_pitSeconds <= 0.f || back < -1.f || back > 7.f) { m_pitSeconds = 0.f; m_pitRest = 4.f; } // then a breather, so the driver can get away
+                if (m_pitSeconds <= 0.f || back < -1.f || back > 7.f) { m_pitSeconds = 0.f; m_pitRest = 4.f / PoliceStrength; } // then a breather, so the driver can get away
                 else {
                     flatOut();
                     float const heading = facing.z * forward.x - facing.x * forward.z; // positive: they point left of me
@@ -527,8 +528,8 @@ namespace OpenNFS {
                     controls.steeringAngle = std::copysign(view.maximumSteer * .6f, into);
                     controls.throttleAxis = 1.f;
                     controls.brakeAxis = 0.f;
-                    result.pursuitSpeed = targetSpeed + 6.f;
-                    result.pursuitGain = 12.f;
+                    result.pursuitSpeed = targetSpeed + 6.f * PoliceStrength;
+                    result.pursuitGain = 12.f * PoliceStrength;
                     return;
                 }
             }
@@ -551,7 +552,7 @@ namespace OpenNFS {
             controls.throttleAxis = std::clamp((want - speed) / 2.f, 0.f, 1.f);
             controls.brakeAxis = std::clamp((speed - want - .5f) / 4.f, 0.f, 1.f);
             result.pursuitSpeed = want;
-            result.pursuitGain = 9.f;
+            result.pursuitGain = 9.f * PoliceStrength;
             if (room && m_pitRest <= 0.f && back > 1.2f && back < 4.6f && std::abs(across - m_pitSide * Beside) < .8f) m_pitSeconds = 1.1f;
         }
 

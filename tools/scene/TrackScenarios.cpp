@@ -87,6 +87,10 @@ namespace OpenNFS::Tools {
             ReportResets(track, options.carName.c_str());
             return true;
         }
+        if (options.mode == "climbs") {
+            ReportClimbs(track, options.carName.c_str());
+            return true;
+        }
         if (options.mode == "chase-camera") {
             ReportChaseCamera(track, options.carName.c_str());
             return true;

@@ -249,7 +249,9 @@ namespace OpenNFS {
                 cop->SetChase(chased.carBodyModel.position, v, role[i - first]);
             } else cop->SetChase(std::nullopt);
             cop->GiveWay(racing && m_pursuit->LetGo() ? std::optional(cars.front().position) : std::nullopt);
-            cop->vehicle->vehicleState.emergencyLights = racing && target >= 0;
+            bool const writing = racing && target < 0 && orders.writing[i - first];
+            cop->HoldStop(writing);
+            cop->vehicle->vehicleState.emergencyLights = racing && (target >= 0 || writing);
         }
         for (auto const index : orders.arrested)
             if (index > 0) std::static_pointer_cast<RacerAgent>(racers[index])->Retire();
@@ -602,6 +604,7 @@ namespace OpenNFS {
             bool const straight = std::abs(m_inputManager.steeringAxis) < .35f && !m_inputManager.left && !m_inputManager.right;
             bool const help = racing && throttle && straight && range > 25.f;
             simulation->SetDrivePower(m_sirenOn ? 1.3f : 1.f, 1.25f);
+            simulation->SetLeastPull(4.f);
             simulation->SetPursuitSpeed(help ? std::min(95.f, m_dutyRacers[std::size_t(suspect)].kmh / 3.6f + std::min(18.f, range * .15f)) : 0.f, help ? 4.f : 0.f);
         }
         // Units on a racer, nearest first: one goes for the rear corner, the next gets in front.
@@ -623,7 +626,9 @@ namespace OpenNFS {
             for (std::size_t r = 0; r + 1 < first; ++r)
                 if (m_duty->LetGo(r) && glm::distance(m_dutyRacers[r].position, m_dutyUnits[i - first].position) < 11.f) leaving = m_dutyRacers[r].position;
             cop->GiveWay(leaving);
-            cop->vehicle->vehicleState.emergencyLights = target >= 0;
+            bool const writing = racing && target < 0 && orders.writing[i - first];
+            cop->HoldStop(writing);
+            cop->vehicle->vehicleState.emergencyLights = target >= 0 || writing;
         }
         for (auto const &stop : orders.stops) {
             auto const &name = racers[std::size_t(stop.racer) + 1]->name;

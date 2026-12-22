@@ -77,6 +77,7 @@ namespace OpenNFS {
 
     GLCarModel::~GLCarModel() {
         if (buffersGenerated) {
+            glDeleteVertexArrays(1, &VertexArrayID);
             glDeleteBuffers(1, &vertexBuffer);
             glDeleteBuffers(1, &uvBuffer);
             glDeleteBuffers(1, &normalBuffer);

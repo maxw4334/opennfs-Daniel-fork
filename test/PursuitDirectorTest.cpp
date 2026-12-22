@@ -53,11 +53,29 @@ int main() {
         car[0].position.z = 200;
         o = chase.Update(.1f, car, cop);
         if (o.target[0] != -1) return 8;
-        car[0].position.z = 60;
+        car[0].position.z = 130;
         for (int i = 0; i < 100; ++i) o = chase.Update(.1f, car, cop);
         if (o.target[0] != -1) return 9; // still leaves this racer alone
-        for (int i = 0; i < 60; ++i) o = chase.Update(.1f, car, cop);
-        if (o.target[0] != 0) return 19; // and then no longer
+        car[0].position.z = 60;
+        o = chase.Update(.1f, car, cop);
+        if (o.target[0] != 0) return 19; // unless it comes back within reach
+    }
+    // After a ticket the unit stands writing it for as long as the driver is left alone, then takes up the chase at once.
+    {
+        PursuitDirector chase(1, 1);
+        std::vector<PursuitDirector::Car> car{{{0, 0, 8}, 5}};
+        PursuitDirector::Orders o;
+        for (int i = 0; i < 100 && chase.Tickets() == 0; ++i) o = chase.Update(.1f, car, {{0, 0, 0}});
+        if (chase.Tickets() != 1) return 22;
+        car[0] = {{0, 0, 140}, 150};
+        int writing = 0;
+        for (int i = 0; i < 200; ++i) {
+            o = chase.Update(.1f, car, {{0, 0, 0}});
+            if (o.target[0] == 0) break;
+            if (!o.writing[0]) return 23;
+            ++writing;
+        }
+        if (o.target[0] != 0 || writing < 130 || writing > 145) return 24;
     }
     // A cop that let one racer go still takes another, unless it is on a roadblock.
     {
@@ -66,7 +84,7 @@ int main() {
         chase.Update(.1f, cars, {{0, 0, 0}});
         cars[0].position.z = 200;
         for (int i = 0; i < 910; ++i) chase.Update(.1f, cars, {{0, 0, 0}});
-        cars[0].position.z = 60;
+        cars[0].position.z = 130;
         cars[1].position.z = 90;
         if (chase.Update(.1f, cars, {{0, 0, 0}}).target[0] != 1) return 20;
         if (chase.Update(.1f, cars, {{0, 0, 0}}, {true}).target[0] != -1) return 21;

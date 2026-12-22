@@ -557,6 +557,58 @@ namespace OpenNFS::Tools {
                     blocked, road.size(), tried, stuck[0], stuck[1], unclear, shortest, longest);
     }
 
+    // Standing starts at full throttle, uphill and down, both ways round the track: does the car pull away?
+    void ReportClimbs(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
+        Config::get().race.automaticTransmission = true;
+        Config::get().race.physicsModel = PhysicsModel::NFS3_PC;
+        auto const &road = track->Assets().virtualRoad;
+        PhysicsManager physics(track);
+        RacerAgent agent(RacerData{"Player", carName}, CarLoader::LoadCar(NFSVersion::NFS_3, carName), track, 0);
+        auto const car = agent.vehicle;
+        physics.RegisterVehicle(car);
+        if (std::string(carName).find("pursuit") != std::string::npos) agent.MakePolice();
+        VehicleControls go;
+        go.throttleAxis = 1.f;
+        go.accelerate = true;
+        physics.SetNFS3ControlTick([&] { car->ApplyControls(go); });
+        auto run = [&](int ticks) {
+            for (int t = 0; t < ticks; ++t) physics.StepSimulation(1.f / 64, {agent.m_nearestTrackblockID});
+        };
+        agent.ResetToVroad(0, 0);
+        run(520);
+        int tried = 0, stuck = 0, steepStuck = 0, steep = 0;
+        for (unsigned r = 0; r < road.size(); r += 16)
+            for (int way = 0; way < 2; ++way) {
+                auto const &a = road[r], &b = road[(r + (way ? road.size() - 2 : 2)) % road.size()];
+                glm::vec3 const along = glm::vec3(b.position) - glm::vec3(a.position);
+                float const grade = along.y / std::max(glm::length(glm::vec2(along.x, along.z)), .1f);
+                agent.ResetToVroad(r, 0);
+                if (way) {
+                    auto transform = car->GetVehicleRigidBody()->getWorldTransform();
+                    transform.setRotation(btQuaternion(btVector3(0, 1, 0), SIMD_PI) * transform.getRotation());
+                    if (auto *simulation = car->GetNFS3Simulation()) {
+                        auto basis = simulation->Basis();
+                        for (int i : {0, 1, 2, 6, 7, 8}) basis[i] = -basis[i];
+                        simulation->Reset(simulation->Position(), basis);
+                    }
+                }
+                physics.InterpolateVehicleMeshes();
+                glm::vec3 const from = car->carBodyModel.position;
+                run(192);
+                physics.InterpolateVehicleMeshes();
+                float const moved = glm::distance(car->carBodyModel.position, from);
+                ++tried;
+                steep += grade > .06f;
+                if (moved < 8.f) {
+                    ++stuck;
+                    steepStuck += grade > .06f;
+                    std::printf("no start: row %u %s, grade %.0f%%, moved %.1f m\n", r, way ? "back" : "on", grade * 100, moved);
+                }
+            }
+        physics.SetNFS3ControlTick({});
+        std::printf("Climbs: %s, %d starts (%d uphill over 6%%): %d stuck, %d of them uphill\n", carName, tried, steep, stuck, steepStuck);
+    }
+
     // Far chase camera at every road row with the car pointing eight ways, as when it spins or sits against a
     // wall: how often the view would be under the road or outside a tunnel, before and after correction.
     void ReportChaseCamera(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {

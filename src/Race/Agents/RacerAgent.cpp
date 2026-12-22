@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <set>
 #include "RacerAgent.h"
+#include "../PoliceStrength.h"
+#include "../RespawnSpot.h"
 #include "../../Util/Utils.h"
 
 #include "../../Physics/Car.h"
@@ -76,6 +78,15 @@ namespace OpenNFS {
                 return;
             }
         }
+        if (m_police && m_holdStop && !m_chase) {
+            VehicleControls stop;
+            // Handbrake once slow: the brake pedal selects reverse at a standstill.
+            if (std::abs(vehicle->GetSpeedKmHour()) > 12.f) stop.brakeAxis = .8f;
+            else stop.handbrake = true;
+            m_pinnedSeconds = m_backingSeconds = 0.f;
+            vehicle->ApplyControls(stop);
+            return;
+        }
         if (m_police && _PoliceUnstick(seconds)) return;
         if (m_police && !m_chase) {
             _Patrol();
@@ -113,7 +124,7 @@ namespace OpenNFS {
         if (m_police)
             if (auto *simulation = vehicle->GetNFS3Simulation()) {
                 float power = 1.f;
-                if (target) power = glm::distance(vehicle->carBodyModel.position, *target) > 40.f ? 2.3f : 1.6f;
+                if (target) power = glm::distance(vehicle->carBodyModel.position, *target) > 40.f ? 1.f + 1.3f * PoliceStrength : 1.f + .6f * PoliceStrength;
                 simulation->SetDrivePower(power, target ? 1.6f : 1.f);
                 m_chasePower = power;
                 if (!target) simulation->SetPursuitSpeed(0, 0);
@@ -126,7 +137,10 @@ namespace OpenNFS {
         // shake. (Rivals in the race stay on the player's physics.)
         m_police = true;
         m_driver = std::make_unique<TrackFollowingDriver>(1.f);
-        if (auto *simulation = vehicle->GetNFS3Simulation()) simulation->SetAssistedGrip(true);
+        if (auto *simulation = vehicle->GetNFS3Simulation()) {
+            simulation->SetAssistedGrip(true);
+            simulation->SetLeastPull(4.f);
+        }
     }
 
     void RacerAgent::_Patrol() {
@@ -144,7 +158,32 @@ namespace OpenNFS {
         right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
         // Keep right of centre relative to the patrol's own direction of travel.
         float const lane = std::min(3.5f, std::max(0.f, glm::length(m_patrolReverse ? target.leftWall : target.rightWall) - 2.5f));
-        glm::vec3 const aim = target.position + target.drivingLineOffset + right * (m_patrolReverse ? -lane : lane);
+        glm::vec3 const usual = target.position + target.drivingLineOffset + right * (m_patrolReverse ? -lane : lane);
+        // Round pillars, islands and barriers standing in that lane (Empire City): the nearest clear line to the one
+        // being driven. Without this patrols ran into one pillar after another and were put back each time.
+        int const targetRow = ((row + step * ahead) % n + n) % n;
+        if (auto const *simulation = vehicle->GetNFS3Simulation(); simulation && targetRow != m_patrolRow && simulation->Roads().size() == road.size()) {
+            m_patrolRow = targetRow;
+            auto const here = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
+            glm::vec3 const onward = glm::normalize(glm::vec3(target.forward)) * float(step);
+            // Clear all the way from the car to the spot, and on along the road from there.
+            auto clear = [&](float shift, float length) {
+                glm::vec3 const spot = usual + right * shift, way = spot - here;
+                float const distance = glm::length(glm::vec2(way.x, way.z));
+                return distance > 1.f && ClearForCar(simulation->Roads(), std::size_t(row), here, way, distance) &&
+                       ClearForCar(simulation->Roads(), std::size_t(targetRow), spot, onward, length);
+            };
+            float const now = m_patrolShift;
+            // Back to the usual lane when it is open, else the line nearest to the one being driven.
+            bool found = clear(0.f, 24.f);
+            if (found) m_patrolShift = 0.f;
+            for (float const length : {24.f, 6.f})
+                for (float off = 0.f; !found && off <= 14.f; off += 1.f)
+                    for (float const sign : {1.f, -1.f})
+                        if (!found && clear(now + sign * off, length)) { m_patrolShift = now + sign * off; found = true; }
+            if (std::getenv("ONFS_PATROL_TRACE")) std::printf("patrol %u row %d shift %.0f -> %.0f %s\n", m_racerID, row, now, m_patrolShift, found ? "" : "nothing clear");
+        }
+        glm::vec3 const aim = usual + right * m_patrolShift;
         auto const position = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
         glm::vec3 forward = Utils::bulletToGlm(vehicle->GetVehicle()->getForwardVector());
         forward.y = 0;

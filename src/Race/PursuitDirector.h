@@ -1,4 +1,5 @@
 #pragma once
+#include "PoliceStrength.h"
 #include <algorithm>
 #include <glm/glm.hpp>
 #include <optional>
@@ -15,14 +16,13 @@ namespace OpenNFS {
         static constexpr float kLoseRange = 450.f;
         static constexpr float kLoseSeconds = 8.f;
         static constexpr float kBustRange = 14.f;
-        static constexpr float kBustSpeed = 34.f;      // km/h: under ~21 mph beside a cop counts as pulled over
-        static constexpr float kBustSeconds = 2.f;
+        static constexpr float kBustSpeed = 34.f * PoliceStrength; // km/h: under ~18 mph beside a cop counts as pulled over
+        static constexpr float kBustSeconds = 2.f / PoliceStrength;
         static constexpr float kRivalBustSeconds = 4.f;  // rivals are worth less of the police's time
         static constexpr float kRivalWakeRange = 120.f;
-        static constexpr float kCooldownSeconds = 8.f; // the ticketed racer is left alone this long
-        // The unit that wrote the ticket stays behind for this long; the next patrol takes over. Without it the same
-        // cars were on a driver again before the first bend, and three tickets came within about a minute.
-        static constexpr float kAfterTicketSeconds = 14.f;
+        // The ticketed racer is left alone this long. The units that stopped it stand there writing the ticket for
+        // exactly as long, so none of them ever cruises past a driver who counts again.
+        static constexpr float kCooldownSeconds = 14.f, kRivalCooldownSeconds = 8.f;
         static constexpr int kTickets = 2;
         // A cop breaks off after chasing this long or this far from its post, once the racer has a gap. It then leaves
         // that racer alone for a while but takes any other: a cop that cruises past a racer in reach and does nothing
@@ -35,6 +35,7 @@ namespace OpenNFS {
         struct Car { glm::vec3 position{}; float kmh{}; };
         struct Orders {
             std::vector<int> target;          // per cop: racer to chase, or -1 (parked)
+            std::vector<bool> writing;        // per cop: standing at a stop it has just made
             std::optional<std::string> message;  // for the player's HUD
             std::vector<std::size_t> arrested;   // racers arrested this frame
             float sirenVolume{};
@@ -48,6 +49,7 @@ namespace OpenNFS {
             bool const wasChased=Chased();
             Orders orders;
             orders.target.assign(cops.size(), -1);
+            orders.writing.assign(cops.size(), false);
             for (auto &racer : m_racers) racer.cooldown = std::max(0.f, racer.cooldown - seconds);
             auto available = [&](std::size_t r) { return r < racers.size() && !m_racers[r].arrested && m_racers[r].cooldown <= 0; };
             float nearestToPlayer = 1e9f;
@@ -55,9 +57,10 @@ namespace OpenNFS {
                 auto &cop = m_cops[c];
                 if (!cop.posted) { cop.post = cops[c]; cop.posted = true; }
                 cop.rest = std::max(0.f, cop.rest - seconds);
-                if (c < busy.size() && busy[c]) { cop.target = -1; continue; }
+                cop.writing = std::max(0.f, cop.writing - seconds);
+                if (c < busy.size() && busy[c]) { cop.target = -1; cop.writing = 0.f; continue; }
                 if (cop.target >= 0 && !available(std::size_t(cop.target))) cop.target = -1;
-                auto willing = [&](std::size_t r) { return available(r) && !(cop.rest > 0 && cop.spared == int(r)); };
+                auto willing = [&](std::size_t r) { return available(r) && !(cop.rest > 0 && cop.spared == int(r) && glm::distance(racers[r].position, cops[c]) > kPressRange); };
                 bool const playerNear = willing(0) && glm::distance(racers[0].position, cops[c]) < kWakeRange;
                 // Let the normal acquisition path reset the post and both timers
                 // before the old rival's pursuit budget can force a rest.
@@ -100,6 +103,7 @@ namespace OpenNFS {
                     }
                 }
                 orders.target[c] = cop.target;
+                orders.writing[c] = cop.target < 0 && cop.writing > 0.f;
                 if (cop.target == 0) {
                     float const d = glm::distance(racers[0].position, cops[c]);
                     if (d < nearestToPlayer) { nearestToPlayer = d; orders.sirenCop = c; }
@@ -131,12 +135,12 @@ namespace OpenNFS {
                     if (r == 0) orders.message = "ARRESTED";
                     else if (!orders.message) orders.message = "A rival was arrested";
                 } else {
-                    racer.cooldown = kCooldownSeconds;
+                    racer.cooldown = r == 0 ? kCooldownSeconds : kRivalCooldownSeconds;
                     if (r == 0) orders.message = "BUSTED! Ticket " + std::to_string(racer.busts) + " of " + std::to_string(kTickets);
                     else if (!orders.message) orders.message = "A rival was ticketed";
                 }
                 for (std::size_t c = 0; c < m_cops.size(); ++c)
-                    if (m_cops[c].target == int(r)) { m_cops[c].target = -1; if (r == 0) { m_cops[c].rest = kAfterTicketSeconds; m_cops[c].spared = 0; } if (c < orders.target.size()) orders.target[c] = -1; }
+                    if (m_cops[c].target == int(r)) { m_cops[c].target = -1; m_cops[c].writing = racer.cooldown; if (c < orders.target.size()) orders.target[c] = -1; }
             }
             if (Chased()) {
                 if (!wasChased) orders.message="Police in pursuit!";
@@ -156,7 +160,7 @@ namespace OpenNFS {
         }
 
       private:
-        struct CopState { int target{-1}, spared{-1}; float lost{}, chased{}, rest{}; glm::vec3 post{}; bool posted{}; };
+        struct CopState { int target{-1}, spared{-1}; float lost{}, chased{}, rest{}, writing{}; glm::vec3 post{}; bool posted{}; };
         struct RacerState { float bust{}, cooldown{}; int busts{}; bool arrested{}; };
         std::vector<CopState> m_cops;
         std::vector<RacerState> m_racers;

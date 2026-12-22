@@ -132,6 +132,8 @@ namespace OpenNFS {
 
     ShadowMapRenderer::~ShadowMapRenderer() {
         glDeleteFramebuffers(1, &m_depthMapFbo);
+        // Each view keeps the whole shadow map alive, so without this every race left one behind.
+        glDeleteTextures(CSM_NUM_CASCADES, m_depthTextureViews.data());
         glDeleteTextures(1, &m_depthTextureArrayID);
         m_depthShader.cleanup();
     }
