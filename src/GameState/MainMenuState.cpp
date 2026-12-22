@@ -329,7 +329,9 @@ namespace OpenNFS {
         setup.ResolvePhysics(selection.carTag, selection.trackTag);
         bool const policed = setup.physicsModel == PhysicsModel::NFS3_PC;
         bool const duty = m_context.hotPursuit && Config::get().race.policePlayer;
-        m_uiManager->SetText("modeHint", !m_context.hotPursuit ? "" : !policed ? "No police here: needs NFS III (PC) cars and physics." : !duty ? "Police on patrol. 3 busts = arrest."
+        m_uiManager->SetText("modeHint", !m_context.hotPursuit ? "" : !policed ? "No police here: needs NFS III (PC) cars and physics."
+            : selection.carTag == NFSVersion::NFS_3_PS1 ? (duty ? "PC patrol car. Stop every racer." : "PC patrols and radio. 3 busts = arrest.")
+            : !duty ? "Police on patrol. 3 busts = arrest."
             : IsPoliceCar(selection.carTag, selection.car) ? "Stop every racer. 3 stops = arrest." : "Stop every racer, in a pursuit car.");
         std::vector<std::string> opponents;
         for (int i = 0; i < 8; ++i) opponents.push_back("Opponents: " + std::to_string(i));

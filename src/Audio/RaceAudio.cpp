@@ -95,8 +95,15 @@ namespace OpenNFS {
                     if (racer == m_playerAgent) continue;
                     std::unique_ptr<NFS3::NearbyEngine> engine;
                     try {
-                        PS1::Bank other(psRoot / PS1::CarBank(racer->vehicle->assetPath,true));
-                        engine = std::make_unique<NFS3::NearbyEngine>(other.Load(0));
+                        if (racer->vehicle->assetData.tag == NFSVersion::NFS_3) {
+                            auto file = std::filesystem::path(CAR_PATH) / "NFS_3" / racer->vehicle->assetPath / "ocar.bnk";
+                            if (!std::filesystem::is_regular_file(file))
+                                file = std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/genocar.bnk";
+                            engine = std::make_unique<NFS3::NearbyEngine>(file);
+                        } else {
+                            PS1::Bank other(psRoot / PS1::CarBank(racer->vehicle->assetPath,true));
+                            engine = std::make_unique<NFS3::NearbyEngine>(other.Load(0));
+                        }
                     } catch (std::exception const &error) { LOG(WARNING) << "PS1 opponent unavailable: " << error.what(); }
                     m_nfs3EngineAudio->AddNearbySample(std::move(engine));
                 }

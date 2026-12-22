@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Race/PcTrackId.h"
 
 #include "NFS3TrackAdapter.h"
 #include <NFS3/NFS3Loader.h>
@@ -12,13 +13,8 @@ namespace OpenNFS::NFS3 {
     // areas without walls (Empire City's crate passage), surfaces, posts and tunnel ceilings, instead
     // of the strips generated from the PS1 virtual road. Other PS1 tracks keep the strips.
     inline char const *PCTrackForPS1(std::string const &ps1Track) {
-        struct Pair { char const *ps1, *pc; };
-        static constexpr Pair pairs[]{{"zzztr00a", "trk000"}, {"zzztr00b", "trk004"}, {"zzztr01a", "trk001"},
-                                      {"zzztr01b", "trk005"}, {"zzztr02a", "trk008"}, {"zzztr02b", "trk008"}, {"zzztr03a", "trk002"},
-                                      {"zzztr03b", "trk006"}, {"zzztr04a", "trk003"}, {"zzztr04b", "trk007"}};
-        for (auto const &pair : pairs)
-            if (ps1Track == pair.ps1) return pair.pc;
-        return nullptr;
+        int const index = DiscRoute(ps1Track);
+        return index < 0 ? nullptr : PcRegions[index].tag.data();
     }
 
     // Returns road rows using PC collision wherever the PS1 layout matches a PC track (all rows for

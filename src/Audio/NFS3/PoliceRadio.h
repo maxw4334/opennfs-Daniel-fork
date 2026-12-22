@@ -12,6 +12,18 @@
 #include <string_view>
 
 namespace OpenNFS::NFS3 {
+    // Only exact matches get a named description. Borrowing handling
+    // from an F355 does not turn a PS1 Maranello into one.
+    constexpr std::string_view SpeechModel(std::string_view id) {
+        if (!id.starts_with('z')) return id;
+        id.remove_prefix(id.starts_with("zs") ? 2 : 1);
+        if (id=="corv" || id=="diab" || id=="f355") return id;
+        if (id=="coun") return "cout";
+        if (id=="jagr") return "jxjr";
+        if (id=="mclk") return "merc";
+        return {};
+    }
+
     // One dispatcher and three officer voices per track family. Bank and slot
     // form a 10-bit clip ID. Only the game thread schedules transmissions.
     class PoliceRadio {
@@ -32,6 +44,7 @@ namespace OpenNFS::NFS3 {
         std::atomic<unsigned> inView{};
         unsigned lastPlace{}, placeReports{};
         bool clocked{};
+        int locationIndex{-1};
         Call active{};
         unsigned cursor{}, gap{};
         SampleVoice speech;
@@ -90,7 +103,7 @@ namespace OpenNFS::NFS3 {
                     });
                 } catch (std::exception const &) { return false; }
             };
-            if (car.empty() || !loadDescription(root.parent_path()/"carmodel"/car/"ipspche.viv"))
+            if (SpeechModel(car).empty() || !loadDescription(root.parent_path()/"carmodel"/SpeechModel(car)/"ipspche.viv"))
                 loadDescription(root/"sfx/ipspche.viv");
             for (auto file : {"siren.bnk","siren3d.bnk"}) {
                 try {
@@ -105,6 +118,8 @@ namespace OpenNFS::NFS3 {
             auto dir = root/"speech"/"english";
             Read(dir/"copspch.bnk",0);
             trackIndex=ResolvePcTrack(track, name);
+            // The alternate Empire route only partly matches PC road rows.
+            locationIndex=(track=="zzztr02b" || name=="zzztr02b") ? -1 : trackIndex;
             std::string family = std::to_string(RegionOrDefault(trackIndex).radio);
             // Slot 63 says 180 mph in the Hometown family and 160 elsewhere.
             highestMph = family=="0" ? 180.f : 160.f;
@@ -191,7 +206,7 @@ namespace OpenNFS::NFS3 {
             if (delay>0) return; // impacts during other calls expire immediately
             // Place updates start a little before short stretches (the Aquatica Arch is two rows long).
             constexpr unsigned UpdateRows = 20;
-            auto const at=LocatePlace(trackIndex,row);
+            auto const at=LocatePlace(locationIndex,row);
             unsigned const location=at ? at.place->id : 0;
             float mph=kmh/1.609344f;
             unsigned speed=clocked ? 0 : mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
@@ -256,7 +271,7 @@ namespace OpenNFS::NFS3 {
                     return ReadDescription(archive,paint,[&](auto const &file) { Read(file,base); return bool(clips[base+16]); });
                 } catch (std::exception const &) { return false; }
             };
-            if (car.empty() || !load(root.parent_path()/"carmodel"/car/"ipspche.viv")) load(root/"sfx/ipspche.viv");
+            if (SpeechModel(car).empty() || !load(root.parent_path()/"carmodel"/SpeechModel(car)/"ipspche.viv")) load(root/"sfx/ipspche.viv");
         }
         bool HasRival(unsigned index) const { return index<MaxRivals && clips[Rivals+128*index] && clips[Rivals+128*index+16]; }
         [[nodiscard]] bool Idle() const { return !talking.load() && head.load()==tail.load(); }
@@ -276,7 +291,7 @@ namespace OpenNFS::NFS3 {
             if (quiet<1.5f || delay>0 || !HasRival(index)) return false;
             unsigned const id=unsigned(std::max(cop,0))%8, voice=Officer+128*(id%3), description=Rivals+128*index;
             unsigned const token=description+16*(1+id%3);
-            auto const at=LocatePlace(trackIndex,row);
+            auto const at=LocatePlace(locationIndex,row);
             auto const spoken=Worded(at,voice), echoed=Worded(at,Dispatch);
             if (r.caught) Say({voice+16+id,clips[token+2] ? token+2 : token,voice+46,Dispatch+32+id%2});
             else {

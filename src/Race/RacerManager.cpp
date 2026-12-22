@@ -183,8 +183,9 @@ namespace OpenNFS {
     }
 
     void RacerManager::_SpawnPolice(PhysicsManager &physicsManager) {
-        auto const &player = racers.front()->vehicle;
-        auto const catalog = LoadOpponentCatalog(player->assetData.tag);
+        // Patrol paths below always refer to the PC carmodel tree, even
+        // when the player and opponents use PS1 GEO models.
+        auto const catalog = LoadOpponentCatalog(NFSVersion::NFS_3);
         // Regional patrol cars of the original game: Crown Victoria (Hometown / Country Woods / Empire),
         // Eagle Talon (Redrock / Lost Canyons), Falcon EL (Atlantica / Aquatica), Land Rover Discovery
         // (Rocky Pass / Summit); the black-and-white Diablo and Corvette back them up. They are the
@@ -232,7 +233,7 @@ namespace OpenNFS {
             for (std::size_t attempt = 0; attempt < models.size() && !car; ++attempt) {
                 auto const &id = attempt == 0 ? models[i % 8] : models[(8 + attempt - 1) % models.size()];
                 try {
-                    auto candidate = CarLoader::LoadCar(player->assetData.tag, id);
+                    auto candidate = CarLoader::LoadCar(NFSVersion::NFS_3, id);
                     auto const &size = candidate->assetData.metadata.nfs3ModelHalfSize;
                     auto const body = NFS3::PrepareBody(candidate->assetData.physicsData.mass, {size.x, size.y, size.z});
                     (void)NFS3::ParametersFromCarp(candidate->assetData.physicsData, NFS3::Transmission::Automatic, body.inverseYawInertia);

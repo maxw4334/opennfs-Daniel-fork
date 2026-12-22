@@ -185,8 +185,11 @@ namespace OpenNFS {
                     for (std::size_t j = 0; j < i; ++j) {
                         auto const &other = m_activeVehicles[j];
                         auto const *simulation = car->GetNFS3Simulation() ? car->GetNFS3Simulation() : other->GetNFS3Simulation();
-                        if (!simulation || !simulation->IsHandlingTick() || car->assetData.tag != NFSVersion::NFS_3 ||
-                            other->assetData.tag != NFSVersion::NFS_3) continue;
+                        // PS1 cars with original handling have the same collision
+                        // state. Keep the PC proxy path for non-simulated traffic.
+                        if (!simulation || !simulation->IsHandlingTick() ||
+                            (!car->GetNFS3Simulation() && car->assetData.tag != NFSVersion::NFS_3) ||
+                            (!other->GetNFS3Simulation() && other->assetData.tag != NFSVersion::NFS_3)) continue;
                         auto first = car->NFS3CollisionState(), second = other->NFS3CollisionState();
                         float const radius = first.rotationInertia + second.rotationInertia;
                         if (std::abs(first.position.z-second.position.z) >= radius ||

@@ -505,3 +505,10 @@ Handoff notes for GPT on the rival AI as it stands:
 - **Frame rate overlay**: `UI/PerformanceOverlay.h`, drawn in `main.cpp` last of all, F3 or pause menu > Heads Up Display.
   GPU time comes from a `GL_TIME_ELAPSED` query around the whole frame, so do not nest another. NVIDIA load, temperature,
   clock, power and memory come from `nvml.dll` on a worker thread.
+
+### GPT — NFS III PS1 Hot Pursuit integration after 8533ed6
+
+- PS1 civilian models with NFS3 physics now participate in vehicle contacts. Police and duty cars load from PC carmodel, keeping the PS1 track. Requires the PC install. PS1 racers keep their PS1 engine sounds, PC patrols use PC engine banks.
+- Shared disc route mapping for collision, patrols and speech. PC location rows for the nine matching routes. Alternate Empire (02b) uses Empire voices without locations. Exact PS1 model aliases for radio, no surrogate handling names.
+- PursuitAudioTest <PC audio root> --ps1 rendered calls for ten IDs with original officer/dispatcher banks. PS1AudioTest synthetic, RaceTrafficTest, PursuitDirectorTest and six PursuitSupport/SpikeStrip tests passed.
+- Needs full Windows build and driving test. Try zdiab on zzztr03a as suspect, confirm Falcon, physical contact and Central, then duty on 00a. Check mixed-model rendering, spike hits and landings. Local CMake unavailable.

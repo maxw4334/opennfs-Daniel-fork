@@ -19,6 +19,14 @@ namespace OpenNFS::NFS3 {
         {"trk008","tr08","empire","empirecity",0,8},
     };
 
+    // PS1 uses paired routes per scenery set, not the PC circuit order.
+    constexpr int DiscRoute(std::string_view id) {
+        if (id.size()!=8 || id.substr(0,6)!="zzztr0" || id[6]<'0' || id[6]>'4' ||
+            (id[7]!='a' && id[7]!='b')) return -1;
+        constexpr int routes[][2]={{0,4},{1,5},{8,8},{2,6},{3,7}};
+        return routes[id[6]-'0'][id[7]-'a'];
+    }
+
     constexpr int PcTrackIndex(std::string_view track) {
         char key[32]{};
         unsigned count = 0;
@@ -32,7 +40,7 @@ namespace OpenNFS::NFS3 {
             auto const &r = PcRegions[i];
             if (id == r.tag || id == r.name || id == r.folder || id == r.label) return i;
         }
-        return -1;
+        return DiscRoute(id);
     }
     constexpr int ResolvePcTrack(std::string_view tag, std::string_view name) {
         int const index = PcTrackIndex(tag);

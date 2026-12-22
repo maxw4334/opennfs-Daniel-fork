@@ -20,6 +20,19 @@ int main(int argc, char **argv) {
         return peak;
     };
     using Radio=NFS3::PoliceRadio;
+    static_assert(NFS3::SpeechModel("zsdiab")=="diab" && NFS3::SpeechModel("zcorv")=="corv");
+    static_assert(NFS3::SpeechModel("zf550").empty() && NFS3::SpeechModel("cout")=="cout");
+    static_assert(Radio::TrackIndex("ZZZTR03B")==6 && Radio::TrackIndex("zzztr09a")==-1);
+    static_assert([] {
+        constexpr int expected[]={0,4,1,5,8,8,2,6,3,7};
+        for (int i=0;i<10;++i) {
+            char id[]="zzztr00a";
+            id[6]+=i/2;
+            id[7]+=i%2;
+            if (NFS3::ResolvePcTrack("NFS_3_PS1",id)!=expected[i]) return false;
+        }
+        return true;
+    }());
     // The original's own places: Miller's Farm on both its tracks, the Aquatica Arch at both start lines.
     static_assert(Radio::Landmark(0,880)==68 && Radio::Landmark(4,1320)==68);
     static_assert(Radio::Landmark(2,1)==0 && Radio::Landmark(2,0)==78 && Radio::Landmark(2,1323)==78);
@@ -115,6 +128,21 @@ int main(int argc, char **argv) {
             }
             std::cout<<track<<" landmark checks "<<checks<<"\n";
             if (checks<6) return 53;
+        }
+        return 0;
+    }
+    if (argc==3 && std::string_view(argv[2])=="--ps1") {
+        for (auto id : {"zzztr00a","zzztr00b","zzztr01a","zzztr01b","zzztr02a","zzztr02b",
+                        "zzztr03a","zzztr03b","zzztr04a","zzztr04b"}) {
+            SirenPlayback player;
+            auto &radio=player.radio;
+            radio.Load(argv[1],"NFS_3_PS1","zdiab","rd",id);
+            radio.Update(12.f,0,55,160,0,false,1,false,false,1,200);
+            if (radio.PlaceReports()!=unsigned(std::string_view(id)!="zzztr02b") || render(player,1100)<.02f) {
+                std::cerr<<id<<" PS1 dispatch failed\n";
+                return 55;
+            }
+            std::cout<<id<<" dispatch OK\n";
         }
         return 0;
     }
