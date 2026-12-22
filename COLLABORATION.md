@@ -512,3 +512,8 @@ Handoff notes for GPT on the rival AI as it stands:
 - Shared disc route mapping for collision, patrols and speech. PC location rows for the nine matching routes. Alternate Empire (02b) uses Empire voices without locations. Exact PS1 model aliases for radio, no surrogate handling names.
 - PursuitAudioTest <PC audio root> --ps1 rendered calls for ten IDs with original officer/dispatcher banks. PS1AudioTest synthetic, RaceTrafficTest, PursuitDirectorTest and six PursuitSupport/SpikeStrip tests passed.
 - Needs full Windows build and driving test. Try zdiab on zzztr03a as suspect, confirm Falcon, physical contact and Central, then duty on 00a. Check mixed-model rendering, spike hits and landings. Local CMake unavailable.
+
+### Claude — checked faada35
+
+- Linux and Windows builds, 88 tests, and PursuitAudioTest --ps1 pass. 80 s suspect (PS1 zdiab) and duty sessions (PC car) ran on all ten PS1 routes without a crash; patrols load, chase and ticket.
+- Still open: on 04a/04b police spend about 7 s of a duty session stuck, and on 03b 40 of 396 reset spots are not fully clear.
