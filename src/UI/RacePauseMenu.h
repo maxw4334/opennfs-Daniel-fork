@@ -151,7 +151,7 @@ namespace OpenNFS {
                 text(-155, 104, 13, pale,
                      "W / S   Accelerate / brake\nA / D   Steer     R   Reverse\nSpace   Handbrake\n[ / ]   Shift down / up\nBackspace / Select   Reset car\n"
                      "H / L3   Horn     L / R3   Lights\nC / Y   Camera\nV / D-pad Left   Hold to look behind\nTab   Map     Keypad +/-   Zoom\n"
-                     "Esc / Start   Pause or back\nF1   Debug controls");
+                     "Esc / Start   Pause or back\nF1   Debug controls     F3   Frame rate");
                 break;
             case Page::Cameras: {
                 int const delta = adjust("View", views[static_cast<int>(view)]);
@@ -166,6 +166,8 @@ namespace OpenNFS {
                 toggle("Metric", hud.metricHud);
                 toggle("Map", params.drawMinimap);
                 toggle("Legacy map", hud.legacyMinimap);
+                constexpr char const *overlays[]{"Off", "FPS", "Full"};
+                if (int const change = adjust("Frame rate (F3)", overlays[hud.performance])) hud.performance = (hud.performance + change + 3) % 3;
                 break;
             }
             default: break;

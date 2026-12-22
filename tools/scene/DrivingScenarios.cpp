@@ -6,6 +6,7 @@
 #include "../../src/Race/Agents/RacerAgent.h"
 #include "../../src/Race/RoadblockPlan.h"
 #include "Scenarios.h"
+#include "../../src/Race/RespawnSpot.h"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -460,6 +461,100 @@ namespace OpenNFS::Tools {
             spins += e.spins; done += e.spins > 0; cops += e.copSideways; contacts += e.contact;
         }
         std::printf("Police PIT: %d of %d rivals spun, %d spins, %d contacts, cops spun %d\n", done, Pairs, spins, contacts, cops);
+    }
+
+    // Two laps by a fast car with the police player's catch-up speed: where it leaves the ground, and whether it lands
+    // on its wheels.
+    void ReportJumps(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
+        Config::get().race.automaticTransmission = true;
+        Config::get().race.physicsModel = PhysicsModel::NFS3_PC;
+        PhysicsManager physics(track);
+        RacerAgent agent(RacerData{"Player", carName}, CarLoader::LoadCar(NFSVersion::NFS_3, carName), track, 1);
+        auto const car = agent.vehicle;
+        physics.RegisterVehicle(car);
+        agent.ResetToVroad(0, 0);
+        auto &simulation = *car->GetNFS3Simulation();
+        physics.SetNFS3ControlTick([&] {
+            agent.Simulate();
+            simulation.SetPursuitSpeed(62.f, 4.f);
+        });
+        int air = 0, jumps = 0, over = 0;
+        float worst = 1.f, seconds = 0;
+        bool down = false;
+        unsigned from = 0;
+        for (int t = 0; t < 64 * 240; ++t) {
+            physics.StepSimulation(1.f / 64, {agent.m_nearestTrackblockID});
+            float const up = simulation.Basis()[4];
+            static char const *trace = std::getenv("ONFS_JUMP_TRACE");
+            if (trace && std::abs(int(agent.RoadRow()) - std::atoi(trace)) < 8) {
+                auto const &m = simulation.State().motion;
+                auto const &b = simulation.Basis();
+                std::printf("t%d row %u air %d up %.2f nose %.2f v %.1f %.1f %.1f spin %.2f %.2f %.2f h %.2f n %.2f impact %.1f\n", t, agent.RoadRow(), simulation.Airborne(), up, b[7],
+                            m.velocity.x, m.velocity.y, m.velocity.z, m.angularVelocity.x, m.angularVelocity.y, m.angularVelocity.z,
+                            simulation.Position().y - simulation.Contact().point.y, simulation.Contact().frame[4], simulation.PeakImpact());
+            }
+            if (simulation.Airborne()) {
+                if (!air++) { from = agent.RoadRow(); worst = 1.f; }
+                worst = std::min(worst, up);
+            } else {
+                if (air > 32) { ++jumps; seconds = std::max(seconds, air / 64.f); if (worst < .8f) std::printf("jump at row %u, %.1f s, lowest up %.2f, now %.0f km/h\n", from, air / 64.f, worst, car->GetSpeedKmHour()); }
+                air = 0;
+            }
+            if (up < .17f && !down) { ++over; std::printf("over at row %u\n", agent.RoadRow()); }
+            down = up < .17f || (down && up < .7f);
+        }
+        std::printf("Jumps: %d of half a second or more (longest %.1f s), on its roof or side %d times\n", jumps, seconds, over);
+    }
+
+    // Reset button at every eighth row, plus every row whose middle is blocked: put the car back the old way (middle of
+    // the same row) and the new one, floor it for three seconds without steering, and see whether it gets away.
+    void ReportResets(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
+        Config::get().race.automaticTransmission = true;
+        Config::get().race.physicsModel = PhysicsModel::NFS3_PC;
+        auto const &road = track->Assets().virtualRoad;
+        PhysicsManager physics(track);
+        RacerAgent agent(RacerData{"Player", carName}, CarLoader::LoadCar(NFSVersion::NFS_3, carName), track, 0);
+        auto const car = agent.vehicle;
+        physics.RegisterVehicle(car);
+        auto const &rows = car->GetNFS3Simulation()->Roads();
+        VehicleControls go;
+        go.throttleAxis = 1.f;
+        go.accelerate = true;
+        physics.SetNFS3ControlTick([&] { car->ApplyControls(go); });
+        auto run = [&](int ticks) {
+            for (int t = 0; t < ticks; ++t) physics.StepSimulation(1.f / 64, {agent.m_nearestTrackblockID});
+        };
+        agent.ResetToVroad(0, 0);
+        run(520);
+        int tried = 0, blocked = 0, stuck[2]{}, unclear = 0;
+        float shortest = 1e9f, longest = 0;
+        for (unsigned r = 0; r < road.size(); ++r) {
+            glm::vec3 const middle = glm::vec3(road[r].position) + glm::vec3(road[r].respawn);
+            bool const bad = !ClearForCar(rows, r, middle, glm::vec3(road[r].forward), 15.f);
+            blocked += bad;
+            if (!bad && r % 8) continue;
+            ++tried;
+            for (int way = 0; way < 2; ++way) {
+                agent.ResetToVroad(r, 0);
+                if (way) agent.Unstick(20.f);
+                glm::vec3 const from = car->carBodyModel.position;
+                if (way) {
+                    float const moved = glm::distance(from, middle);
+                    shortest = std::min(shortest, moved);
+                    longest = std::max(longest, moved);
+                    unclear += !ClearForCar(rows, agent.RoadRow(), from, glm::vec3(road[agent.RoadRow()].forward), 15.f);
+                }
+                run(192);
+                physics.InterpolateVehicleMeshes();
+                if (glm::distance(car->carBodyModel.position, from) < 10.f) {
+                    ++stuck[way];
+                    if (way) std::printf("stuck: row %u -> %u moved %.1f\n", r, agent.RoadRow(), glm::distance(car->carBodyModel.position, from));
+                }
+            }
+        }
+        physics.SetNFS3ControlTick({});
+        std::printf("Resets: %d of %zu rows blocked in the middle; %d tried: stuck %d -> %d, not clear %d, moved %.0f to %.0f m\n",
+                    blocked, road.size(), tried, stuck[0], stuck[1], unclear, shortest, longest);
     }
 
     // Far chase camera at every road row with the car pointing eight ways, as when it spins or sits against a

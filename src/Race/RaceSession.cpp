@@ -181,7 +181,8 @@ namespace OpenNFS {
         auto &racers = m_racerManager.racers;
         std::size_t const first = m_racerManager.competitors;
         if (!first || first >= racers.size()) return;
-        std::size_t const patrolEnd = racers.size() - m_racerManager.roadblockUnits;
+        // Roadblock crews are police like the rest between roadblocks.
+        std::size_t const patrolEnd = racers.size();
         if (m_duty || (!m_pursuit && Config::get().race.OnPoliceDuty() && first > 1)) {
             _UpdateDuty(deltaTime);
             return;
@@ -198,17 +199,18 @@ namespace OpenNFS {
         std::vector<PursuitDirector::Car> cars;
         for (std::size_t i = 0; i < first; ++i)
             cars.push_back({racers[i]->vehicle->carBodyModel.position, std::abs(racers[i]->vehicle->GetSpeedKmHour())});
-        std::vector<glm::vec3> cops, allPolice;
+        std::vector<glm::vec3> cops;
+        std::vector<bool> busy;
         for (std::size_t i = first; i < racers.size(); ++i) {
-            allPolice.push_back(racers[i]->vehicle->carBodyModel.position);
-            if (i < patrolEnd) cops.push_back(allPolice.back());
+            cops.push_back(racers[i]->vehicle->carBodyModel.position);
+            busy.push_back(_OnRoadblock(i));
         }
         bool const racing = !(m_originalStart && m_startSequence.Waiting()) && !m_finishing;
-        auto const orders = m_pursuit->Update(racing ? deltaTime : 0.f, cars, cops);
+        auto const orders = m_pursuit->Update(racing ? deltaTime : 0.f, cars, cops, busy);
         // Radar detector: nearest police car, chasing or patrolling, within 600 m.
         {
             float nearest = 1e9f;
-            for (auto const &cop : allPolice) nearest = std::min(nearest, glm::distance(cop, cars[0].position));
+            for (auto const &cop : cops) nearest = std::min(nearest, glm::distance(cop, cars[0].position));
             float const level = racing ? std::clamp(1.f - nearest / 600.f, 0.f, 1.f) : 0.f;
             m_radarLevel += (level - m_radarLevel) * std::min(1.f, deltaTime * 6.f);
             if (level > 0.f) {
@@ -232,11 +234,14 @@ namespace OpenNFS {
                     glm::distance(cops[j - first], cars[std::size_t(target)].position) < mine) ++rank;
             role[i - first] = target == 0 ? rank : -1;
         }
+        m_policeTargets = orders.target;
         m_nearestChaser = -1;
         for (std::size_t i = 0; i < orders.target.size(); ++i)
             if (orders.target[i] == 0 && role[i] == 0) m_nearestChaser = int(i);
         for (std::size_t i = first; i < patrolEnd; ++i) {
+            if (busy[i - first]) continue; // _UpdateRoadblock drives these
             auto cop = std::static_pointer_cast<RacerAgent>(racers[i]);
+            cop->Unretire();
             int const target = orders.target[i - first];
             if (racing && target >= 0) {
                 auto const &chased = *racers[std::size_t(target)]->vehicle;
@@ -317,6 +322,10 @@ namespace OpenNFS {
         // ONFS_SUPPORT_FIRST=0..3 fixes it for tools: roadblock or spike strip, open on one side or the other.
         if (auto const *fixed = std::getenv("ONFS_SUPPORT_FIRST")) return unsigned(std::atoi(fixed));
         return std::random_device{}() % 4;
+    }
+
+    bool RaceSession::_OnRoadblock(std::size_t racer) const {
+        return (m_roadblockRow || m_roadblockChase > 0.f) && std::ranges::find(m_roadblockUnits, racer) != m_roadblockUnits.end();
     }
 
     void RaceSession::_UpdateRoadblock(float deltaTime) {
@@ -407,7 +416,11 @@ namespace OpenNFS {
         // Units near the player stay in traffic: nobody should see a police car vanish.
         std::vector<std::size_t> units;
         std::vector<glm::vec2> sizes;
-        for (std::size_t k = racers.size() - available; k < racers.size(); ++k) {
+        // The crew cars first, then any patrol; never one that is on a racer.
+        std::size_t const first = m_racerManager.competitors;
+        for (std::size_t back = 0; back < racers.size() - first && units.size() < available; ++back) {
+            std::size_t const k = racers.size() - 1 - back;
+            if (k - first < m_policeTargets.size() && m_policeTargets[k - first] >= 0) continue;
             auto const at = racers[k]->vehicle->carBodyModel.position;
             if (glm::distance(at, player.carBodyModel.position) < 250.f ||
                 glm::distance(at, m_playerAgent->vehicle->carBodyModel.position) < 250.f) continue;
@@ -424,7 +437,8 @@ namespace OpenNFS {
                 unsigned const e = (r + unsigned(int(n) + offset)) % unsigned(n);
                 if (e < environment.size() && (environment[e].leftCovered || environment[e].rightCovered)) return false;
             }
-            for (std::size_t i = 0; i + available < racers.size(); ++i)
+            for (std::size_t i = 0; i < racers.size(); ++i)
+                if (std::ranges::find(units, i) == units.end())
                 if (glm::distance(racers[i]->vehicle->carBodyModel.position, glm::vec3(road[r].position)) < (m_duty && i == 0 ? 150.f : 40.f)) return false;
             return true;
         };
@@ -550,7 +564,7 @@ namespace OpenNFS {
 
     void RaceSession::_UpdateDuty(float deltaTime) {
         auto &racers = m_racerManager.racers;
-        std::size_t const first = m_racerManager.competitors, patrolEnd = racers.size() - m_racerManager.roadblockUnits;
+        std::size_t const first = m_racerManager.competitors, patrolEnd = racers.size();
         auto &own = *m_playerAgent->vehicle;
         if (!m_duty) {
             m_duty = std::make_unique<PoliceDuty>(first - 1);
@@ -569,11 +583,9 @@ namespace OpenNFS {
             m_dutyRacers.push_back({racers[i]->vehicle->carBodyModel.position, std::abs(racers[i]->vehicle->GetSpeedKmHour()),
                                     i < m_flat.size() && m_flat[i].seconds > 0.f, m_results.racers.size() > i && m_results.racers[i].standing.finished});
         m_dutyUnits.clear();
-        bool const crewOut = m_roadblockRow || m_roadblockChase > 0.f;
+        // A crew at a roadblock answers to it; otherwise its cars are patrols like the rest.
         for (std::size_t i = first; i < racers.size(); ++i)
-            m_dutyUnits.push_back({racers[i]->vehicle->carBodyModel.position,
-                i < patrolEnd ? -1 : crewOut && std::ranges::find(m_roadblockUnits, i) != m_roadblockUnits.end() ? int(m_quarry) - 1 : -2});
-        // -2: a parked roadblock car nobody has called out. It is neither backup nor able to stop anyone.
+            m_dutyUnits.push_back({racers[i]->vehicle->carBodyModel.position, _OnRoadblock(i) ? int(m_quarry) - 1 : -1});
         bool const pressed = m_inputManager.horn && !m_sirenHeld;
         m_sirenHeld = m_inputManager.horn;
         if (racing && pressed) PressDuty(true);
@@ -592,9 +604,12 @@ namespace OpenNFS {
             simulation->SetDrivePower(m_sirenOn ? 1.3f : 1.f, 1.25f);
             simulation->SetPursuitSpeed(help ? std::min(95.f, m_dutyRacers[std::size_t(suspect)].kmh / 3.6f + std::min(18.f, range * .15f)) : 0.f, help ? 4.f : 0.f);
         }
-        // Backup units, nearest first: one goes for the rear corner, the next gets in front.
+        // Units on a racer, nearest first: one goes for the rear corner, the next gets in front.
+        m_policeTargets = orders.target;
         for (std::size_t i = first; i < patrolEnd; ++i) {
+            if (_OnRoadblock(i)) continue; // _UpdateRoadblock drives these
             auto cop = std::static_pointer_cast<RacerAgent>(racers[i]);
+            cop->Unretire();
             int const target = racing ? orders.target[i - first] : -1;
             if (target >= 0) {
                 auto const &chased = *racers[std::size_t(target) + 1]->vehicle;
@@ -659,6 +674,8 @@ namespace OpenNFS {
         auto text = [&](std::string const &line, float x, float y, float height, ImU32 colour, float align) {
             auto const extent = font->CalcTextSizeA(height * scale, FLT_MAX, 0, line.c_str());
             ImVec2 const at{x - extent.x * align, y * scale};
+            if (align == .5f) // a plate behind it: over snow or sky the letters alone could not be read
+                draw->AddRectFilled({at.x - 12 * scale, at.y - 3 * scale}, {at.x + extent.x + 12 * scale, at.y + extent.y + 3 * scale}, IM_COL32(0, 0, 0, 165), 6 * scale);
             draw->AddText(font, height * scale, {at.x + 2 * scale, at.y + 2 * scale}, IM_COL32(0, 0, 0, 200), line.c_str());
             draw->AddText(font, height * scale, at, colour, line.c_str());
         };
@@ -683,7 +700,7 @@ namespace OpenNFS {
         double const lap = road.empty() ? 1. : road.back();
         auto along = [&](std::size_t racer) { return road.size() < 2 ? 0. : road[m_racerManager.racers[racer]->RoadRow() % (road.size() - 1)]; };
         float y = 330;
-        draw->AddRectFilled({edge - 430 * scale, (y - 10) * scale}, {size.x, (y + 34 * float(m_dutyRacers.size()) + (m_sirenOn ? 112 : 142)) * scale}, IM_COL32(0, 0, 0, 110), 6 * scale);
+        draw->AddRectFilled({edge - 452 * scale, (y - 10) * scale}, {size.x, (y + 34 * float(m_dutyRacers.size()) + (m_sirenOn ? 112 : 142)) * scale}, IM_COL32(0, 0, 0, 165), 6 * scale);
         for (std::size_t r = 0; r < m_dutyRacers.size(); ++r, y += 34) {
             double ahead = along(r + 1) - along(0);
             ahead -= std::round(ahead / lap) * lap;
@@ -719,6 +736,7 @@ namespace OpenNFS {
             auto *font = ImGui::GetFont();
             auto const extent = font->CalcTextSizeA(height * scale, FLT_MAX, 0, line.c_str());
             ImVec2 const at{(size.x - extent.x) * .5f, y * scale};
+            draw->AddRectFilled({at.x - 12 * scale, at.y - 3 * scale}, {at.x + extent.x + 12 * scale, at.y + extent.y + 3 * scale}, IM_COL32(0, 0, 0, 165), 6 * scale);
             draw->AddText(font, height * scale, {at.x + 2 * scale, at.y + 2 * scale}, IM_COL32(0, 0, 0, 200), line.c_str());
             draw->AddText(font, height * scale, at, colour, line.c_str());
         };
@@ -741,7 +759,7 @@ namespace OpenNFS {
         if (chased) status = "PURSUIT   " + status;
         // Lightbar flash on the status line while chased.
         bool const blue = std::fmod(m_totalTime, .5f) < .25f;
-        text(status, 245, 34, chased ? (blue ? IM_COL32(80, 140, 255, 255) : IM_COL32(255, 70, 70, 255)) : IM_COL32(230, 230, 230, 200));
+        text(status, 245, 34, chased ? (blue ? IM_COL32(80, 140, 255, 255) : IM_COL32(255, 70, 70, 255)) : IM_COL32(235, 235, 235, 255));
         if (m_pursuit->BustProgress() > 0.05f)
             text("Pulling over... " + std::to_string(int(m_pursuit->BustProgress() * 100)) + "%", 355, 30, IM_COL32(255, 200, 60, 255));
         if (m_pursuitMessageSeconds > 0)
@@ -801,6 +819,11 @@ namespace OpenNFS {
         // renderer and its camera use the interpolated presentation pose.
         m_physicsManager.RestoreSimulationMeshes();
         if (simulationTime > 0.f) {
+            if (m_inputManager.reset) {
+                m_playerAgent->others.clear();
+                for (auto const &racer : m_racerManager.racers)
+                    if (racer.get() != m_playerAgent.get()) m_playerAgent->others.push_back(racer->vehicle->carBodyModel.position);
+            }
             m_racerManager.Simulate(m_userParams.simulateCars, simulationTime);
             FrameTrace::Get().Mark("drivers");
             m_physicsManager.StepSimulation(simulationTime, m_racerManager.GetRacerResidentTrackblocks());
@@ -834,14 +857,26 @@ namespace OpenNFS {
                 activeCamera.position = eye;
                 activeCamera.viewMatrix = glm::lookAt(eye, focus, glm::vec3(0, 1, 0));
             }
-            btVector3 const from(focus.x, focus.y, focus.z), to(eye.x, eye.y, eye.z);
-            btCollisionWorld::ClosestRayResultCallback wall(from, to);
-            wall.m_collisionFilterGroup = COL_RAY;
-            wall.m_collisionFilterMask = COL_TRACK;
-            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3) m_physicsManager.GetDynamicsWorld()->rayTest(from, to, wall);
-            if (wall.hasHit()) {
-                activeCamera.position = ClearChaseView(focus, eye, float(wall.m_closestHitFraction));
-                activeCamera.viewMatrix = glm::lookAt(activeCamera.position, focus, glm::vec3(0, 1, 0));
+            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
+                // Against a bank or fence the view shortens, but never into the car itself: it climbs instead.
+                constexpr float Closest = 4.5f;
+                glm::vec3 best = eye;
+                float longest = -1.f;
+                for (float const lift : {0.f, 1.5f, 3.f, 5.f, 8.f}) {
+                    glm::vec3 const wanted = eye + glm::vec3(0, lift, 0);
+                    btVector3 const from(focus.x, focus.y, focus.z), to(wanted.x, wanted.y, wanted.z);
+                    btCollisionWorld::ClosestRayResultCallback wall(from, to);
+                    wall.m_collisionFilterGroup = COL_RAY;
+                    wall.m_collisionFilterMask = COL_TRACK;
+                    m_physicsManager.GetDynamicsWorld()->rayTest(from, to, wall);
+                    glm::vec3 const seen = wall.hasHit() ? ClearChaseView(focus, wanted, float(wall.m_closestHitFraction)) : wanted;
+                    if (float const range = glm::distance(seen, focus); range > longest) { longest = range; best = seen; }
+                    if (longest >= std::min(Closest, glm::distance(eye, focus))) break;
+                }
+                if (best != eye) {
+                    activeCamera.position = best;
+                    activeCamera.viewMatrix = glm::lookAt(best, focus, glm::vec3(0, 1, 0));
+                }
             }
         }
         if (m_cameras.FinishComplete()) m_finished = true;

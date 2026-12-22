@@ -17,6 +17,52 @@
 #endif
 
 namespace OpenNFS::Tools {
+    // Seconds police spend doing nothing about a racer within 120 m, and standing still with their racer further off.
+    struct IdlePolice {
+        float idle{}, stuck{}, chasing{}, longest{};
+        std::vector<float> still, since;
+        void Watch(RaceSession const &session) {
+            auto const &targets = session.PoliceTargets();
+            std::size_t const first = session.Competitors();
+            auto const *duty = session.Duty();
+            still.resize(targets.size());
+            since.resize(targets.size());
+            for (std::size_t c = 0; c < targets.size() && first + c < session.Racers().size(); ++c) {
+                auto const &cop = *session.Racers()[first + c]->vehicle;
+                auto gap = [&](std::size_t r) { return glm::distance(session.Racers()[r]->vehicle->carBodyModel.position, cop.carBodyModel.position); };
+                float nearest = 1e9f;
+                for (std::size_t r = duty ? 1 : 0; r < first; ++r)
+                    if (duty ? duty->Wanted(int(r) - 1) && !duty->LetGo(r - 1) : !session.Spared(r)) nearest = std::min(nearest, gap(r));
+                if (targets[c] >= 0) {
+                    chasing += 1.f / 60;
+                    bool const slow = std::abs(cop.GetSpeedKmHour()) < 5.f;
+                    still[c] = slow && gap(std::size_t(targets[c]) + (duty ? 1 : 0)) > 30.f ? still[c] + 1.f / 60 : 0.f;
+                    if (still[c] > 3.f) stuck += 1.f / 60;
+                } else still[c] = 0.f;
+                bool const nothing = targets[c] < 0 && !session.OnRoadblock(first + c) && nearest < 120.f;
+                since[c] = nothing ? since[c] + 1.f / 60 : 0.f;
+                longest = std::max(longest, since[c]);
+                idle += nothing / 60.f;
+            }
+        }
+        // Cars that end up past 80 degrees, and where.
+        std::vector<char> over;
+        void Rolls(RaceSession const &session, float seconds) {
+            over.resize(session.Racers().size());
+            for (std::size_t i = 0; i < over.size(); ++i) {
+                auto const &racer = *session.Racers()[i];
+                float const up = racer.vehicle->GetVehicleRigidBody()->getWorldTransform().getBasis().getColumn(1).y();
+                if (up < .17f && !over[i])
+                    std::printf("\nRolled: car %zu %s at %.1f s, row %u, %.0f km/h\n", i, racer.vehicle->assetPath.c_str(), seconds, racer.RoadRow(), racer.vehicle->GetSpeedKmHour());
+                if (up < .17f || up > .7f) over[i] = up < .17f;
+            }
+        }
+        void Print() const {
+            std::printf("\nPolice: chasing %.0f s, idle near a racer %.1f s (longest %.1f), stuck %.1f s\n", chasing, idle, longest, stuck);
+            std::fflush(stdout);
+        }
+    };
+
     bool RunSessionScenario(SceneContext const &context, std::shared_ptr<Track> const &track) {
         auto const &options = context.options;
         auto const &window = context.window;
@@ -168,12 +214,15 @@ namespace OpenNFS::Tools {
                 driver.Simulate(1.f / 60);
             };
             int const seconds = std::getenv("ONFS_SESSION_SECONDS") ? std::atoi(std::getenv("ONFS_SESSION_SECONDS")) : 240;
+            IdlePolice police;
             bool const alone = std::getenv("ONFS_DUTY_ALONE") != nullptr;
             int frame = 0;
             for (; frame < 60 * seconds && !(session.Duty() && session.Duty()->Over()); ++frame) {
                 glfwPollEvents();
                 Renderer::NewFrame();
                 session.Update(1.f / 60);
+                police.Watch(session);
+                police.Rolls(session, frame / 60.f);
                 Renderer::EndFrame();
                 if (auto const *skipped = std::getenv("ONFS_NO_DRAW"); skipped && std::atoi(skipped) > 1 && frame == std::atoi(skipped) + 4) {
                     std::vector<unsigned char> pixels(width * height * 3);
@@ -197,6 +246,7 @@ namespace OpenNFS::Tools {
             auto const *duty = session.Duty();
             int arrested = 0, tickets = 0;
             for (std::size_t r = 0; duty && r < 3; ++r) { arrested += duty->Arrested(r); tickets += duty->TicketsOf(r); }
+            police.Print();
             std::cout << "Duty: " << frame / 60 << " s, arrested " << arrested << " of 3, tickets " << tickets << ", by the player " << (duty ? duty->PlayerArrests() : 0)
                       << " + " << (duty ? duty->PlayerTickets() : 0) << ", within 40 m " << (chasing > 0 ? int(100 * close / chasing) : 0) << "% of " << int(chasing) << " s chasing" << std::endl;
             return true;
@@ -221,6 +271,7 @@ namespace OpenNFS::Tools {
                 driver.Simulate(1.f / 60);
             };
             int const seconds = std::getenv("ONFS_SESSION_SECONDS") ? std::atoi(std::getenv("ONFS_SESSION_SECONDS")) : 180;
+            IdlePolice police;
             float crawling = 0, longest = 0, moved = 0;
             int jams = 0, frame = 0;
             std::vector<std::pair<float, int>> times; // rules, AI and physics without drawing
@@ -231,6 +282,8 @@ namespace OpenNFS::Tools {
                 FrameTrace::Get().Mark("window and driver");
                 auto const began = std::chrono::steady_clock::now();
                 session.Update(1.f / 60);
+                police.Watch(session);
+                police.Rolls(session, frame / 60.f);
                 times.push_back({std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count(), frame});
                 FrameTrace::Get().Mark("hud and rest");
                 if (auto const slow = FrameTrace::Get().Finish(4.); slow && frame > 60) std::cout << "SLOW " << frame / 60.f << " s " << *slow << std::endl;
@@ -257,6 +310,7 @@ namespace OpenNFS::Tools {
             std::cout << "Frame ms: median " << times[times.size() / 2].first << ", 1% worst " << times[times.size() / 100].first << ", worst";
             for (std::size_t i = 0; i < std::min<std::size_t>(12, times.size()); ++i) std::cout << "  " << times[i].first << " at " << times[i].second / 60.f << " s";
             std::cout << std::endl;
+            police.Print();
             std::cout << "Chase: " << frame / 60 << " s, " << int(moved) << " m, tickets " << session.PursuitTickets() << (session.Arrested() ? " arrested" : "")
                       << ", jams " << jams << ", longest standstill " << longest << " s" << std::endl;
             return true;

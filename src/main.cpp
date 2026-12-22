@@ -21,6 +21,7 @@
 #include "Util/FrameTrace.h"
 #include "Util/Logger.h"
 #include "Util/PreciseSleep.h"
+#include "UI/PerformanceOverlay.h"
 #include "UI/UIAssets.h"
 #include "Audio/AudioOutput.h"
 
@@ -121,16 +122,24 @@ class OpenNFSEngine {
             double lastTime = glfwGetTime();
             std::string lastMusicError;
             float preferencesSeconds = 0;
+            PerformanceOverlay overlay;
+            bool overlayKey = false;
 
             while (!stateManager.ShouldExit() && !glfwWindowShouldClose(window.get())) {
                 // Calculate delta time
                 double const currentTime = glfwGetTime();
                 // After a stall the game carries on from where it was, rather than driving on unseen.
                 auto const deltaTime = static_cast<float>(std::min(currentTime - lastTime, 1. / 15.));
+                auto const frameMs = static_cast<float>((currentTime - lastTime) * 1000);
                 lastTime = currentTime;
+                auto &performance = Config::get().display.performance;
+                bool const pressed = glfwGetKey(window.get(), GLFW_KEY_F3) == GLFW_PRESS;
+                if (pressed && !overlayKey) performance = (performance + 1) % 3;
+                overlayKey = pressed;
 
                 auto &trace = FrameTrace::Get();
                 Renderer::NewFrame();
+                overlay.BeginGpu(performance);
                 trace.Mark("display check");
 
                 // Update current state
@@ -145,7 +154,9 @@ class OpenNFSEngine {
                     if (!lastMusicError.empty()) LOG(WARNING) << "Menu music: " << lastMusicError;
                 }
 
+                overlay.Draw(performance, frameMs);
                 Renderer::EndFrame();
+                overlay.EndGpu();
 
                 // One shared save path also covers changes from pause/debug UI.
                 // Polling is cheap: unchanged snapshots never touch the filesystem.

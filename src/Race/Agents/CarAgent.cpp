@@ -1,5 +1,7 @@
 #include "CarAgent.h"
 #include "RoadLocation.h"
+#include "../RespawnSpot.h"
+#include "../../Physics/NFS3/NFS3Simulation.h"
 
 #include "../../Physics/Car.h"
 
@@ -46,6 +48,18 @@ namespace OpenNFS {
         vroadPoint += offset * m_track->Assets().virtualRoad[vroadIndex].right;
 
         PlaceOnRoad(vroadPoint, carOrientation, static_cast<unsigned>(vroadIndex));
+    }
+
+    bool CarAgent::Unstick(float least, std::span<glm::vec3 const> others, bool along) {
+        auto const &road = m_track->Assets().virtualRoad;
+        std::span<NFS3::RoadRow const> rows;
+        if (auto const *simulation = vehicle->GetNFS3Simulation()) rows = simulation->Roads();
+        auto const spot = FindRespawn(road, rows, m_nearestVroadID, least, others, along);
+        if (!spot) return false;
+        auto const &point = road[spot->row];
+        glm::vec3 const at = spot->position - glm::vec3(0, .1f, 0), heading = glm::vec3(point.forward) * (along ? 1.f : -1.f);
+        PlaceOnRoad(at, glm::conjugate(glm::toQuat(glm::lookAt(at, at - heading, glm::vec3(point.normal)))), spot->row);
+        return true;
     }
 
     void CarAgent::PlaceOnRoad(glm::vec3 position, glm::quat orientation, unsigned roadRow) {

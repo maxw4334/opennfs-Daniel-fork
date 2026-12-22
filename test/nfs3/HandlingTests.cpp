@@ -3,6 +3,7 @@
 #include "NFS3Dynamics.h"
 #include "NFS3TireModel.h"
 #include "NFS3Simulation.h"
+#include "NFS3RoadResponse.h"
 
 #include <cmath>
 #include <iostream>
@@ -17,6 +18,23 @@ namespace {
 int main() {
     using namespace OpenNFS::NFS3;
     try {
+        for (Vector3 const start : {Vector3{.3f, 0, 0}, Vector3{-.3f, 0, 0}, Vector3{0, 0, .3f}, Vector3{.2f, .1f, -.2f}}) {
+            // A second in the air with a ramp's spin: left alone the car goes over, levelled it lands on its wheels.
+            float up[2]{};
+            for (bool const level : {false, true}) {
+                Matrix3 body = kIdentityBasis;
+                Vector3 spin = start;
+                float turns = 0;
+                std::uint8_t normalize = 64;
+                for (int tick = 0; tick < 64; ++tick) {
+                    if (level && tick % 2 == 0) LevelInAir(spin, body, {0, 1, 0});
+                    IntegrateOrientation(body, spin, turns, normalize);
+                }
+                up[level] = body[4];
+                if (level) Require(std::abs(spin.y - start.y) < .1f, "levelling leaves the heading alone");
+            }
+            Require(up[0] < .3f && up[1] > .95f, "a jumping car settles level");
+        }
         TorqueCurve curve{};
         for (std::size_t i = 0; i < curve.size(); ++i) curve[i] = static_cast<float>(i * 10);
         Require(TorqueAtRPM(curve, -100) == 0, "negative RPM clamp");

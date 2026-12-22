@@ -43,6 +43,11 @@ namespace OpenNFS {
         [[nodiscard]] bool IsFinished() const;
         [[nodiscard]] bool AssetChanged() const;
         [[nodiscard]] PoliceDuty const *Duty() const { return m_duty.get(); }
+        // For tools: per police car the racer it is on, or -1; whether it is on a roadblock; who is not to be chased now.
+        [[nodiscard]] std::vector<int> const &PoliceTargets() const { return m_policeTargets; }
+        [[nodiscard]] bool OnRoadblock(std::size_t racer) const { return _OnRoadblock(racer); }
+        [[nodiscard]] std::size_t Competitors() const { return m_racerManager.competitors; }
+        [[nodiscard]] bool Spared(std::size_t racer) const { return !m_pursuit || m_pursuit->LetGo(racer) || m_pursuit->Arrested(racer); }
         // As if the player pressed the siren key or one of the radio calls (0 backup, 1 roadblock, 2 spikes).
         void PressDuty(bool siren, int call = -1);
         [[nodiscard]] int PursuitTickets() const { return m_pursuit ? m_pursuit->Tickets() : -1; }
@@ -110,6 +115,7 @@ namespace OpenNFS {
         std::unique_ptr<AudioOutput> m_radarOutput;
         float m_radarLevel{}, m_radarTimer{};
         // Roadblocks and spike strips an officer has asked for, set up on the road ahead of a chased player.
+        bool _OnRoadblock(std::size_t racer) const;
         void _UpdateRoadblock(float deltaTime);
         void _UpdateSpikeStrip(float deltaTime);
         float m_chasedSeconds{}, m_roadblockSeconds{};
@@ -121,6 +127,7 @@ namespace OpenNFS {
         std::vector<FlatTyres> m_flat;
         int m_nearestChaser{-1}; // patrol unit closest behind the player
         std::optional<unsigned> m_roadblockRow;
+        std::vector<int> m_policeTargets; // per police car: the racer it is on, or -1
         std::vector<std::size_t> m_roadblockUnits; // racers in the current or last roadblock
         bool m_roadblockWarned{};
         float m_roadblockChase{}; // seconds the breached roadblock's cars keep chasing

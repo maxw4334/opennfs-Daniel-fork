@@ -36,7 +36,7 @@ namespace OpenNFS {
                 racer.previous = distances[i];
                 if (racer.laps.size() == std::size_t(m_laps)) continue;
                 // Resets cannot award the skipped part of a circuit.
-                if (std::abs(delta) > std::max(30., step * 150.)) continue;
+                if (std::abs(delta) > std::max(75., step * 150.)) continue;
                 racer.progress += delta;
                 racer.travelled += delta;
                 if (crossing) {

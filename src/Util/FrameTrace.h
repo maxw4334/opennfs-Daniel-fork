@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace OpenNFS {
     // Splits each frame of the main loop into named parts, so a stutter in play can be traced from the log.
@@ -20,7 +21,12 @@ namespace OpenNFS {
         // Ends the frame. Text when it was a hitch: over 25 ms and well above the usual frame.
         std::optional<std::string> Finish(double least = 25.) {
             double total = 0;
-            for (std::size_t i = 0; i < m_count; ++i) total += m_parts[i].second;
+            m_working = 0;
+            for (std::size_t i = 0; i < m_count; ++i) {
+                total += m_parts[i].second;
+                std::string_view const part = m_parts[i].first;
+                if (part != "frame limit" && part != "showing the frame") m_working += m_parts[i].second;
+            }
             std::optional<std::string> report;
             if (m_usual > 0 && total > std::max(least, 2.5 * m_usual)) {
                 char text[64];
@@ -38,10 +44,13 @@ namespace OpenNFS {
             return report;
         }
 
+        // The game's own work in the last frame, without waiting for the display or the frame cap, in ms.
+        [[nodiscard]] float Working() const { return float(m_working); }
+
       private:
         static double Now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
         std::array<std::pair<char const *, double>, 16> m_parts{};
         std::size_t m_count{};
-        double m_last{Now()}, m_usual{};
+        double m_last{Now()}, m_usual{}, m_working{};
     };
 }

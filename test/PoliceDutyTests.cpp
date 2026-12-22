@@ -81,7 +81,7 @@ TEST(PoliceDuty, BackupSendsTheNearestFreeUnitsAndRests) {
 TEST(PoliceDuty, UnitsCanStopRacersToo) {
     PoliceDuty duty(1);
     std::vector<Racer> racers{{{0, 0, 500}, 0}};
-    std::vector<Unit> crew{{{0, 0, 505}, 0}}, passer{{{0, 0, 505}}};
+    std::vector<Unit> crew{{{0, 0, 505}, 0}}, passer{{{0, 0, 505}, -2}};
     for (int i = 0; i < 60; ++i) EXPECT_TRUE(duty.Update(.1f, {}, true, racers, passer).stops.empty());
     std::vector<PoliceDuty::Stop> stops;
     for (int i = 0; i < 60 && stops.empty(); ++i) stops = duty.Update(.1f, {}, true, racers, crew).stops;
@@ -99,4 +99,16 @@ TEST(PoliceDuty, OverWhenEveryoneIsCaughtOrHome) {
     duty.Update(.1f, {}, true, racers, {});
     EXPECT_TRUE(duty.Over());
     EXPECT_EQ(duty.Quarry(racers, {}), -1);
+}
+
+TEST(PoliceDuty, PatrolsTakeOnRacersTheyMeet) {
+    PoliceDuty duty(2);
+    std::vector<Racer> racers{{{0, 0, 500}, 150}, {{0, 0, 560}, 150}};
+    std::vector<Unit> units{{{0, 0, 520}}, {{0, 0, 530}}, {{0, 0, 510}, 1}, {{0, 0, 2000}}};
+    auto const orders = duty.Update(.1f, {0, 0, -900}, false, racers, units); // no siren, no call: they act anyway
+    EXPECT_EQ(orders.target, (std::vector<int>{0, 1, -1, -1}));               // one each; the crew and the far one do not
+    racers[0].position.z = 1100;
+    std::vector<int> target;
+    for (int i = 0; i < 90; ++i) target = duty.Update(.1f, {0, 0, -900}, false, racers, units).target;
+    EXPECT_EQ(target[0], 1); // lost the first, so it helps with the other
 }

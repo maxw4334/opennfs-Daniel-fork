@@ -31,6 +31,7 @@ namespace OpenNFS::NFS3 {
         m_contact = {};
         m_wheelContacts = {};
         m_airborne = 0;
+        m_tumbling = 0;
         m_accumulatedTurns = m_speed = 0;
         m_normalizationTicks = 64;
         // Reset can teleport arbitrarily far. Seed the original local search
@@ -81,6 +82,7 @@ namespace OpenNFS::NFS3 {
     void Simulation::RoadResponse() {
         auto &motion = m_state.motion;
         auto const &frame = m_contact.frame;
+        if (m_tumbling) --m_tumbling;
         Vector3 const normal{frame[3], frame[4], frame[5]};
         ApplyBodyAerodynamics(motion, m_basis, m_alignment, m_speed, m_parameters.downforceMultiplier, m_airborne != 0, true, false);
         auto const &row = (*m_roads)[m_contact.row];
@@ -101,6 +103,7 @@ namespace OpenNFS::NFS3 {
         if (clearance > 0.5999999642372131f) {
             ++m_airborne;
             LimitAirborneRotation(motion.angularVelocity);
+            if (!m_tumbling && m_alignment > .3f) LevelInAir(motion.angularVelocity, m_basis, normal);
             return;
         }
         if (!m_airborne) {
@@ -203,6 +206,7 @@ namespace OpenNFS::NFS3 {
         auto const before = m_state.motion.velocity;
         m_state.motion = state.motion;
         RecordImpact(before);
+        if (state.airborne > m_airborne) m_tumbling = kTumbleTicks; // knocked into the air
         m_airborne = state.airborne;
     }
     void Simulation::BeginTick(DriverInput const &input, int requestedGear, bool handbrake) {
@@ -244,6 +248,8 @@ namespace OpenNFS::NFS3 {
                 m_state.slipRatio = m_state.tires.frontSkid = m_state.tires.rearSkid = 0;
             }
             RecordImpact(before);
+            auto const &now = m_state.motion.velocity;
+            if (std::hypot(now.x - before.x, now.y - before.y, now.z - before.z) > 5.f) m_tumbling = kTumbleTicks;
             ConstrainRoadBounds(m_position, m_basis, m_body.halfExtents, (*m_roads)[m_contact.row]);
         }
     }

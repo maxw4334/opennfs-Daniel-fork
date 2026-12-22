@@ -49,9 +49,27 @@ int main() {
         auto o = chase.Update(.1f, car, cop);
         if (o.target[0] != 0) return 7;
         for (int i = 0; i < 910; ++i) o = chase.Update(.1f, car, cop);
+        if (o.target[0] != 0) return 18; // right behind: no giving up
+        car[0].position.z = 200;
+        o = chase.Update(.1f, car, cop);
         if (o.target[0] != -1) return 8;
+        car[0].position.z = 60;
         for (int i = 0; i < 100; ++i) o = chase.Update(.1f, car, cop);
-        if (o.target[0] != -1) return 9; // still resting
+        if (o.target[0] != -1) return 9; // still leaves this racer alone
+        for (int i = 0; i < 60; ++i) o = chase.Update(.1f, car, cop);
+        if (o.target[0] != 0) return 19; // and then no longer
+    }
+    // A cop that let one racer go still takes another, unless it is on a roadblock.
+    {
+        PursuitDirector chase(1, 2);
+        std::vector<PursuitDirector::Car> cars{{{0, 0, 30}, 150}, {{0, 0, 5000}, 150}};
+        chase.Update(.1f, cars, {{0, 0, 0}});
+        cars[0].position.z = 200;
+        for (int i = 0; i < 910; ++i) chase.Update(.1f, cars, {{0, 0, 0}});
+        cars[0].position.z = 60;
+        cars[1].position.z = 90;
+        if (chase.Update(.1f, cars, {{0, 0, 0}}).target[0] != 1) return 20;
+        if (chase.Update(.1f, cars, {{0, 0, 0}}, {true}).target[0] != -1) return 21;
     }
     // A cruising patrol far from where it spawned still chases (its chase is measured from where it woke).
     {

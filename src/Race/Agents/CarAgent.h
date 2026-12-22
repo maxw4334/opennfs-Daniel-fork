@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../Scene/Track.h"
+#include <span>
 
 namespace OpenNFS {
     class Car;
@@ -21,6 +22,9 @@ namespace OpenNFS {
         void ResetToIndexInTrackblock(int trackBlockIndex, int posIndex, float offset);
         void ResetToVroad(int vroadIndex, float offset);
         void PlaceOnRoad(glm::vec3 position, glm::quat orientation, unsigned roadRow);
+        // Puts a stuck car at least this many metres along the road, in the first spot clear of walls, pillars and the
+        // other cars given. False when the track has no usable road.
+        bool Unstick(float least, std::span<glm::vec3 const> others = {}, bool along = true);
         virtual void Simulate(float seconds = 1.f/32) = 0;
         [[nodiscard]] unsigned RoadRow() const { return m_nearestVroadID; }
 

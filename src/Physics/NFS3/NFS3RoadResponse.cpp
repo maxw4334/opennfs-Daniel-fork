@@ -22,6 +22,15 @@ namespace OpenNFS::NFS3 {
         projection = scale(projection, airborne ? 0.998f : 0.98f);
         motion.angularVelocity = {tangent.x + projection.x, tangent.y + projection.y, tangent.z + projection.z};
     }
+    void LevelInAir(Vector3 &spin, Matrix3 const &body, Vector3 const &normal) {
+        // Turn needed to bring the car's up axis onto the road's, as an axis scaled by the sine of the angle.
+        Vector3 const up{body[3], body[4], body[5]};
+        Vector3 const turn{up.y * normal.z - up.z * normal.y, up.z * normal.x - up.x * normal.z, up.x * normal.y - up.y * normal.x};
+        constexpr float Rate = .35f, Share = .15f; // turns a second; share taken up per handling tick, 32 a second
+        float const heading = Dot(spin, normal); // turning left or right is left alone
+        Vector3 const wanted{turn.x * Rate + normal.x * heading, turn.y * Rate + normal.y * heading, turn.z * Rate + normal.z * heading};
+        spin = {spin.x + (wanted.x - spin.x) * Share, spin.y + (wanted.y - spin.y) * Share, spin.z + (wanted.z - spin.z) * Share};
+    }
     void ApplyBodyAerodynamics(MotionState &motion, Matrix3 const &body,
                                float alignment, float speed, float downforce,
                                bool airborne, bool playerCar, bool trafficCar) {

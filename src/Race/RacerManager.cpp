@@ -224,7 +224,7 @@ namespace OpenNFS {
         double length = 0;
         for (std::size_t r = 0; r < road.size(); ++r) length += glm::distance(road[r].position, road[(r + 1) % road.size()].position);
         unsigned const kPatrols = std::clamp(unsigned(length / 900.0), 4u, 12u);
-        // Plus three roadblock units: parked until dispatch moves them across the road ahead of a chase.
+        // Plus three that dispatch prefers for roadblocks; in between they patrol like the rest.
         constexpr unsigned kRoadblockUnits = 3; // the plan uses only as many as fit the road without touching
         for (unsigned i = 0; i < kPatrols + kRoadblockUnits; ++i) {
             bool const roadblock = i >= kPatrols;
@@ -246,7 +246,7 @@ namespace OpenNFS {
             auto cop = std::make_shared<RacerAgent>(RacerData{"Police", car->assetData.id}, car, m_currentTrack, uint32_t(racers.size()));
             bool const reverse = !roadblock && i % 2 == 1; // every other patrol drives against the race
             physicsManager.RegisterVehicle(cop->vehicle);
-            unsigned const row = roadblock ? unsigned(road.size() / 2 + (i - kPatrols) * 3) % road.size()
+            unsigned const row = roadblock ? unsigned(road.size() * (2 * (i - kPatrols) + 1) / (2 * kRoadblockUnits) + road.size() / 20) % road.size()
                                            : unsigned((road.size() * (2 * i + 1)) / (2 * kPatrols) + road.size() / 20) % road.size();
             auto const &point = road[row];
             glm::vec3 right{point.right.x, 0, point.right.z};
@@ -254,16 +254,16 @@ namespace OpenNFS {
             float const side = reverse ? -1.f : 1.f; // in its own right-hand lane
             // The same lane _Patrol drives (driving line, at most 3.5 m across, 2.5 m off the wall), so a cruiser
             // starts parallel to the road and clear of walls and medians. (Parking up to 7 m off the reference
-            // line put Hometown cruisers onto Main Street's rail.) Roadblock units park on the shoulder.
+            // line put Hometown cruisers onto Main Street's rail.)
             float const wall = glm::length(side > 0 ? point.rightWall : point.leftWall);
-            float const lane = roadblock ? std::max(0.f, std::min(wall - 2.5f, 6.f)) : std::min(3.5f, std::max(0.f, wall - 2.5f));
+            float const lane = std::min(3.5f, std::max(0.f, wall - 2.5f));
             glm::vec3 const position = point.position + point.drivingLineOffset + point.respawn + right * (side * lane);
             glm::vec3 const heading = reverse ? -point.forward : point.forward;
             glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - heading, point.normal)))};
             cop->PlaceOnRoad(position, orientation, row);
             cop->MakePolice(reverse);
             if (roadblock) {
-                cop->Retire(); // parked until placed in a roadblock
+                cop->Retire(); // until the race starts
                 ++roadblockUnits;
             }
             LOG(INFO) << (roadblock ? "Roadblock unit " : "Police patrol ") << i + 1 << ": " << car->assetData.id << " at road row " << row

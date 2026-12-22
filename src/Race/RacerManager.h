@@ -37,7 +37,7 @@ namespace OpenNFS {
         std::vector<std::shared_ptr<CarAgent>> racers;
         // Racers [0, competitors) race; any after them are Hot Pursuit police.
         std::size_t competitors{};
-        // The last roadblockUnits racers are parked police used only for roadblocks (they never chase).
+        // The last roadblockUnits racers are parked police used only for roadblocks (they patrol and chase in between).
         std::size_t roadblockUnits{};
         // Police duty: where the player would have stood on the grid. The track's intro shots are framed around it.
         std::optional<glm::vec3> gridView;

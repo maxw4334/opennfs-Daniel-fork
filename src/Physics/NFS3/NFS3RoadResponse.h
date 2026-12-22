@@ -9,6 +9,9 @@ namespace OpenNFS::NFS3 {
 
     // Original 0x004a2260. The downforce parameter is CARP's body downforce,
     // distinct from the tire-grip downforce multiplier in the handling stage.
+    // Not in the original: after a jump (not a crash) the car settles towards the road below. A rise at speed left it
+    // with the ramp's nose-up spin, and it went over on its roof untouched (owner's capture, Country Woods).
+    void LevelInAir(Vector3 &spin, Matrix3 const &body, Vector3 const &normal);
     void ApplyBodyAerodynamics(MotionState &motion, Matrix3 const &body,
                                float alignment, float speed, float downforce,
                                bool airborne, bool playerCar, bool trafficCar);

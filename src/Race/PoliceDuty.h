@@ -7,11 +7,13 @@
 
 namespace OpenNFS {
     // Hot Pursuit with the player in a police car: stop every racer before the race is over. Two tickets each, then an
-    // arrest. Patrols keep to their beat until the player calls for backup. Independent of rendering and physics.
+    // arrest. Patrols take on any racer they meet; a backup call brings the nearest two from anywhere. Independent of rendering and physics.
     class PoliceDuty {
       public:
-        static constexpr float SpotRange = 200.f, LoseRange = 700.f, LoseSeconds = 12.f, SearchSeconds = 4.f;
+        static constexpr float SpotRange = 200.f, SearchSeconds = 4.f;
         static constexpr float StopRange = 14.f, StopSpeed = 34.f, StopSeconds = 2.5f;
+        static constexpr float UnitStopSeconds = 4.f; // the player's own stops are quicker than the patrols'
+        static constexpr float JoinRange = 160.f, DropRange = 450.f, DropSeconds = 8.f;
         static constexpr float BurstStopSpeed = 52.f; // burst tyres still roll at 45 km/h
         static constexpr float AfterTicket = 8.f;     // time to drive off before the next stop counts
         static constexpr float BackupSeconds = 75.f, BackupRest = 30.f;
@@ -41,6 +43,8 @@ namespace OpenNFS {
             }
             _Follow(seconds, player, siren, racers);
 
+            _Join(seconds, racers, units, orders);
+
             // Backup stays with the racer it was called for, and moves on with the player once that one is caught.
             if (m_backupSeconds > 0.f) {
                 m_backupSeconds -= seconds;
@@ -64,7 +68,7 @@ namespace OpenNFS {
                         others = std::min(others, glm::distance(units[u].position, racers[r].position));
                 bool const held = racer.free <= 0.f && std::min(mine, others) < StopRange &&
                                   racers[r].kmh < (racers[r].burst ? BurstStopSpeed : StopSpeed);
-                racer.held = held ? racer.held + seconds : std::max(0.f, racer.held - seconds / 3.f);
+                racer.held = held ? racer.held + (mine < StopRange ? seconds : seconds * StopSeconds / UnitStopSeconds) : std::max(0.f, racer.held - seconds / 3.f);
                 if (racer.held < StopSeconds) continue;
                 racer.held = 0.f;
                 bool const byPlayer = mine < StopRange;
@@ -82,7 +86,7 @@ namespace OpenNFS {
             if (!BackupReady() || quarry < 0 || units.empty()) return false;
             std::vector<std::size_t> order;
             for (std::size_t u = 0; u < units.size(); ++u)
-                if (units[u].engaged == -1) order.push_back(u);
+                if (units[u].engaged == -1 && (u >= m_patrols.size() || m_patrols[u].target != quarry)) order.push_back(u);
             auto const from = racers[std::size_t(quarry)].position;
             std::ranges::sort(order, {}, [&](std::size_t u) { return glm::distance(units[u].position, from); });
             order.resize(std::min(order.size(), BackupUnits));
@@ -122,8 +126,33 @@ namespace OpenNFS {
       private:
         struct Record { int tickets{}; bool arrested{}, finished{}; float held{}, free{}; };
 
-        // With the siren on the player goes after the nearest racer, and keeps to that one unless another is
-        // much closer.
+        // A free patrol goes after a racer who comes within reach, rather the one with fewer units on it, and keeps to
+        // that one until it is stopped or gone.
+        void _Join(float seconds, std::span<Racer const> racers, std::span<Unit const> units, Orders &orders) {
+            m_patrols.resize(units.size());
+            auto fair = [&](int r) { return Wanted(r) && !LetGo(std::size_t(r)); };
+            auto range = [&](std::size_t u, int r) { return glm::distance(units[u].position, racers[std::size_t(r)].position); };
+            for (std::size_t u = 0; u < units.size(); ++u) {
+                auto &patrol = m_patrols[u];
+                if (units[u].engaged != -1) { patrol = {}; continue; }
+                if (patrol.target >= 0) {
+                    patrol.lost = range(u, patrol.target) > DropRange ? patrol.lost + seconds : 0.f;
+                    if (!fair(patrol.target) || patrol.lost > DropSeconds) patrol = {};
+                }
+                if (patrol.target < 0) {
+                    float best = 1e9f;
+                    for (int r = 0; r < int(std::min(racers.size(), m_racers.size())); ++r) {
+                        if (!fair(r) || range(u, r) > JoinRange) continue;
+                        float const cost = range(u, r) + 80.f * float(std::ranges::count_if(m_patrols, [&](auto const &p) { return p.target == r; }));
+                        if (cost < best) { best = cost; patrol.target = r; }
+                    }
+                }
+                orders.target[u] = patrol.target;
+            }
+        }
+
+        // With the siren on the player goes after the nearest racer, and keeps to that one, however far ahead, unless
+        // another is much closer.
         void _Follow(float seconds, glm::vec3 player, bool siren, std::span<Racer const> racers) {
             auto range = [&](int r) { return glm::distance(racers[std::size_t(r)].position, player); };
             if (!siren || !Wanted(m_suspect)) m_suspect = -1;
@@ -131,19 +160,18 @@ namespace OpenNFS {
             int nearest = -1;
             for (int r = 0; r < int(std::min(racers.size(), m_racers.size())); ++r)
                 if (Wanted(r) && !LetGo(std::size_t(r)) && (nearest < 0 || range(r) < range(nearest))) nearest = r;
-            if (m_suspect >= 0) {
-                m_lost = range(m_suspect) > LoseRange ? m_lost + seconds : 0.f;
-                if (m_lost > LoseSeconds) m_suspect = -1;
-            }
             // Nobody in sight for a while: dispatch passes on the nearest racer, however far.
             m_searching = m_suspect < 0 ? m_searching + seconds : 0.f;
             if (nearest < 0 || nearest == m_suspect || (range(nearest) > SpotRange && m_searching < SearchSeconds)) return;
-            if (m_suspect < 0 || range(nearest) + 80.f < range(m_suspect)) { m_suspect = nearest; m_lost = 0.f; }
+            if (m_suspect < 0 || range(nearest) + 80.f < range(m_suspect)) m_suspect = nearest;
         }
 
+        struct Patrol { int target{-1}; float lost{}; };
+
         std::vector<Record> m_racers;
+        std::vector<Patrol> m_patrols;
         std::vector<std::size_t> m_backup;
         int m_suspect{-1}, m_backupTarget{-1}, m_written{}, m_arrests{};
-        float m_lost{}, m_searching{}, m_backupSeconds{}, m_backupRest{};
+        float m_searching{}, m_backupSeconds{}, m_backupRest{};
     };
 }

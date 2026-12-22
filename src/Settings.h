@@ -18,6 +18,7 @@ namespace OpenNFS {
         HudTheme hudTheme{HudTheme::Automatic};
         bool analogHud{}, rearViewMirror{true}, raceHud{true}, metricHud{true};
         bool legacyMinimap{}, debugOverlay{};
+        int performance{2}; // frame rate overlay: 0 off, 1 frame rate, 2 with graph and hardware
         int HudChoice() const { return raceHud ? int(hudTheme) : 3; }
         void SetHudChoice(int choice) {
             if (choice < 0 || choice > 3) return;

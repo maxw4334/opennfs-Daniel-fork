@@ -84,21 +84,9 @@ namespace OpenNFS {
         auto const &transform = vehicle->GetVehicleRigidBody()->getWorldTransform();
         auto const previous = m_recovery.State();
         if (previous == RacerState::RESETTING) {
-            auto resetRow = m_nearestVroadID;
-            // Repeated failed reversals can mean an obstruction at the road
-            // centre itself. Move the final recovery beyond that obstruction
-            // instead of repeatedly respawning inside it.
-            auto const &road = m_track->Assets().virtualRoad;
-            constexpr float RecoveryDistance = 8.f;
-            float distance = 0;
-            if (m_recovery.Attempts() >= 3 && !road.empty()) {
-                for (unsigned step = 1; step < road.size() && distance < RecoveryDistance; ++step) {
-                    unsigned const next = (resetRow + 1) % static_cast<unsigned>(road.size());
-                    distance += glm::distance(road[resetRow].position, road[next].position);
-                    resetRow = next;
-                }
-            }
-            ResetToVroad(resetRow, static_cast<float>(m_resetRandom() / double(std::mt19937::max()) - .5));
+            // Repeated failed reversals can mean an obstruction at the road centre itself: end up past it, in the clear.
+            bool const moved = m_recovery.Attempts() >= 3 && Unstick(8.f, _Others());
+            if (!moved) ResetToVroad(m_nearestVroadID, static_cast<float>(m_resetRandom() / double(std::mt19937::max()) - .5));
             m_recovery.Reset(Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin()));
         } else {
             m_recovery.Update(Utils::bulletToGlm(transform.getOrigin()), vehicle->GetSpeedKmHour(), transform.getBasis().getColumn(1).y(),
@@ -107,6 +95,12 @@ namespace OpenNFS {
         if (previous != m_recovery.State())
             LOG(DEBUG) << "Racer " << m_racerID << " recovery: " << magic_enum::enum_name(m_recovery.State());
         _Drive();
+    }
+
+    std::vector<glm::vec3> RacerAgent::_Others() const {
+        std::vector<glm::vec3> cars;
+        for (auto const &other : traffic) cars.push_back(other.position);
+        return cars;
     }
 
     void RacerAgent::SetChase(std::optional<glm::vec3> target, glm::vec3 velocity, int role) {
@@ -243,25 +237,10 @@ namespace OpenNFS {
         if (m_backingTries >= 2) {
             // Still wedged after two tries: back onto the road at this row, facing its direction of travel.
             m_backingTries = 0;
-            // Ten metres further along its direction of travel, past whatever held it.
-            bool const along = !(m_patrolReverse && !m_chase);
-            auto row = m_nearestVroadID % road.size();
-            for (float moved = 0.f; moved < 10.f;) {
-                auto const next = along ? (row + 1) % road.size() : (row + road.size() - 1) % road.size();
-                moved += glm::distance(road[row].position, road[next].position);
-                row = next;
-            }
-            auto const &point = road[row];
-            glm::vec3 right{point.right.x, 0, point.right.z};
-            right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
-            bool const against = m_patrolReverse && !m_chase;
-            float const lane = std::min(3.5f, std::max(0.f, glm::length(against ? point.leftWall : point.rightWall) - 2.5f));
-            glm::vec3 const at = point.position + glm::vec3(point.drivingLineOffset) + right * (against ? -lane : lane) +
-                                 glm::vec3(0, std::max(point.respawn.y, 0.f) + .1f, 0);
-            glm::vec3 const heading = against ? -glm::vec3(point.forward) : glm::vec3(point.forward);
-            PlaceOnRoad(at, glm::conjugate(glm::toQuat(glm::lookAt(at, at - heading, glm::vec3(point.normal)))), unsigned(row));
-            m_recovery.Reset(at);
-            LOG(INFO) << "Police " << m_racerID << " wedged: put back on the road at row " << row;
+            // Ten metres further along its direction of travel, past whatever held it and in a clear spot.
+            if (!Unstick(10.f, _Others(), !(m_patrolReverse && !m_chase))) return false;
+            m_recovery.Reset(Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin()));
+            LOG(INFO) << "Police " << m_racerID << " wedged: put back on the road at row " << m_nearestVroadID;
             return false;
         }
         if (m_backingTries == 0) m_backingAnchor = position;

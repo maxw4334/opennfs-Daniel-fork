@@ -11,23 +11,25 @@ namespace OpenNFS {
     // racer who is slow near a chasing cop. Two busts are tickets; the third is an arrest.
     class PursuitDirector {
       public:
-        static constexpr float kWakeRange = 110.f;
+        static constexpr float kWakeRange = 160.f;
         static constexpr float kLoseRange = 450.f;
         static constexpr float kLoseSeconds = 8.f;
         static constexpr float kBustRange = 14.f;
         static constexpr float kBustSpeed = 34.f;      // km/h: under ~21 mph beside a cop counts as pulled over
         static constexpr float kBustSeconds = 2.f;
         static constexpr float kRivalBustSeconds = 4.f;  // rivals are worth less of the police's time
-        static constexpr float kRivalWakeRange = 50.f;
+        static constexpr float kRivalWakeRange = 120.f;
         static constexpr float kCooldownSeconds = 8.f; // the ticketed racer is left alone this long
         // The unit that wrote the ticket stays behind for this long; the next patrol takes over. Without it the same
         // cars were on a driver again before the first bend, and three tickets came within about a minute.
-        static constexpr float kAfterTicketSeconds = 20.f;
+        static constexpr float kAfterTicketSeconds = 14.f;
         static constexpr int kTickets = 2;
-        // A cop breaks off after chasing this long or this far from its post, and rests before it
-        // will start another chase (owner: cops must give up at some point).
+        // A cop breaks off after chasing this long or this far from its post, once the racer has a gap. It then leaves
+        // that racer alone for a while but takes any other: a cop that cruises past a racer in reach and does nothing
+        // is a bug (owner).
         static constexpr float kMaxChaseSeconds = 90.f;
         static constexpr float kMaxChaseDistance = 1500.f;
+        static constexpr float kPressRange = 110.f;
         static constexpr float kRestSeconds = 15.f;
 
         struct Car { glm::vec3 position{}; float kmh{}; };
@@ -41,7 +43,8 @@ namespace OpenNFS {
 
         PursuitDirector(std::size_t cops, std::size_t racers) : m_cops(cops), m_racers(racers) {}
 
-        Orders Update(float seconds, std::vector<Car> const &racers, std::vector<glm::vec3> const &cops) {
+        // busy: units on other work (roadblock crews), which take no chase of their own.
+        Orders Update(float seconds, std::vector<Car> const &racers, std::vector<glm::vec3> const &cops, std::vector<bool> const &busy = {}) {
             bool const wasChased=Chased();
             Orders orders;
             orders.target.assign(cops.size(), -1);
@@ -52,31 +55,35 @@ namespace OpenNFS {
                 auto &cop = m_cops[c];
                 if (!cop.posted) { cop.post = cops[c]; cop.posted = true; }
                 cop.rest = std::max(0.f, cop.rest - seconds);
+                if (c < busy.size() && busy[c]) { cop.target = -1; continue; }
                 if (cop.target >= 0 && !available(std::size_t(cop.target))) cop.target = -1;
-                bool const playerNear = available(0) && glm::distance(racers[0].position, cops[c]) < kWakeRange;
+                auto willing = [&](std::size_t r) { return available(r) && !(cop.rest > 0 && cop.spared == int(r)); };
+                bool const playerNear = willing(0) && glm::distance(racers[0].position, cops[c]) < kWakeRange;
                 // Let the normal acquisition path reset the post and both timers
                 // before the old rival's pursuit budget can force a rest.
                 if (cop.target > 0 && playerNear) cop.target = -1;
                 if (cop.target >= 0) {
                     cop.chased += seconds;
-                    if (cop.chased > kMaxChaseSeconds ||
-                        (!playerNear && glm::distance(cops[c], cop.post) > kMaxChaseDistance)) {
+                    // Right behind a racer it keeps going, however long it has been.
+                    bool const close = glm::distance(racers[std::size_t(cop.target)].position, cops[c]) < kPressRange;
+                    if (!close && (cop.chased > kMaxChaseSeconds || glm::distance(cops[c], cop.post) > kMaxChaseDistance)) {
                         if (cop.target == 0) orders.message = "The police broke off the chase";
+                        cop.spared = cop.target;
                         cop.target = -1;
                         cop.rest = kRestSeconds;
                     }
                 }
-                // The player comes first: a cop takes a rival only within 50 m and with the player out of range.
+                // The player comes first: a cop takes a rival only with the player out of range.
                 int nearest = -1;
                 if (playerNear) nearest = 0;
                 float best = kRivalWakeRange;
                 for (std::size_t r = 1; nearest < 0 && r < racers.size(); ++r) {
                     float const d = glm::distance(racers[r].position, cops[c]);
-                    if (available(r) && d < best) { best = d; }
+                    if (willing(r) && d < best) { best = d; }
                 }
                 for (std::size_t r = 1; nearest < 0 && r < racers.size(); ++r)
-                    if (available(r) && glm::distance(racers[r].position, cops[c]) <= best) { nearest = int(r); break; }
-                if (cop.target < 0 && nearest >= 0 && cop.rest <= 0) {
+                    if (willing(r) && glm::distance(racers[r].position, cops[c]) <= best) { nearest = int(r); break; }
+                if (cop.target < 0 && nearest >= 0) {
                     // Each chase is measured from where it starts. Patrols cruise, so a post fixed at spawn was soon
                     // over 1.5 km away: those cops woke, broke off at once and rested, over and over, and looked
                     // blind (owner report).
@@ -129,7 +136,7 @@ namespace OpenNFS {
                     else if (!orders.message) orders.message = "A rival was ticketed";
                 }
                 for (std::size_t c = 0; c < m_cops.size(); ++c)
-                    if (m_cops[c].target == int(r)) { m_cops[c].target = -1; if (r == 0) m_cops[c].rest = kAfterTicketSeconds; if (c < orders.target.size()) orders.target[c] = -1; }
+                    if (m_cops[c].target == int(r)) { m_cops[c].target = -1; if (r == 0) { m_cops[c].rest = kAfterTicketSeconds; m_cops[c].spared = 0; } if (c < orders.target.size()) orders.target[c] = -1; }
             }
             if (Chased()) {
                 if (!wasChased) orders.message="Police in pursuit!";
@@ -149,7 +156,7 @@ namespace OpenNFS {
         }
 
       private:
-        struct CopState { int target{-1}; float lost{}, chased{}, rest{}; glm::vec3 post{}; bool posted{}; };
+        struct CopState { int target{-1}, spared{-1}; float lost{}, chased{}, rest{}; glm::vec3 post{}; bool posted{}; };
         struct RacerState { float bust{}, cooldown{}; int busts{}; bool arrested{}; };
         std::vector<CopState> m_cops;
         std::vector<RacerState> m_racers;

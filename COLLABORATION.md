@@ -490,3 +490,18 @@ Handoff notes for GPT on the rival AI as it stands:
   load under the original physics (short gear table; top speed at the end of the torque table).
 - Radio: the last ticket always plays window line 19 ("final warning"). Spike strip hits play `gen.bnk` slot 18, chosen by
   ear-shape (sharp, broadband burst), not confirmed from the original program.
+
+### Claude — build 48: clear resets, police that always engage, jumps that land
+
+- **Reset**: `Race/RespawnSpot.h` (`FindRespawn`), used through `CarAgent::Unstick`. At least 20 m along the road for the
+  player, in the first place clear of pillars, walls, fixed objects and other cars. One move per press. Probe mode `resets`.
+- **Police**: on duty, patrols take on any racer within 160 m by themselves (`PoliceDuty::_Join`); a call adds the nearest two.
+  Roadblock crews patrol and chase between roadblocks in both modes; they used to cruise and ignore everyone. In Hot Pursuit a
+  cop never breaks off within 110 m, and one that let a racer go still takes any other. `chase-session` and `duty-session`
+  print `Police: chasing, idle near a racer, stuck` and every car that rolls.
+- **Jumps** (all cars, player and rivals alike, not in the original): `LevelInAir` settles a car in the air after a jump, not
+  after a hard hit. Angular velocity in the NFS III physics is in turns per second. Probe mode `jumps`.
+- **Chase view** never comes closer than 4.5 m when a bank blocks it; it climbs instead.
+- **Frame rate overlay**: `UI/PerformanceOverlay.h`, drawn in `main.cpp` last of all, F3 or pause menu > Heads Up Display.
+  GPU time comes from a `GL_TIME_ELAPSED` query around the whole frame, so do not nest another. NVIDIA load, temperature,
+  clock, power and memory come from `nvml.dll` on a worker thread.

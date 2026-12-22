@@ -44,6 +44,7 @@ namespace OpenNFS {
 
       private:
         // rehearse: work out the whole-track plans without touching the controls.
+        std::vector<glm::vec3> _Others() const;
         void _Drive(bool rehearse = false);
         bool m_rehearsed{};
         void _Patrol();

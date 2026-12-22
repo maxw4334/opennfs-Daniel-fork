@@ -99,6 +99,8 @@ namespace OpenNFS::NFS3 {
         std::array<RoadContact, 4> m_wheelContacts{};
         std::array<Vector3, 4> m_wheelContactPositions{}; // Projected predictive probes for presentation.
         std::uint64_t m_tick{512};
+        static constexpr unsigned kTumbleTicks = 48; // handling ticks after a hard hit without LevelInAir
+        unsigned m_tumbling{};
         std::uint16_t m_airborne{};
         float m_alignment{1}, m_accumulatedTurns{}, m_speed{}, m_clearance{};
         std::uint8_t m_normalizationTicks{64};

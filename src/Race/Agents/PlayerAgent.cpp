@@ -9,7 +9,7 @@ namespace OpenNFS {
         car->physicsModel = Config::get().race.physicsModel;
     }
 
-    void PlayerAgent::Simulate(float) {
+    void PlayerAgent::Simulate(float seconds) {
         // Update data required for efficient track physics update
         this->_UpdateRoadLocation();
 
@@ -40,9 +40,16 @@ namespace OpenNFS {
         }
         vehicle->ApplyControls(controls);
 
-        if (m_inputManager.reset) {
-            ResetToVroad(m_nearestVroadID, 0.f);
+        // One move per press, a little further along the road each time.
+        constexpr float ResetDistance = 20.f, ResetRest = 1.5f;
+        m_resetRest = std::max(0.f, m_resetRest - seconds);
+        if (m_inputManager.reset && !m_resetHeld && m_resetRest <= 0.f) {
+            m_resetRest = ResetRest;
+            unsigned const before = m_nearestVroadID;
+            if (!Unstick(ResetDistance, others)) ResetToVroad(m_nearestVroadID, 0.f);
+            LOG(INFO) << "Player reset: road row " << before << " to " << m_nearestVroadID;
         }
+        m_resetHeld = m_inputManager.reset;
 
         if (m_inputManager.lights) {
             vehicle->ToggleHeadlights();
