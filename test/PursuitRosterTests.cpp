@@ -46,3 +46,26 @@ TEST(PursuitRoster, KeepsAnExplicitChoiceAndFillsLargeFields) {
     auto const field = SelectPursuitRoster(catalog, "diab", {OpponentMode::SameClass, "", 1}, 13);
     EXPECT_EQ((std::set<std::string>(field.begin(), field.end())).size(), 13u);
 }
+
+TEST(PursuitRoster, RacersNeverDrivePoliceCars) {
+    OpponentCatalog catalog;
+    for (auto const *id : {"diab", "corv", "sr42", "lstm", "lcop", "vcop"}) {
+        auto car = std::make_shared<CarMenuData>(NFSVersion::NFS_3, id);
+        car->availableToAI = true;
+        car->police = std::string(id) == "lcop" || std::string(id) == "vcop";
+        catalog.push_back(car);
+    }
+    for (std::string const player : {"traffic/origpursuit/0005", "lcop", "diab"})
+        for (auto const mode : {OpponentMode::SameClass, OpponentMode::Mixed, OpponentMode::SameCar, OpponentMode::SpecificCar})
+            for (std::string const chosen : {"vcop", "corv"}) {
+                OpponentSettings settings;
+                settings.mode = mode;
+                settings.car = chosen;
+                auto const roster = SelectPursuitRoster(catalog, player, settings, 3);
+                ASSERT_EQ(roster.size(), 3u);
+                for (auto const &car : roster) {
+                    EXPECT_NE(car, "lcop"); EXPECT_NE(car, "vcop");
+                    EXPECT_EQ(car.find("traffic"), std::string::npos);
+                }
+            }
+}

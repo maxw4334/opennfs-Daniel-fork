@@ -11,14 +11,15 @@ namespace OpenNFS {
     }
 
     void RaceCameras::Update(float deltaTime, float totalTime, std::shared_ptr<Car> const &player,
-                             std::shared_ptr<Car> const &target, NFS3::RaceStartFrame const *intro) {
+                             std::shared_ptr<Car> const &target, NFS3::RaceStartFrame const *intro,
+                             std::optional<glm::vec3> gridView) {
         if (m_finishing) {
             // The crossing was detected during this frame's simulation. Start
             // at frame zero instead of charging that earlier time to the clip.
             if (m_finishJustStarted) m_finishJustStarted = false;
             else m_finishSeconds += std::max(0.f, deltaTime);
             auto const origin = player->GetVehicleRigidBody()->getWorldTransform().getOrigin();
-            if (m_finishCamera.Available())
+            if (FinishShots())
                 m_finishCamera.Sample(static_cast<unsigned>(m_finishSeconds * 64), false,
                                       {origin.x(), origin.y(), origin.z()}, true);
             else m_carCamera.FollowCar(player, deltaTime, false);
@@ -27,14 +28,18 @@ namespace OpenNFS {
         if (intro != nullptr) {
             m_canCamera.interiorVehicle = nullptr;
             m_carCamera.FollowCar(player, deltaTime, false);
+            // Playing the police: watch the racers line up, then cut to the waiting patrol car. It stands far down the
+            // road, so gliding there would go through the scenery.
+            m_introCut = gridView && intro->tick + 160u >= unsigned(NFS3::kRaceStartTick);
+            if (m_introCut) return;
             if (m_canCamera.Available()) {
                 constexpr unsigned BlendTicks = 48; // Three quarters of a second at 64 Hz.
                 unsigned const tick = intro->tick;
                 unsigned const blendStart = std::min(m_canCamera.EndTick(), unsigned(NFS3::kRaceStartTick) - BlendTicks);
                 auto const origin = player->GetVehicleRigidBody()->getWorldTransform().getOrigin();
                 m_canCamera.Sample(std::min(tick, blendStart ? blendStart - 1 : 0), false,
-                    {origin.x(), origin.y(), origin.z()});
-                if (tick >= blendStart) {
+                    gridView ? *gridView : glm::vec3{origin.x(), origin.y(), origin.z()});
+                if (tick >= blendStart && !gridView) {
                     m_canCamera.interiorVehicle = m_carCamera.interiorVehicle;
                     auto const pose = BlendCamera(m_canCamera.viewMatrix, m_carCamera.viewMatrix,
                         float(tick - blendStart) / BlendTicks);
@@ -71,8 +76,12 @@ namespace OpenNFS {
 
     BaseCamera &RaceCameras::Active(ParamData const &parameters, bool intro) {
         if (m_finishing) {
-            m_activeCameraMode = m_finishCamera.Available() ? CAN_FLYTHROUGH : FOLLOW_CAR;
-            return m_finishCamera.Available() ? static_cast<BaseCamera &>(m_finishCamera) : static_cast<BaseCamera &>(m_carCamera);
+            m_activeCameraMode = FinishShots() ? CAN_FLYTHROUGH : FOLLOW_CAR;
+            return FinishShots() ? static_cast<BaseCamera &>(m_finishCamera) : static_cast<BaseCamera &>(m_carCamera);
+        }
+        if (intro && m_introCut) {
+            m_activeCameraMode = FOLLOW_CAR;
+            return m_carCamera;
         }
         if (intro) {
             m_activeCameraMode = m_canCamera.Available() ? CAN_FLYTHROUGH : FOLLOW_CAR;

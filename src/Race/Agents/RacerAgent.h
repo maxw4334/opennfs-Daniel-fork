@@ -43,7 +43,9 @@ namespace OpenNFS {
         glm::vec3 targetVroadPosition;
 
       private:
-        void _Drive();
+        // rehearse: work out the whole-track plans without touching the controls.
+        void _Drive(bool rehearse = false);
+        bool m_rehearsed{};
         void _Patrol();
         // Police only: a cruiser pinned nose-first against a wall or rail backs out with opposite lock,
         // swinging its nose back toward the road (or its target), and is put back on the road after two

@@ -471,7 +471,7 @@ namespace OpenNFS::Tools {
         PhysicsManager physics(track);
         physics.RegisterVehicle(car);
         auto const &rows = car->GetNFS3Simulation()->Roads();
-        unsigned views = 0, tunnels = 0, wrong[2][2]{};
+        unsigned views = 0, tunnels = 0, wrong[2][3]{};
         float shortest = 100.f;
         for (std::size_t r = 0; r < rows.size(); ++r) {
             auto const &row = rows[r];
@@ -495,11 +495,12 @@ namespace OpenNFS::Tools {
                     auto const &at = rows[contact.row];
                     float const across = (p.x - at.center[0] / 65536.f) * at.frame[0] + (p.z - at.center[2] / 65536.f) * at.frame[2];
                     wrong[after][0] += v.y < floor + .2f && floor < focus.y + 12.f;
+                    wrong[after][2] += across < -at.leftLimit - .1f || across > at.rightLimit + .1f;
                     wrong[after][1] += NFS3::HasRoadCeiling(p, at) && (across < -at.leftLimit || across > at.rightLimit);
                 }
             }
         }
-        std::printf("Chase camera: %u views, %u of %zu rows in tunnels; under the road %u -> %u, outside a tunnel %u -> %u, shortest %.1f m\n",
-                    views, tunnels, rows.size(), wrong[0][0], wrong[1][0], wrong[0][1], wrong[1][1], shortest);
+        std::printf("Chase camera: %u views, %u of %zu rows in tunnels; under the road %u -> %u, outside a tunnel %u -> %u, shortest %.1f m; past the road edge %u -> %u\n",
+                    views, tunnels, rows.size(), wrong[0][0], wrong[1][0], wrong[0][1], wrong[1][1], shortest, wrong[0][2], wrong[1][2]);
     }
 } // namespace OpenNFS::Tools

@@ -49,8 +49,8 @@ namespace OpenNFS::NFS3 {
         if (!std::isfinite(topRPM) || topRPM < 0.0f || topRPM >= 10496.0f || parameters.efficiency[topGear] == 0.0f) {
             throw std::invalid_argument("NFS3 top-gear drag lookup is outside the torque table");
         }
-        int const sample = static_cast<int>(std::nearbyint(topRPM)) / kTorqueSampleRPM;
-        if (sample >= static_cast<int>(kTorqueSamples)) throw std::invalid_argument("Invalid NFS3 drag torque index");
+        // The Ferrari F50 pursuit car's top speed is 10495.9 rpm, which rounds to one past the table: use its last entry.
+        int const sample = std::min(static_cast<int>(std::nearbyint(topRPM)) / kTorqueSampleRPM, static_cast<int>(kTorqueSamples) - 1);
         float const topAcceleration = (parameters.torque[sample] * result.effectiveRatio[topGear]) / parameters.efficiency[topGear];
         result.dragCoefficient = topAcceleration / kDefaultAeroTuneRatio;
         result.dragCoefficient /= speed * kDragScale * speed * speed;

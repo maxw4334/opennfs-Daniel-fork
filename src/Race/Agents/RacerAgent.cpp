@@ -35,6 +35,12 @@ namespace OpenNFS {
         // Countdown time must not count as a stuck car. Keep policy ownership
         // outside the physics model so the original AI can replace this follower.
         if (auto const *simulation = vehicle->GetNFS3Simulation(); simulation && !simulation->RaceRunning()) {
+            // Every driver plans the whole track once. Done on first use, that fell in the middle of a race each
+            // time another patrol joined a chase: a 20-30 ms frame.
+            if (!m_rehearsed) {
+                m_rehearsed = true;
+                _Drive(true);
+            }
             // The countdown holds the brake and neutral. Build revs before
             // first gear engages, just as a player holding the pedal can.
             if (simulation->TickCount() >= 448) {
@@ -271,7 +277,7 @@ namespace OpenNFS {
         return m_recovery.State();
     }
 
-    void RacerAgent::_Drive() {
+    void RacerAgent::_Drive(bool rehearse) {
         DriverObservation observation;
         if (auto const *simulation = vehicle->GetNFS3Simulation()) {
             observation.driverId = m_racerID;
@@ -353,7 +359,13 @@ namespace OpenNFS {
             observation.chaseRole = m_chaseRole;
             observation.usePursuitBrakePlan = m_police; // GPT's whole-lap braking plan, forward pursuit only
         }
+        if (rehearse && m_police) {
+            observation.chaseTarget = observation.position + observation.forward * 30.f;
+            observation.chaseRole = 0;
+            observation.usePursuitBrakePlan = true;
+        }
         auto const decision = m_driver->Decide(observation);
+        if (rehearse) return;
         if (!decision.apply)
             return;
         if (m_recovery.State() == RacerState::TRACK_FOLLOWING) {

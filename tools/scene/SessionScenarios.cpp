@@ -3,6 +3,7 @@
 #include "../../src/Race/RaceSession.h"
 #include "../../src/Renderer/Renderer.h"
 #include "Scenarios.h"
+#include "../../src/Util/FrameTrace.h"
 #include <algorithm>
 #include <glm/gtx/quaternion.hpp>
 #include <backends/imgui_impl_opengl3.h>
@@ -222,10 +223,17 @@ namespace OpenNFS::Tools {
             int const seconds = std::getenv("ONFS_SESSION_SECONDS") ? std::atoi(std::getenv("ONFS_SESSION_SECONDS")) : 180;
             float crawling = 0, longest = 0, moved = 0;
             int jams = 0, frame = 0;
+            std::vector<std::pair<float, int>> times; // rules, AI and physics without drawing
             for (; frame < 60 * seconds && !session.Arrested(); ++frame) {
                 glfwPollEvents();
                 Renderer::NewFrame();
+                glFinish(); // nothing is presented here: without this the driver's backlog lands in some later frame
+                FrameTrace::Get().Mark("window and driver");
+                auto const began = std::chrono::steady_clock::now();
                 session.Update(1.f / 60);
+                times.push_back({std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count(), frame});
+                FrameTrace::Get().Mark("hud and rest");
+                if (auto const slow = FrameTrace::Get().Finish(4.); slow && frame > 60) std::cout << "SLOW " << frame / 60.f << " s " << *slow << std::endl;
                 Renderer::EndFrame();
                 float const kmh = std::abs(car->GetSpeedKmHour());
                 moved += kmh / 3.6f / 60.f;
@@ -245,6 +253,10 @@ namespace OpenNFS::Tools {
                 if (frame % (60 * 10) == 0)
                     std::cout << "t=" << frame / 60 << " row=" << session.Player().RoadRow() << " km/h=" << int(kmh) << " tickets=" << session.PursuitTickets() << std::endl;
             }
+            std::ranges::sort(times, std::greater{});
+            std::cout << "Frame ms: median " << times[times.size() / 2].first << ", 1% worst " << times[times.size() / 100].first << ", worst";
+            for (std::size_t i = 0; i < std::min<std::size_t>(12, times.size()); ++i) std::cout << "  " << times[i].first << " at " << times[i].second / 60.f << " s";
+            std::cout << std::endl;
             std::cout << "Chase: " << frame / 60 << " s, " << int(moved) << " m, tickets " << session.PursuitTickets() << (session.Arrested() ? " arrested" : "")
                       << ", jams " << jams << ", longest standstill " << longest << " s" << std::endl;
             return true;

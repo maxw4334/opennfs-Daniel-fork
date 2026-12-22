@@ -23,6 +23,15 @@ namespace OpenNFS {
         return result;
     }
 
+    std::string TrafficCarName(std::string const &id) {
+        if (!id.starts_with("traffic/")) return {};
+        static char const *const regional[6] = {"Crown Victoria police", "Diablo pursuit (original)", "Eagle Talon police",
+                                                "Falcon EL police", "Land Rover Discovery police", "Corvette pursuit (original)"};
+        int const n = std::atoi(id.substr(id.find_last_of('/') + 1).c_str());
+        if (id.find("origpursuit") != std::string::npos && n >= 0 && n < 6) return regional[n];
+        return std::string(id.find("pursuit") != std::string::npos ? "Pursuit car " : "Traffic car ") + std::to_string(n + 1);
+    }
+
     bool IsPoliceCar(NFSVersion version, std::string const &car) {
         if (car.find("pursuit/") != std::string::npos) return true; // traffic/pursuit and traffic/origpursuit
         try {
@@ -79,17 +88,27 @@ namespace OpenNFS {
 
     std::vector<std::string> SelectPursuitRoster(OpponentCatalog const &catalog, std::string const &player,
                                                 OpponentSettings const &settings, unsigned count) {
+        // Racers never drive police cars. Someone in one (on duty, or racing it) has no racing class of their own, and
+        // the original patrol cars are not even in the catalog: every rival used to get a copy of the player's car.
         auto const self = std::ranges::find_if(catalog, [&](auto const &car) { return car->id == player; });
-        if (self == catalog.end() || (*self)->nfsVersion != NFSVersion::NFS_3 ||
-            (settings.mode != OpponentMode::SameClass && settings.mode != OpponentMode::Mixed))
-            return SelectOpponentRoster(catalog, player, settings, count);
+        bool const officer = self == catalog.end() || (*self)->police;
+        bool const nfs3 = !catalog.empty() && catalog.front()->nfsVersion == NFSVersion::NFS_3;
+        auto const civilian = [&](std::string const &id) {
+            auto const car = std::ranges::find_if(catalog, [&](auto const &c) { return c->id == id; });
+            return car != catalog.end() && !(*car)->police;
+        };
+        if (!nfs3 || (settings.mode == OpponentMode::SameCar && !officer) ||
+            (settings.mode == OpponentMode::SpecificCar && civilian(settings.car)))
+            return !nfs3 || settings.mode == OpponentMode::SameCar ? SelectOpponentRoster(catalog, player, settings, count)
+                                                                   : std::vector<std::string>(count, settings.car);
+        int const ownClass = self == catalog.end() ? 0 : int((*self)->vehicleClass); // the fastest class for patrol cars
         std::mt19937 random(settings.seed);
         struct Choice { std::string id, make; int order; unsigned draw; };
         std::vector<Choice> choices;
         for (auto const &car : catalog) {
             if (!car->availableToAI || car->police || car->id == player) continue;
             auto const make = RadioMake(car->id);
-            int const apart = settings.mode == OpponentMode::Mixed ? 0 : std::abs(int(car->vehicleClass) - int((*self)->vehicleClass));
+            int const apart = settings.mode == OpponentMode::Mixed ? 0 : std::abs(int(car->vehicleClass) - ownClass);
             // Named classmates, then unnamed classmates (one at most, below), then the nearest class.
             choices.push_back({car->id, make, apart * 2 + int(make.empty()), unsigned(random())});
         }

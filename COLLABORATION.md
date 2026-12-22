@@ -475,3 +475,18 @@ Handoff notes for GPT on the rival AI as it stands:
 - `duty-session` in RaceSceneProbe plays a whole shift; `ONFS_NO_DRAW=N` skips N frames, then saves a picture.
 - GPT: radio lines on duty are your existing `Rival()` calls plus `AskBackup`/`AskSupport`; the suspect description could
   still use the player as the calling unit more often.
+
+### Claude — build 47: stutters, intro camera, racer line-up, all pursuit cars
+
+- **Stutter log**: `Util/FrameTrace.h`. Call `FrameTrace::Get().Mark("name")` after a piece of work; frames over 25 ms and
+  2.5 times the usual are written to the log as `Hitch: ...` with their largest parts. `chase-session` prints the same
+  above 4 ms. Worst frame of rules, AI and physics after the start: 20-111 ms before, 5.8 ms now (nine tracks).
+- Each driver plans the whole track during loading (`RacerAgent::_Drive(true)`); that used to happen as each cop joined.
+- `HdrOutput`: display queries run on a worker thread and only after a display, monitor or focus change.
+- The frame limiter uses `Util/PreciseSleep.h`; one frame never advances the game more than 1/15 s.
+- **Cameras**: on police duty the track's intro is framed on the empty grid slot, then cuts to the patrol car.
+  `KeepChaseViewOnRoad` also holds the view inside the road edges, and covers look-behind. The finish shots only run at the line.
+- `SelectPursuitRoster` never returns a police car, whatever the player drives or picked. The F50 and XJ220 pursuit cars
+  load under the original physics (short gear table; top speed at the end of the torque table).
+- Radio: the last ticket always plays window line 19 ("final warning"). Spike strip hits play `gen.bnk` slot 18, chosen by
+  ear-shape (sharp, broadband burst), not confirmed from the original program.

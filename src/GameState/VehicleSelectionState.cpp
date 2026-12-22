@@ -1,4 +1,6 @@
 #include "VehicleSelectionState.h"
+#include "../Race/OpponentRoster.h"
+#include "../Config.h"
 #include "../Loaders/CarLoader.h"
 #include <algorithm>
 #include "../Menu/MenuCatalog.h"
@@ -56,6 +58,8 @@ namespace OpenNFS {
                 // Every drivable car is listed, cheat cars included: traffic and pursuit cars and the EA
                 // Knockout. Only helicopters stay out.
                 if (id.empty() || id.starts_with('.') || id.find("choppers") != std::string::npos) continue;
+                // On police duty the choice is every pursuit car there is, and only those.
+                if (!m_context.showroomOnly && Config::get().race.OnPoliceDuty() && assets.tag == NFSVersion::NFS_3 && !IsPoliceCar(assets.tag, id)) continue;
                 auto data = std::make_shared<CarMenuData>(assets.tag, id);
                 if (assets.tag == NFSVersion::NFS_3 || assets.tag == NFSVersion::NFS_4 || assets.tag == NFSVersion::MCO) {
                     std::shared_ptr<CarMenuData> loaded;
@@ -66,13 +70,7 @@ namespace OpenNFS {
                 }
                 // Traffic cars that load still come back named by their id ("traffic/0010"): name them too.
                 if (id.starts_with("traffic/") && (data->carName.empty() || data->carName == id || data->carName.find('/') != std::string::npos)) {
-                    bool const pursuit = id.find("pursuit") != std::string::npos;
-                    auto const number = id.substr(id.find_last_of('/') + 1);
-                    static char const *const regional[6] = {"Crown Victoria police", "Diablo pursuit (original)", "Eagle Talon police",
-                                                            "Falcon EL police", "Land Rover Discovery police", "Corvette pursuit (original)"};
-                    int const n = std::atoi(number.c_str());
-                    if (id.find("origpursuit") != std::string::npos && n >= 0 && n < 6) data->carName = regional[n];
-                    else data->carName = std::string(pursuit ? "Pursuit car " : "Traffic car ") + std::to_string(n + 1);
+                    data->carName = TrafficCarName(id);
                 }
                 if (data->carName.empty()) data->carName = id;
                 m_cars.push_back(data);

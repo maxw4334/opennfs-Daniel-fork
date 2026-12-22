@@ -1,0 +1,47 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <optional>
+#include <string>
+
+namespace OpenNFS {
+    // Splits each frame of the main loop into named parts, so a stutter in play can be traced from the log.
+    class FrameTrace {
+      public:
+        static FrameTrace &Get() { static FrameTrace trace; return trace; }
+        // The time since the previous mark belongs to this part.
+        void Mark(char const *part) {
+            double const now = Now();
+            if (m_count < m_parts.size()) m_parts[m_count++] = {part, now - m_last};
+            m_last = now;
+        }
+        // Ends the frame. Text when it was a hitch: over 25 ms and well above the usual frame.
+        std::optional<std::string> Finish(double least = 25.) {
+            double total = 0;
+            for (std::size_t i = 0; i < m_count; ++i) total += m_parts[i].second;
+            std::optional<std::string> report;
+            if (m_usual > 0 && total > std::max(least, 2.5 * m_usual)) {
+                char text[64];
+                std::snprintf(text, sizeof text, "Hitch: %.0f ms (usually %.1f):", total, m_usual);
+                report = text;
+                auto parts = m_parts;
+                std::sort(parts.begin(), parts.begin() + std::ptrdiff_t(m_count), [](auto const &a, auto const &b) { return a.second > b.second; });
+                for (std::size_t i = 0; i < std::min<std::size_t>(m_count, 4); ++i) {
+                    std::snprintf(text, sizeof text, "%s %s %.1f", i ? "," : "", parts[i].first, parts[i].second);
+                    *report += text;
+                }
+            }
+            m_usual = m_usual > 0 ? m_usual + (std::min(total, 4. * m_usual) - m_usual) * .02 : total;
+            m_count = 0;
+            return report;
+        }
+
+      private:
+        static double Now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+        std::array<std::pair<char const *, double>, 16> m_parts{};
+        std::size_t m_count{};
+        double m_last{Now()}, m_usual{};
+    };
+}

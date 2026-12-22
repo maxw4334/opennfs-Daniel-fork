@@ -4,6 +4,7 @@
 #include <imgui.h>
 #include <cfloat>
 #include "RaceSession.h"
+#include "../Util/FrameTrace.h"
 #include "RoadblockPlan.h"
 #include "../Camera/RoadCamera.h"
 #include "PursuitSight.h"
@@ -143,6 +144,11 @@ namespace OpenNFS {
             LibOpenNFS::Shared::EaSoundBank bank(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/siren.bnk");
             std::vector<PcmSample> chirps;
             for (auto slot : {49,48}) chirps.push_back(PcmSample::FromBank(bank,slot));
+            try {
+                // The bang the original keeps for one special impact: a tyre bursting.
+                LibOpenNFS::Shared::EaSoundBank const effects(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/gen.bnk");
+                chirps.push_back(PcmSample::FromBank(effects, 18));
+            } catch (std::exception const &error) { LOG(WARNING) << "Tyre burst sound unavailable: " << error.what(); }
             m_radarSound = std::make_unique<OneShotBank>(std::move(chirps));
             m_radarOutput = std::make_unique<AudioOutput>(*m_radarSound, OneShotBank::OutputRate);
         } catch (std::exception const &error) {
@@ -302,7 +308,7 @@ namespace OpenNFS {
         if (m_pursuit->Arrested(0) && !m_finishing) {
             m_finishing = true;
             m_playerAgent->FinishRace();
-            m_cameras.BeginFinish();
+            m_cameras.BeginFinish(false);
         }
     }
 
@@ -492,6 +498,8 @@ namespace OpenNFS {
                 if (pass == SpikeStrip::Pass::None || !simulation) continue;
                 if (pass == SpikeStrip::Pass::Hit) {
                     simulation->SetFlatTyres(true);
+                    float const away = glm::distance(now[i], now[0]);
+                    if (m_radarSound && away < 150.f) (void)m_radarSound->Play(2, std::clamp(1.f - away / 150.f, 0.f, 1.f));
                     m_flat[i] = {Limping, _TicketsOf(i)};
                     m_pursuitMessage = m_duty ? racers[i]->name + " hit the spikes!" : i ? "A rival hit the spike strip" : "Your tyres are gone!";
                     m_pursuitMessageSeconds = 3.f;
@@ -638,7 +646,7 @@ namespace OpenNFS {
             LOG(INFO) << "Pursuit: " << m_pursuitMessage;
             m_finishing = true;
             m_playerAgent->FinishRace();
-            m_cameras.BeginFinish();
+            m_cameras.BeginFinish(false);
         }
     }
 
@@ -788,11 +796,13 @@ namespace OpenNFS {
         }
         m_audio->UpdateMusic();
 
+        FrameTrace::Get().Mark("input and music");
         // Controllers and tyre trails see completed simulation poses. Only the
         // renderer and its camera use the interpolated presentation pose.
         m_physicsManager.RestoreSimulationMeshes();
         if (simulationTime > 0.f) {
             m_racerManager.Simulate(m_userParams.simulateCars, simulationTime);
+            FrameTrace::Get().Mark("drivers");
             m_physicsManager.StepSimulation(simulationTime, m_racerManager.GetRacerResidentTrackblocks());
             m_skidMarkSystem.Update(simulationTime, m_racerManager.racers);
         } else
@@ -800,19 +810,22 @@ namespace OpenNFS {
         if (!m_paused && !m_playerAgent->vehicle->GetNFS3Simulation()) m_audio->UpdatePlayerEngineAudio();
         m_inputManager.Feedback(raceTime, m_playerAgent->vehicle->GetSpeedKmHour(),
                                 !m_paused && !m_finishing);
+        FrameTrace::Get().Mark("physics");
         _UpdateRaceField(raceTime);
         _UpdatePursuit(raceTime);
+        FrameTrace::Get().Mark("pursuit");
         m_physicsManager.InterpolateVehicleMeshes();
 
         // Select and update the camera after the car pose for this frame.
         auto &activeCamera{this->_GetActiveCamera()};
         if (!m_paused) m_cameras.Update(deltaTime, m_totalTime, m_playerAgent->vehicle,
             m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle,
-            m_originalStart && m_startSequence.Waiting() ? &m_startSequence.Frame() : nullptr);
+            m_originalStart && m_startSequence.Waiting() ? &m_startSequence.Frame() : nullptr, m_racerManager.gridView);
         auto const drivingView = m_cameras.Driving().View();
         if (!m_paused && &activeCamera == &m_cameras.Driving() &&
-            (drivingView == DrivingView::Near || drivingView == DrivingView::Far) &&
-            !m_inputManager.lookBehind && m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
+            (drivingView == DrivingView::Near || drivingView == DrivingView::Far || m_inputManager.lookBehind) &&
+            (m_track->Assets().nfsVersion == NFSVersion::NFS_3 ||
+             m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle->GetNFS3Simulation())) {
             auto const &target = m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle;
             auto const focus = target->carBodyModel.position + glm::vec3(0, .5f, 0);
             auto eye = activeCamera.position;
@@ -825,7 +838,7 @@ namespace OpenNFS {
             btCollisionWorld::ClosestRayResultCallback wall(from, to);
             wall.m_collisionFilterGroup = COL_RAY;
             wall.m_collisionFilterMask = COL_TRACK;
-            m_physicsManager.GetDynamicsWorld()->rayTest(from, to, wall);
+            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3) m_physicsManager.GetDynamicsWorld()->rayTest(from, to, wall);
             if (wall.hasHit()) {
                 activeCamera.position = ClearChaseView(focus, eye, float(wall.m_closestHitFraction));
                 activeCamera.viewMatrix = glm::lookAt(activeCamera.position, focus, glm::vec3(0, 1, 0));
@@ -862,12 +875,14 @@ namespace OpenNFS {
             }
         }
         m_renderer.SetSpikeStrip(m_strip);
+        FrameTrace::Get().Mark("camera and sound");
         m_assetChanged = m_renderer.Render(m_totalTime, deltaTime, activeCamera, m_cameras.Spline(), m_orbitalManager.GetActiveGlobalLight(),
                                            m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
                                            m_results.racers.empty() || m_duty ? std::nullopt : std::optional{m_results.racers.front().standing},
                                            m_originalStart ? &m_startSequence.Frame() : nullptr,
                                            cameraContact, m_fieldTiming && !m_duty ? m_fieldTiming->Field() : std::span<RaceFieldEntry const>{}, &m_particles);
 
+        FrameTrace::Get().Mark("drawing");
         if (!m_paused) m_audio->UpdateWeather(m_renderer.RainIntensity(), m_renderer.WeatherSounds());
 
         // Draw the Game UI

@@ -282,7 +282,10 @@ namespace OpenNFS {
         auto const grid = BuildStartingGrid(m_currentTrack->Assets().virtualRoad,
                                             static_cast<unsigned>(racers.size()), width, length);
         bool const duty = Config::get().race.OnPoliceDuty() && racers.size() > 1 && racers.front()->vehicle->GetNFS3Simulation();
-        if (duty) _PlaceOnDuty();
+        if (duty) {
+            _PlaceOnDuty();
+            gridView = grid[racers.size() - 1].position;
+        }
         for (size_t index = duty; index < racers.size(); ++index) {
             // Keep roster/rule indices stable: player is index zero, last on grid.
             auto const &slot = grid[index == 0 ? racers.size() - 1 : index - 1];

@@ -33,7 +33,7 @@ namespace OpenNFS {
         struct Vertex { glm::vec3 position, normal, colour; };
 
       public:
-        SpikeStripRenderer() = default;
+        SpikeStripRenderer() : m_shader(std::make_unique<Shader>()) {} // compiled while loading, not at the first strip
         ~SpikeStripRenderer() {
             glDeleteVertexArrays(1, &m_vao);
             glDeleteBuffers(1, &m_vbo);

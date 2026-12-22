@@ -35,6 +35,14 @@ int main() {
             manual.powertrain.maximumVelocity != 93 || manual.inputs.brakeDecrease[7] != 32) {
             throw std::runtime_error("NFS3 parameter adapter changed original data");
         }
+        // Quirks of two original pursuit cars: a gear table one column short, and a top speed at the table's very end.
+        auto quirks = physics;
+        quirks.velocityToRpmRatioManual.resize(7);
+        quirks.gearEfficiencyManual.resize(7);
+        quirks.velocityToRpmRatioManual[6] = 10495.9f / 93.f;
+        auto const quirky = OpenNFS::NFS3::ParametersFromCarp(quirks, OpenNFS::NFS3::Transmission::Manual, 0.0005f);
+        if (quirky.powertrain.velocityToRPM[7] != 0 || !(OpenNFS::NFS3::PreparePowertrain(quirky.powertrain).dragCoefficient > 0))
+            throw std::runtime_error("Pursuit car gear data mishandled");
         auto incomplete = physics;
         incomplete.torqueCurve.resize(21);
         bool rejected = false;

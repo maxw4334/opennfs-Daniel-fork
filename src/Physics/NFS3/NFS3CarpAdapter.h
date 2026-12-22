@@ -26,12 +26,21 @@ namespace OpenNFS::NFS3 {
                                             std::to_string(source.size()) + " of " + std::to_string(destination.size()) + ")");
             std::copy(source.begin(), source.begin() + std::ptrdiff_t(destination.size()), destination.begin());
         };
+        // Gear tables only need the gears the car has: the Jaguar XJ220 pursuit car lists its seven and leaves the
+        // eighth column out, where other cars write a zero.
+        auto copyGears = [&](auto const &source, auto &destination, auto gears) {
+            if (source.size() >= destination.size() || gears < 3 || source.size() < std::size_t(gears)) return copy(source, destination);
+            ++table;
+            destination.fill(0.f);
+            std::copy(source.begin(), source.end(), destination.begin());
+        };
         auto &p = result.powertrain;
         copy(data.torqueCurve, p.torque);
         bool const automatic = transmission == Transmission::Automatic;
         result.automatic = automatic;
-        copy(automatic ? data.velocityToRpmRatioAutomatic : data.velocityToRpmRatioManual, p.velocityToRPM);
-        copy(automatic ? data.gearEfficiencyAutomatic : data.gearEfficiencyManual, p.efficiency);
+        auto const gears = automatic ? data.numberOfGearsAutomatic : data.numberOfGearsManual;
+        copyGears(automatic ? data.velocityToRpmRatioAutomatic : data.velocityToRpmRatioManual, p.velocityToRPM, gears);
+        copyGears(automatic ? data.gearEfficiencyAutomatic : data.gearEfficiencyManual, p.efficiency, gears);
         copy(data.shiftBlipInRpm, p.shiftBlip);
         copy(data.brakeBlipInRpm, p.brakeBlip);
         p.mass = data.mass;

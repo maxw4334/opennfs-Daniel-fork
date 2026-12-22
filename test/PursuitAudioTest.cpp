@@ -233,6 +233,19 @@ int main(int argc, char **argv) {
                 player.radio.SupportFailed(strip,cop);
                 if (float const t=seconds(); t<1.5f || t>8.f) { std::cerr << "failed " << track << ' ' << t << '\n'; return 43; }
             }
+    { // The ticket before an arrest is always the final warning (slot 19), and it cuts across the radio at once.
+        SirenPlayback player;
+        player.radio.Load(root,"trk000","diab","rd");
+        for (int tickets=0;tickets<3;++tickets) {
+            player.radio.Update(.1f,0,10,210,tickets,false,1);
+            unsigned const clip=player.radio.WindowLine();
+            if (tickets==1 && (clip<16 || clip>18)) { std::cerr << "first ticket plays " << clip << '\n'; return 44; }
+            if (tickets==2 && clip!=19) { std::cerr << "last ticket plays " << clip << '\n'; return 45; }
+            render(player,300);
+        }
+        player.radio.Update(.1f,0,10,210,2,true,1);
+        if (unsigned const clip=player.radio.WindowLine(); clip<32 || clip>34) return 46;
+    }
     for(int i=0;i<9;++i) {
         SirenPlayback player;
         player.radio.Load(root,"trk00"+std::to_string(i),i%2 ? "corv" : "diab","bk");

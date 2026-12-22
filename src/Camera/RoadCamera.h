@@ -4,6 +4,8 @@
 #include <glm/glm.hpp>
 #include <limits>
 #include <span>
+#include <tuple>
+#include <utility>
 
 namespace OpenNFS {
     // Keeps the chase camera out of the road and inside tunnels, from the original's road rows. The collision
@@ -31,6 +33,29 @@ namespace OpenNFS {
             float const across = (p.x - r.center[0] / 65536.f) * r.frame[0] + (p.z - r.center[2] / 65536.f) * r.frame[2];
             return across > WallGap - r.leftLimit && across < r.rightLimit - WallGap;
         };
+        // Never beyond the road's edges either: slide back in sideways, along edges blended between rows so the view
+        // does not step. A car that is itself over the edge may take the camera with it.
+        {
+            auto const p = road(eye), f = road(focus);
+            auto const at = nearest(p);
+            auto const &a = rows[at];
+            float const along = (p.x - a.center[0] / 65536.f) * -a.frame[2] + (p.z - a.center[2] / 65536.f) * a.frame[0];
+            auto side = [&](std::size_t other) {
+                float const dx = (rows[other].center[0] - a.center[0]) / 65536.f, dz = (rows[other].center[2] - a.center[2]) / 65536.f;
+                return std::pair(dx * -a.frame[2] + dz * a.frame[0], &rows[other]);
+            };
+            auto [step, b] = side((at + 1) % rows.size());
+            if (step * along < 0) std::tie(step, b) = side((at + rows.size() - 1) % rows.size());
+            float const blend = std::abs(step) > .1f ? std::clamp(along / step, 0.f, 1.f) : 0.f;
+            auto across = [&](NFS3::Vector3 const &v) {
+                return (v.x - a.center[0] / 65536.f) * a.frame[0] + (v.z - a.center[2] / 65536.f) * a.frame[2];
+            };
+            float const x = across(p), car = across(f);
+            float const low = std::min(WallGap - glm::mix(float(a.leftLimit), float(b->leftLimit), blend), car);
+            float const high = std::max(glm::mix(float(a.rightLimit), float(b->rightLimit), blend) - WallGap, car);
+            float const shift = low < high ? std::clamp(x, low, high) - x : 0.f;
+            eye += glm::vec3(-shift * a.frame[0], 0, shift * a.frame[2]);
+        }
         // Shorten the boom to the tunnel wall, then refine so the view does not step.
         if (!inside(eye)) {
             float bad = 1.f, good = ShortestBoom;

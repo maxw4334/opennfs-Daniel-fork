@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <future>
 #include <memory>
 
 #ifdef _WIN32
@@ -181,7 +182,7 @@ namespace OpenNFS::HdrOutput {
             ID3D11Texture2D *shared{};
             HANDLE interop{}, interopObject{};
             GLuint framebuffer{}, renderbuffer{}, pixelBuffer{};
-            bool tearing{}, copies{};
+            bool tearing{}, copies{}, own{true};
             int width{}, height{};
 
             void FreeTarget() {
@@ -201,7 +202,7 @@ namespace OpenNFS::HdrOutput {
                 Release(context);
                 Release(device);
                 Release(factory);
-                if (child) DestroyWindow(child);
+                if (child && own) DestroyWindow(child);
                 child = nullptr;
                 width = height = 0;
                 copies = false;
@@ -237,7 +238,10 @@ namespace OpenNFS::HdrOutput {
                 if (SUCCEEDED(factory->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allowed, sizeof allowed))) tearing = allowed;
                 RECT area{};
                 GetClientRect(parent, &area);
-                child = CreateWindowExW(WS_EX_NOPARENTNOTIFY, L"OpenNFSHdrView", L"", WS_CHILD | WS_VISIBLE, 0, 0, area.right, area.bottom,
+                // ONFS_HDR_DIRECT=1: show the picture in the game's own window instead of one laid over it.
+                static bool const direct = std::getenv("ONFS_HDR_DIRECT") != nullptr;
+                own = !direct;
+                child = direct ? parent : CreateWindowExW(WS_EX_NOPARENTNOTIFY, L"OpenNFSHdrView", L"", WS_CHILD | WS_VISIBLE, 0, 0, area.right, area.bottom,
                                         parent, nullptr, GetModuleHandleW(nullptr), nullptr);
                 if (!child) return false;
                 DXGI_SWAP_CHAIN_DESC1 description{};
@@ -268,7 +272,7 @@ namespace OpenNFS::HdrOutput {
             bool Resize(int w, int h) {
                 if (w == width && h == height) return true;
                 FreeTarget();
-                SetWindowPos(child, HWND_TOP, 0, 0, w, h, SWP_NOACTIVATE);
+                if (own) SetWindowPos(child, HWND_TOP, 0, 0, w, h, SWP_NOACTIVATE);
                 if (FAILED(chain->ResizeBuffers(0, UINT(w), UINT(h), DXGI_FORMAT_UNKNOWN, tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0))) return false;
                 chain->SetColorSpace1(DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709);
                 glGenFramebuffers(1, &framebuffer);
@@ -344,8 +348,7 @@ namespace OpenNFS::HdrOutput {
             }
         } swapChain;
 
-        // Windows' own state for the monitor under the window; read again about once a second, so switching HDR or
-        // moving the window between screens takes effect while playing.
+        // Windows' own state for the monitor under the window. Slow: it asks every graphics card and display.
         Screen ReadScreen(HWND window) {
             Screen screen;
             HMONITOR const monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
@@ -392,6 +395,47 @@ namespace OpenNFS::HdrOutput {
             }
             return 0;
         }
+
+        // Those questions can hold everything up for tens of milliseconds, so they are asked away from the game thread
+        // and only when the answer may have changed: displays reconfigured (HDR switched), the window on another
+        // monitor, or the player back from another program.
+        struct Watch {
+            struct Reading { Screen screen; float white{}; IDXGIFactory1 *factory{}; };
+            Screen screen;
+            float white{};
+            IDXGIFactory1 *factory{};
+            HMONITOR monitor{};
+            bool focused{true}, stale{true}, known{};
+            std::future<Reading> reading;
+
+            void Update(HWND window) {
+                using namespace std::chrono_literals;
+                if (reading.valid() && reading.wait_for(0s) == std::future_status::ready) Take();
+                HMONITOR const under = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+                bool const focus = GetForegroundWindow() == window;
+                stale |= under != monitor || (focus && !focused) || (factory && !factory->IsCurrent());
+                monitor = under;
+                focused = focus;
+                if (!stale || reading.valid()) return;
+                stale = false;
+                reading = std::async(std::launch::async, [window] {
+                    Reading result;
+                    CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void **>(&result.factory));
+                    result.screen = ReadScreen(window);
+                    if (result.screen.hdr) result.white = WindowsWhite(result.screen.name);
+                    return result;
+                });
+                if (!known) Take(); // at startup, wait for the first answer
+            }
+            void Take() {
+                auto result = reading.get();
+                Release(factory);
+                factory = result.factory;
+                screen = result.screen;
+                white = result.white;
+                known = true;
+            }
+        } watch;
 #endif
         Clock::time_point nextCheck{};
         int failures{};
@@ -429,10 +473,11 @@ namespace OpenNFS::HdrOutput {
             failures = 0;
         } else if (now >= nextCheck) {
             nextCheck = now + std::chrono::seconds(1);
-            auto const screen = ReadScreen(handle);
+            watch.Update(handle);
+            auto const &screen = watch.screen;
             bool const wanted = (screen.hdr || forced) && failures < 3;
             if (wanted) {
-                float const white = WindowsWhite(screen.name);
+                float const white = watch.white;
                 reported.paperWhite = std::clamp(white > 1.f ? white : 203.f, 80.f, 500.f);
                 // Screens that report nothing useful get a typical HDR peak.
                 reported.peak = screen.peak >= 250.f ? std::min(screen.peak, 4000.f) : 1000.f;

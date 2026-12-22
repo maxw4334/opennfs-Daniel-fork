@@ -39,6 +39,8 @@ namespace OpenNFS {
         std::size_t competitors{};
         // The last roadblockUnits racers are parked police used only for roadblocks (they never chase).
         std::size_t roadblockUnits{};
+        // Police duty: where the player would have stood on the grid. The track's intro shots are framed around it.
+        std::optional<glm::vec3> gridView;
 
       private:
         void _InitialisePlayerVehicle(std::shared_ptr<PlayerAgent> const &playerAgent, PhysicsManager &physicsManager);

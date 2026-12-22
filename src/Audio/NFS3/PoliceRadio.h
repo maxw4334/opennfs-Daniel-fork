@@ -17,6 +17,7 @@ namespace OpenNFS::NFS3 {
     class PoliceRadio {
         static constexpr unsigned Dispatch = 128, Officer = 256, Description = 640, Rivals = 768, None = 4095;
         static constexpr unsigned MaxRivals = 7;
+        static constexpr int FinalTicket = 2; // PursuitDirector::kTickets
         std::array<std::optional<PcmSample>, Rivals+128*MaxRivals> clips{};
         // One producer (race thread), one consumer (audio callback). Keep
         // the complete exchange together, including the dispatcher's reply.
@@ -155,8 +156,9 @@ namespace OpenNFS::NFS3 {
             hornDelay-=dt;
             backupDelay-=dt;
             if (busted || count>tickets) {
-                if (busted) arrestClip.store(32+serial%3);
-                else Say({16+(warnings++)%4});
+                // Spoken at the car window, so it cuts across the radio. The last ticket before an arrest is always
+                // "This is your final warning. Next time you'll be riding with me."
+                arrestClip.store(busted ? 32+serial%3 : count>=FinalTicket ? 19 : 16+(warnings++)%3);
                 tickets=count;
                 arrested=busted;
                 lastPlace=0;
@@ -324,6 +326,8 @@ namespace OpenNFS::NFS3 {
             delay=std::max(delay,3.f);
             ++serial;
         }
+        // The officer's line at the car window, until the sound device picks it up.
+        unsigned WindowLine() const { return arrestClip.load(); }
         void Mix(std::span<float> stereo, unsigned rate) noexcept {
             MixSpeech(stereo,rate);
             talking.store(speech.Playing() || gap || cursor<active.count);

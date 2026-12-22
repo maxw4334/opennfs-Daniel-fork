@@ -18,7 +18,9 @@
 #include "GameState/TrackSelectionState.h"
 #include "GameState/VehicleSelectionState.h"
 #include "Renderer/Renderer.h"
+#include "Util/FrameTrace.h"
 #include "Util/Logger.h"
+#include "Util/PreciseSleep.h"
 #include "UI/UIAssets.h"
 #include "Audio/AudioOutput.h"
 
@@ -123,13 +125,17 @@ class OpenNFSEngine {
             while (!stateManager.ShouldExit() && !glfwWindowShouldClose(window.get())) {
                 // Calculate delta time
                 double const currentTime = glfwGetTime();
-                auto const deltaTime = static_cast<float>(currentTime - lastTime);
+                // After a stall the game carries on from where it was, rather than driving on unseen.
+                auto const deltaTime = static_cast<float>(std::min(currentTime - lastTime, 1. / 15.));
                 lastTime = currentTime;
 
+                auto &trace = FrameTrace::Get();
                 Renderer::NewFrame();
+                trace.Mark("display check");
 
                 // Update current state
                 stateManager.Update(deltaTime);
+                trace.Mark("rest of the game");
                 auto const state = stateManager.GetCurrentState();
                 context.menuMusic->Update(state == GameState::MainMenu || state == GameState::VehicleSelection ||
                                           state == GameState::TrackSelection, Config::get().audio.musicVolume <= 0,
@@ -153,19 +159,24 @@ class OpenNFSEngine {
                     preferencesSeconds = 0;
                 }
 
+                trace.Mark("interface and settings");
                 auto const &video = Config::get().graphics;
                 if (vsync != video.vsync) {
                     vsync = video.vsync;
                     glfwSwapInterval(vsync ? 1 : 0);
                 }
                 Renderer::Present(window.get());
+                trace.Mark("showing the frame");
                 double const deadline = schedule.Deadline(currentTime, glfwGetTime(), video.fps);
                 if (video.fps > 0) {
                     double const remaining = deadline - glfwGetTime();
-                    if (remaining > .001) std::this_thread::sleep_for(std::chrono::duration<double>(remaining - .0005));
+                    if (remaining > .001) PreciseSleep(remaining - .001);
                     while (glfwGetTime() < deadline) std::this_thread::yield();
                 }
+                trace.Mark("frame limit");
                 glfwPollEvents();
+                trace.Mark("window events");
+                if (auto const hitch = trace.Finish(); hitch && state == GameState::Race) LOG(INFO) << *hitch;
             }
             LOG(INFO) << "Exiting OpenNFS";
             Config::get().debugWindowLayout = ImGui::SaveIniSettingsToMemory();

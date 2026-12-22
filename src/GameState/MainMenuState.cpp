@@ -314,8 +314,11 @@ namespace OpenNFS {
         }
         if (carFound && (selection.carTag == NFSVersion::NFS_3 || selection.carTag == NFSVersion::NFS_4 || selection.carTag == NFSVersion::MCO)) {
             auto data = CarLoader::LoadCarMenuData(selection.carTag, selection.car);
-            carFound = bool(data);
-            if (data && !data->carName.empty()) carName = data->carName;
+            // Traffic and the original patrol cars have no menu data but drive like any other.
+            auto const traffic = TrafficCarName(selection.car);
+            carFound = data || !traffic.empty();
+            if (!traffic.empty()) carName = traffic;
+            if (data && !data->carName.empty() && data->carName != selection.car) carName = data->carName;
         }
         m_uiManager->SetOptions("theme", {"Style: Modern", "Style: Classic"}, m_context.classicMenu ? 1 : 0);
         m_uiManager->SetOptions("raceMode", {"Single Race", "Hot Pursuit", "Hot Pursuit: Police"},
