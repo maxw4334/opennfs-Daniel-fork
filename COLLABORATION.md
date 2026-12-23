@@ -543,3 +543,15 @@ Handoff notes for GPT on the rival AI as it stands:
 - Five rivals, nine PC tracks, 100 s, sudden losses of over 12 km/h: 41 without traffic, about 60 light, about 100 heavy; distance 3% and 5% less.
 - A chasing cop that ran into something now backs out toward the open road, not toward the car behind the obstacle: put back on the road 83 -> 66 times over 57 sessions.
 - Probe: `ONFS_TRAFFIC=1|2`, `ONFS_TRAFFIC_SEED=n`, `ONFS_RACE=1` (chase-session as a plain race, prints rival pace and crashes), `ONFS_TRAFFIC_MOMENTS=1`.
+
+## Build 52 (Claude): PS1 police, traffic and hidden cars; the original police positions
+
+- **Hidden PS1 cars** ("GEO vehicle is missing its body"): police, traffic and bonus models have no showroom parts, only the in-race ones: body 22-24 and 26,
+  wheels as flat pictures in 25, light bar position in 31. `NFS2Loader.cpp` (LibOpenNFS) loads them and makes round tyres; the visible wheels are painted on the sides.
+- `Race/PS1Cars.h` lists every car on the disc: name, kind, class, and the PC car whose physics it borrows. PS1 tracks now have PS1 patrols and PS1 traffic, PS1 rivals differ
+  from each other (`LoadOpponentCatalog` had no PS1 list), and police duty from an ordinary PS1 car gives the PS1 pursuit Corvette. Physics still need the PC install.
+- **`ztrNNbeg.cop` / `ztrNNexp.cop` decoded** (`Race/PoliceScript.h`): the original game's patrols (every 50 rows, alternating), roadblock rows and parked speed traps with position and facing.
+  Rows match the PC tracks on all nine, so PC tracks use them too when the disc is installed. Not understood: two numbers per trap, and which patrol model ran where.
+- Every third patrol waits in an original trap (`CarAgent::trap`) until a racer is about 1.6 s away. Roadblocks take the next original spot within 900 m, else `RoadblockRow`.
+- **HDR is off by default** (preference key is now `hdrOutput`; the old `hdr` is ignored).
+- Over 57 sessions: stops per minute 1.31 -> 1.25, idle 2.6 -> 2.7 s without waiting traps, put back on the road 66 -> 71.

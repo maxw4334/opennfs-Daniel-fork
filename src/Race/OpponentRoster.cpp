@@ -1,12 +1,19 @@
 #include "OpponentRoster.h"
 #include "NFS4/OpponentSelection.h"
 #include "../Loaders/CarLoader.h"
+#include "PS1Cars.h"
 #include <algorithm>
 #include <random>
 
 namespace OpenNFS {
     OpponentCatalog LoadOpponentCatalog(NFSVersion version) {
         OpponentCatalog result;
+        if (version == NFSVersion::NFS_3_PS1) {
+            for (auto const &car : PS1::Cars)
+                if (car.kind == PS1::CarKind::Racer && std::filesystem::is_regular_file(std::filesystem::path(RESOURCE_PATH) / "NFS_3_PS1" / (std::string(car.id) + ".geo")))
+                    if (auto data = CarLoader::LoadCarMenuData(version, std::string(car.id))) result.push_back(std::move(data));
+            return result;
+        }
         if (version != NFSVersion::NFS_3 && version != NFSVersion::NFS_4) return result;
         auto const path = std::filesystem::path(RESOURCE_PATH) / std::string(magic_enum::enum_name(version)) /
             (version == NFSVersion::NFS_3 ? "gamedata/carmodel" : "data/cars");
@@ -41,7 +48,13 @@ namespace OpenNFS {
     }
 
     std::string DutyCar(NFSVersion version, std::string const &chosen) {
-        if (version != NFSVersion::NFS_3 || IsPoliceCar(version, chosen)) return chosen;
+        if (IsPoliceCar(version, chosen)) return chosen;
+        if (version == NFSVersion::NFS_3_PS1) {
+            for (std::string const id : {"zcop1", "zcop2"})
+                if (std::error_code error; std::filesystem::is_regular_file(std::filesystem::path(RESOURCE_PATH) / "NFS_3_PS1" / (id + ".geo"), error)) return id;
+            return chosen;
+        }
+        if (version != NFSVersion::NFS_3) return chosen;
         auto const cars = std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/carmodel";
         for (std::string const id : {"traffic/origpursuit/0005", "traffic/origpursuit/0001", "pcms", "pavd", "traffic/pursuit/0000"})
             if (std::error_code error; std::filesystem::is_regular_file(cars / id / "car.viv", error)) return id;
@@ -79,6 +92,7 @@ namespace OpenNFS {
 
     std::string RadioMake(std::string const &car) {
         std::string const id = std::filesystem::path(car).filename().string();
+        if (auto const *disc = PS1::FindCar(id)) return disc->kind == PS1::CarKind::Racer && id != "zf550" && id != "zbons" ? RadioMake(std::string(disc->handling)) : "";
         if (id == "walm") return "corv"; // both are Corvettes on the radio
         if (id.starts_with("jx")) return "jagu";
         for (auto const *named : {"amd7", "corv", "cout", "diab", "lstm", "scig", "sr42"})
@@ -92,7 +106,7 @@ namespace OpenNFS {
         // the original patrol cars are not even in the catalog: every rival used to get a copy of the player's car.
         auto const self = std::ranges::find_if(catalog, [&](auto const &car) { return car->id == player; });
         bool const officer = self == catalog.end() || (*self)->police;
-        bool const nfs3 = !catalog.empty() && catalog.front()->nfsVersion == NFSVersion::NFS_3;
+        bool const nfs3 = !catalog.empty() && (catalog.front()->nfsVersion == NFSVersion::NFS_3 || catalog.front()->nfsVersion == NFSVersion::NFS_3_PS1);
         auto const civilian = [&](std::string const &id) {
             auto const car = std::ranges::find_if(catalog, [&](auto const &c) { return c->id == id; });
             return car != catalog.end() && !(*car)->police;

@@ -17,6 +17,8 @@ namespace OpenNFS::Utils {
                 if (entry.path().extension() != extension) continue;
                 auto base = entry.path();
                 base.replace_extension();
+                // NFS III PS1 has every racer twice: zsNAME is zNAME in less detail.
+                if (auto const name = base.filename().string(); name.starts_with("zs") && exists(directory / ("z" + name.substr(2) + ".geo"))) continue;
                 if (LibOpenNFS::NFS2::Loader<Platform>::IsDriveableCar(base.string()))
                     assets.cars.push_back(base.filename().string());
             }

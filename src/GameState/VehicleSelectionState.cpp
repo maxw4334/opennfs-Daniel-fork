@@ -59,8 +59,11 @@ namespace OpenNFS {
                 // Knockout. Only helicopters stay out.
                 if (id.empty() || id.starts_with('.') || id.find("choppers") != std::string::npos) continue;
                 // On police duty the choice is every pursuit car there is, and only those.
-                if (!m_context.showroomOnly && Config::get().race.OnPoliceDuty() && assets.tag == NFSVersion::NFS_3 && !IsPoliceCar(assets.tag, id)) continue;
+                if (!m_context.showroomOnly && Config::get().race.OnPoliceDuty() && (assets.tag == NFSVersion::NFS_3 || assets.tag == NFSVersion::NFS_3_PS1) &&
+                    !IsPoliceCar(assets.tag, id)) continue;
                 auto data = std::make_shared<CarMenuData>(assets.tag, id);
+                if (assets.tag == NFSVersion::NFS_3_PS1)
+                    if (auto const named = CarLoader::LoadCarMenuData(assets.tag, id)) data = named;
                 if (assets.tag == NFSVersion::NFS_3 || assets.tag == NFSVersion::NFS_4 || assets.tag == NFSVersion::MCO) {
                     std::shared_ptr<CarMenuData> loaded;
                     try { loaded = CarLoader::LoadCarMenuData(assets.tag, id); } catch (std::exception const &) {}

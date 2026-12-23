@@ -27,6 +27,8 @@ namespace OpenNFS::Tools {
     struct IdlePolice {
         float idle{}, stuck{}, chasing{}, longest{};
         std::vector<float> still, since;
+        std::vector<char> waited;
+        std::vector<float> sprung;
         void Watch(RaceSession const &session) {
             auto const &targets = session.PoliceTargets();
             std::size_t const first = session.Competitors();
@@ -35,6 +37,15 @@ namespace OpenNFS::Tools {
             since.resize(targets.size());
             for (std::size_t c = 0; c < targets.size() && first + c < session.Racers().size(); ++c) {
                 auto const &cop = *session.Racers()[first + c]->vehicle;
+                // A speed trap that springs must be moving and after somebody a few seconds later.
+                waited.resize(targets.size());
+                sprung.resize(targets.size(), -1.f);
+                if (waited[c] && !session.Racers()[first + c]->trap) sprung[c] = 0.f;
+                waited[c] = session.Racers()[first + c]->trap;
+                if (sprung[c] >= 0.f && (sprung[c] += 1.f / 60) >= 5.f) {
+                    std::printf("\nTrap: car %zu 5 s after springing: target %d, %.0f km/h, row %u\n", first + c, targets[c], std::abs(cop.GetSpeedKmHour()), session.Racers()[first + c]->RoadRow());
+                    sprung[c] = -1.f;
+                }
                 auto gap = [&](std::size_t r) { return glm::distance(session.Racers()[r]->vehicle->carBodyModel.position, cop.carBodyModel.position); };
                 float nearest = 1e9f;
                 for (std::size_t r = duty ? 1 : 0; r < first; ++r)
@@ -45,7 +56,7 @@ namespace OpenNFS::Tools {
                     still[c] = slow && gap(std::size_t(targets[c]) + (duty ? 1 : 0)) > 30.f ? still[c] + 1.f / 60 : 0.f;
                     if (still[c] > 3.f) stuck += 1.f / 60;
                 } else still[c] = 0.f;
-                bool const nothing = targets[c] < 0 && !session.OnRoadblock(first + c) && nearest < 120.f;
+                bool const nothing = targets[c] < 0 && !session.Racers()[first + c]->trap && !session.OnRoadblock(first + c) && nearest < 120.f;
                 since[c] = nothing ? since[c] + 1.f / 60 : 0.f;
                 longest = std::max(longest, since[c]);
                 idle += nothing / 60.f;

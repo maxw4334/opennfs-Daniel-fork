@@ -318,6 +318,8 @@ namespace OpenNFS {
             if (assets.tag == selection.trackTag && HasMenuAssetLoader(assets.tag))
                 trackFound = std::find(assets.tracks.begin(), assets.tracks.end(), selection.track) != assets.tracks.end();
         }
+        if (carFound && selection.carTag == NFSVersion::NFS_3_PS1)
+            if (auto const data = CarLoader::LoadCarMenuData(selection.carTag, selection.car)) carName = data->carName;
         if (carFound && (selection.carTag == NFSVersion::NFS_3 || selection.carTag == NFSVersion::NFS_4 || selection.carTag == NFSVersion::MCO)) {
             auto data = CarLoader::LoadCarMenuData(selection.carTag, selection.car);
             // Traffic and the original patrol cars have no menu data but drive like any other.
@@ -336,7 +338,6 @@ namespace OpenNFS {
         bool const policed = setup.physicsModel == PhysicsModel::NFS3_PC;
         bool const duty = m_context.hotPursuit && Config::get().race.policePlayer;
         m_uiManager->SetText("modeHint", !m_context.hotPursuit ? "" : !policed ? "No police here: needs NFS III (PC) cars and physics."
-            : selection.carTag == NFSVersion::NFS_3_PS1 ? (duty ? "PC patrol car. Stop every racer." : "PC patrols and radio. 3 busts = arrest.")
             : !duty ? "Police on patrol. 3 busts = arrest."
             : IsPoliceCar(selection.carTag, selection.car) ? "Stop every racer. 3 stops = arrest." : "Stop every racer, in a pursuit car.");
         std::vector<std::string> opponents;

@@ -203,7 +203,14 @@ namespace OpenNFS {
         std::vector<bool> busy;
         for (std::size_t i = first; i < patrolEnd; ++i) {
             cops.push_back(racers[i]->vehicle->carBodyModel.position);
-            busy.push_back(_OnRoadblock(i));
+            // A speed trap springs once somebody is close enough to be caught pulling out behind them.
+            if (racers[i]->trap)
+                for (std::size_t r = 0; r < cars.size() && racers[i]->trap; ++r)
+                    if (glm::distance(cars[r].position, cops.back()) < std::clamp(cars[r].kmh / 3.6f * 1.6f, 45.f, 110.f)) {
+                        racers[i]->trap = false;
+                        LOG(INFO) << "Pursuit: speed trap " << i << " sprung by " << (r ? "a rival" : "the player") << " at " << int(cars[r].kmh) << " km/h";
+                    }
+            busy.push_back(_OnRoadblock(i) || racers[i]->trap);
         }
         bool const racing = !(m_originalStart && m_startSequence.Waiting()) && !m_finishing;
         auto const orders = m_pursuit->Update(racing ? deltaTime : 0.f, cars, cops, busy);
@@ -242,6 +249,7 @@ namespace OpenNFS {
             if (busy[i - first]) continue; // _UpdateRoadblock drives these
             auto cop = std::static_pointer_cast<RacerAgent>(racers[i]);
             cop->Unretire();
+            cop->trap = false;
             int const target = orders.target[i - first];
             if (racing && target >= 0) {
                 auto const &chased = *racers[std::size_t(target)]->vehicle;
@@ -444,7 +452,19 @@ namespace OpenNFS {
                 if (glm::distance(racers[i]->vehicle->carBodyModel.position, glm::vec3(road[r].position)) < (m_duty && i == 0 ? 150.f : 40.f)) return false;
             return true;
         };
-        auto const row = RoadblockRow(road, m_roadDistances, start, 400.0, usable);
+        // Where the original game had its roadblocks, if there is such a place ahead; else the best stretch of road.
+        std::optional<unsigned> row;
+        if (auto const &script = m_racerManager.policeScript) {
+            double nearest = 900.0;
+            for (auto const &spot : script->roadblocks) {
+                if (spot.row >= unsigned(n)) continue;
+                double const lap = m_roadDistances[std::size_t(n)];
+                double const ahead = std::fmod(m_roadDistances[spot.row] - m_roadDistances[start] + lap, lap);
+                if (ahead < nearest && usable(spot.row) && LayRoadblock(road, spot.row, std::array{glm::vec2(1.f, 2.4f)}, step.openLeft)) { nearest = ahead; row = spot.row; }
+            }
+            if (row) LOG(INFO) << "Pursuit: original roadblock place at row " << *row;
+        }
+        if (!row) row = RoadblockRow(road, m_roadDistances, start, 400.0, usable);
         std::optional<RoadblockPlan> plan;
         std::optional<SpikeStrip> spikes;
         if (row && !units.empty()) {
@@ -470,6 +490,7 @@ namespace OpenNFS {
         for (std::size_t k = 0; k < units.size(); ++k) {
             unit(units[k]).SetChase(std::nullopt);
             unit(units[k]).Retire(); // handbrake on until breached
+            unit(units[k]).trap = false;
             unit(units[k]).PlaceOnRoad(plan->cars[k].position, plan->cars[k].orientation, plan->row);
             unit(units[k]).vehicle->vehicleState.emergencyLights = true;
         }

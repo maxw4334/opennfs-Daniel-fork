@@ -1,4 +1,5 @@
 #include "CarLoader.h"
+#include "../Race/PS1Cars.h"
 #include <filesystem>
 #include <map>
 
@@ -57,24 +58,20 @@ namespace OpenNFS {
     // needs PC carp.txt data. Use the same car's PC version, or the closest PC car for PS1-only
     // models, so PS1 cars can drive on the original physics.
     void CarLoader::_BorrowNFS3Handling(LibOpenNFS::Car &car, std::string const &ps1Name) {
-        static std::map<std::string, std::string> const counterparts{
-            {"zcorv", "corv"}, {"zscorv", "corv"}, {"zdiab", "diab"}, {"zsdiab", "diab"},
-            {"zf355", "f355"}, {"zsf355", "f355"}, {"zcoun", "cout"}, {"zscoun", "cout"},
-            {"zjagr", "jxjr"}, {"zsjagr", "jxjr"}, {"zmclk", "merc"}, {"zsmclk", "merc"},
-            // PS1-only cars: closest PC NFS3 car until PS1 handling is decoded.
-            {"zf550", "f355"}, {"zsf550", "f355"}, {"znazc", "scig"}, {"zsnazc", "scig"},
-        };
-        auto const found = counterparts.find(ps1Name);
-        std::string const pcName = found != counterparts.end() ? found->second : "f355";
-        std::filesystem::path const pcPath = std::filesystem::path(RESOURCE_PATH) / "NFS_3" / NFS_3_CAR_PATH.substr(1) / pcName;
+        auto const *info = PS1::FindCar(ps1Name.starts_with("zs") && !PS1::FindCar(ps1Name) ? "z" + ps1Name.substr(2) : ps1Name);
+        std::string pcName{info ? info->handling : "f355"};
+        auto const cars = std::filesystem::path(RESOURCE_PATH) / "NFS_3" / NFS_3_CAR_PATH.substr(1);
+        // The original patrol cars may be missing on a patched install (see RestoreOriginalPolice).
+        if (auto const at = pcName.find("origpursuit"); at != std::string::npos && !std::filesystem::exists(cars / pcName / "car.viv"))
+            pcName.replace(at, 11, "pursuit");
+        if (!std::filesystem::exists(cars / pcName)) pcName = "f355";
+        std::filesystem::path const pcPath = cars / pcName;
         if (!std::filesystem::exists(pcPath)) return;
         try {
             auto const pc = LibOpenNFS::NFS3::Loader::LoadCar(pcPath.string(), std::string(CAR_PATH) + "NFS_3_PS1/handling_" + pcName);
             car.physicsData = pc.physicsData;
             car.metadata.nfs3ModelHalfSize = pc.metadata.nfs3ModelHalfSize;
-            LOG(INFO) << "PS1 car " << ps1Name << " uses PC NFS3 handling from " << pcName
-                      << (found == counterparts.end() || ps1Name.find("550") != std::string::npos || ps1Name.find("nazc") != std::string::npos
-                              ? " (closest match)" : "");
+            LOG(INFO) << "PS1 car " << ps1Name << " uses PC NFS3 handling from " << pcName;
         } catch (std::exception const &error) {
             LOG(WARNING) << "Could not borrow NFS3 handling for " << ps1Name << ": " << error.what();
         }
@@ -143,6 +140,15 @@ namespace OpenNFS {
                     carMenuData.LoadMenuData(fedataFile);
                 }
                 break;
+            case NFSVersion::NFS_3_PS1: {
+                auto const *info = PS1::FindCar(carId);
+                if (!info) return nullptr;
+                carMenuData.carName = info->name;
+                carMenuData.vehicleClass = info->speedClass;
+                carMenuData.availableToAI = info->kind == PS1::CarKind::Racer && info->id != "zbons";
+                carMenuData.police = info->kind == PS1::CarKind::Police;
+                carMenuData.bonus = info->id == "zbons";
+            } break;
                 default:
                     throw std::runtime_error(std::format("Unsupported NFSVersion {0}", magic_enum::enum_name(nfsVersion)));
         }

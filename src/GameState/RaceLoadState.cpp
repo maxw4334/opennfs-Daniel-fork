@@ -38,10 +38,10 @@ namespace OpenNFS {
         {
             auto const &race = Config::get().race;
             bool const duty = race.OnPoliceDuty() && race.physicsModel == PhysicsModel::NFS3_PC;
-            // PS1 GEO selections are civilian. Keep the PS1 course and use
-            // a PC pursuit car only when its files are actually present.
-            bool const borrow = duty && assets.carTag == NFSVersion::NFS_3_PS1;
-            auto const id = duty ? DutyCar(borrow ? NFSVersion::NFS_3 : assets.carTag, assets.car) : assets.car;
+            // Someone in an ordinary car gets a pursuit car: the disc's own on PS1, else a PC one.
+            auto id = duty ? DutyCar(assets.carTag, assets.car) : assets.car;
+            bool const borrow = duty && assets.carTag == NFSVersion::NFS_3_PS1 && !IsPoliceCar(assets.carTag, id);
+            if (borrow) id = DutyCar(NFSVersion::NFS_3, assets.car);
             if (id != assets.car) LOG(INFO) << "Police duty: driving " << id << " instead of " << assets.car;
             m_car = CarLoader::LoadCar(borrow && id != assets.car ? NFSVersion::NFS_3 : assets.carTag, id);
             if (id != assets.car) break; // the chosen paint belongs to the other car

@@ -32,6 +32,7 @@ namespace OpenNFS {
         std::shared_ptr<Car> vehicle;
         uint32_t m_nearestTrackblockID = 0;
         bool civilian{}; // ordinary traffic: not in the race, not police
+        bool trap{};     // police parked at a speed trap, until somebody comes by
 
       protected:
         void _UpdateRoadLocation();

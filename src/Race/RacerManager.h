@@ -1,4 +1,5 @@
 #pragma once
+#include "PoliceScript.h"
 
 #include "../Physics/PhysicsManager.h"
 #include "../Race/Agents/PlayerAgent.h"
@@ -41,6 +42,7 @@ namespace OpenNFS {
         std::size_t roadblockUnits{};
         // Ordinary traffic comes last of all; police are racers [competitors, PoliceEnd()).
         std::size_t trafficCars{};
+        std::optional<PoliceScript> policeScript; // the original game's own police positions
         [[nodiscard]] std::size_t PoliceEnd() const { return racers.size() - trafficCars; }
         // Police duty: where the player would have stood on the grid. The track's intro shots are framed around it.
         std::optional<glm::vec3> gridView;

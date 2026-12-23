@@ -221,6 +221,16 @@ namespace OpenNFS {
                   << (index < 0 ? "unknown, default " : "") << std::string(region.tag)
                   << " -> " << regional << " -> disp0" << region.radio << ".bnk";
         std::vector<std::string> models{regional, regional, regional, model(1), regional, regional, regional, model(5)};
+        // The PS1 tracks get the PS1 game's own patrol cars. It has seven: no Falcon, but a Chevrolet sheriff and a
+        // Lamborghini LM002. Which ran where is not decoded; they stand in where the PC game has its Falcon.
+        fs::path const disc = fs::path(RESOURCE_PATH) / "NFS_3_PS1";
+        std::vector<std::string> discModels;
+        if (track.nfsVersion == NFSVersion::NFS_3_PS1) {
+            std::string const own = std::array{"zcrow", "", "ztaln", index == 2 ? "zchev" : "zlam", "zlrov"}[std::min(region.patrol, 4u)];
+            discModels = {own, own, own, "zcop2", own, own, own, "zcop1"};
+        }
+        bool const expert = Config::get().race.aiSkill >= .825f;
+        policeScript = LoadPoliceScript(disc, track.name, index, expert);
         for (auto const &car : catalog)
             if (car->police) models.push_back(car->id); // fallbacks if the originals fail to load
         auto const &road = m_currentTrack->Assets().virtualRoad;
@@ -232,13 +242,18 @@ namespace OpenNFS {
         unsigned const kPatrols = std::clamp(unsigned(length / 900.0), 4u, 12u);
         // Plus three that dispatch prefers for roadblocks; in between they patrol like the rest.
         constexpr unsigned kRoadblockUnits = 3; // the plan uses only as many as fit the road without touching
+        std::map<std::string, std::shared_ptr<Car>> patterns; // each model read once; agents make their own copies
+        std::vector<unsigned> trapRows;
         for (unsigned i = 0; i < kPatrols + kRoadblockUnits; ++i) {
             bool const roadblock = i >= kPatrols;
             std::shared_ptr<Car> car;
             for (std::size_t attempt = 0; attempt < models.size() && !car; ++attempt) {
-                auto const &id = attempt == 0 ? models[i % 8] : models[(8 + attempt - 1) % models.size()];
+                bool const own = attempt == 0 && !discModels.empty() && fs::is_regular_file(disc / (discModels[i % 8] + ".geo"), ec);
+                auto const &id = own ? discModels[i % 8] : attempt == 0 ? models[i % 8] : models[(8 + attempt - 1) % models.size()];
                 try {
-                    auto candidate = CarLoader::LoadCar(NFSVersion::NFS_3, id);
+                    auto &loaded = patterns[id];
+                    if (!loaded) loaded = CarLoader::LoadCar(own ? NFSVersion::NFS_3_PS1 : NFSVersion::NFS_3, id);
+                    auto candidate = loaded;
                     auto const &size = candidate->assetData.metadata.nfs3ModelHalfSize;
                     auto const body = NFS3::PrepareBody(candidate->assetData.physicsData.mass, {size.x, size.y, size.z});
                     (void)NFS3::ParametersFromCarp(candidate->assetData.physicsData, NFS3::Transmission::Automatic, body.inverseYawInertia);
@@ -272,6 +287,30 @@ namespace OpenNFS {
                 cop->Retire(); // until the race starts
                 ++roadblockUnits;
             }
+            // Every third patrol waits in one of the original speed traps instead, the nearest to its share of the lap.
+            if (auto const *simulation = cop->vehicle->GetNFS3Simulation();
+                policeScript && !roadblock && i % 3 == 2 && !Config::get().race.OnPoliceDuty() && simulation && simulation->Roads().size() == road.size()) {
+                PoliceScript::Trap const *best{};
+                unsigned nearest = unsigned(road.size()) / (kPatrols + 1);
+                for (auto const &trap : policeScript->traps) {
+                    if (trap.row >= road.size() || !trap.direction || trap.row < 40) continue; // side-on ones cannot pull out here yet
+                    unsigned const apart = trap.row > row ? trap.row - row : row - trap.row;
+                    if (apart >= nearest || glm::distance(trap.position, glm::vec3(road[trap.row].position)) > 26.f) continue;
+                    if (std::ranges::any_of(trapRows, [&](unsigned other) { return std::max(other, trap.row) - std::min(other, trap.row) < 30; })) continue;
+                    if (!ClearForCar(simulation->Roads(), trap.row, trap.position, trap.facing, 12.f)) continue;
+                    best = &trap;
+                    nearest = apart;
+                }
+                if (best) {
+                    glm::vec3 const spot = best->position + glm::vec3(0, .4f, 0), facing = glm::normalize(best->facing);
+                    cop->PlaceOnRoad(spot, glm::quat{glm::conjugate(glm::toQuat(glm::lookAt(spot, spot - facing, road[best->row].normal)))}, best->row);
+                    cop->MakePolice(best->direction < 0);
+                    cop->Retire();
+                    cop->trap = true;
+                    trapRows.push_back(best->row);
+                    LOG(INFO) << "Speed trap at road row " << best->row << (best->direction < 0 ? ", facing the race" : ", facing with the race");
+                }
+            }
             LOG(INFO) << (roadblock ? "Roadblock unit " : "Police patrol ") << i + 1 << ": " << car->assetData.id << " at road row " << row
                       << " (track " << m_currentTrack->Assets().name << ", region " << family << ")";
             racers.emplace_back(cop);
@@ -295,17 +334,27 @@ namespace OpenNFS {
         auto const *fixed = std::getenv("ONFS_TRAFFIC_SEED"); // for measurements
         std::mt19937 random{fixed ? unsigned(std::atoi(fixed)) : std::random_device{}()};
         std::size_t const offset = random();
-        std::map<int, std::shared_ptr<Car>> models; // each kept as a pattern for the agents' own copies
+        // PS1 tracks have the PS1 game's own everyday cars.
+        static constexpr std::string_view discTown[]{"ztaxi", "zbmw5", "zcbus", "zvolw", "zton1", "zmerc", "zvan", "zquat", "ztaxi", "zmiat", "zton2", "ztbus", "zford", "zsbus"};
+        static constexpr std::string_view discHills[]{"zjeep", "zarmy", "zpkup", "zland", "zcuda", "zcomc", "zvolw", "zton2", "zquat", "zsate", "zvan", "zford", "zsbus", "zbmw5"};
+        bool const ps1 = track.nfsVersion == NFSVersion::NFS_3_PS1 && std::filesystem::is_regular_file(std::filesystem::path(RESOURCE_PATH) / "NFS_3_PS1/ztaxi.geo");
+        std::span<std::string_view const> const discKinds = kinds.data() == town ? std::span<std::string_view const>(discTown) : std::span<std::string_view const>(discHills);
+        std::size_t const choices = ps1 ? discKinds.size() : kinds.size();
+        std::map<std::string, std::shared_ptr<Car>> models; // each kept as a pattern for the agents' own copies
         for (unsigned i = 0; i < count; ++i) {
             std::shared_ptr<Car> car;
-            for (std::size_t attempt = 0; attempt < kinds.size() && !car; ++attempt) {
-                int const kind = kinds[(offset + i + attempt) % kinds.size()];
-                char id[16];
-                std::snprintf(id, sizeof id, "traffic/%04d", kind);
-                auto &model = models[kind];
+            for (std::size_t attempt = 0; attempt < choices && !car; ++attempt) {
+                std::string id;
+                if (ps1) id = discKinds[(offset + i + attempt) % choices];
+                else {
+                    char number[16];
+                    std::snprintf(number, sizeof number, "traffic/%04d", kinds[(offset + i + attempt) % choices]);
+                    id = number;
+                }
+                auto &model = models[id];
                 try {
                     if (!model) {
-                        auto candidate = CarLoader::LoadCar(NFSVersion::NFS_3, id);
+                        auto candidate = CarLoader::LoadCar(ps1 ? NFSVersion::NFS_3_PS1 : NFSVersion::NFS_3, id);
                         auto const &size = candidate->assetData.metadata.nfs3ModelHalfSize;
                         auto const body = NFS3::PrepareBody(candidate->assetData.physicsData.mass, {size.x, size.y, size.z});
                         (void)NFS3::ParametersFromCarp(candidate->assetData.physicsData, NFS3::Transmission::Automatic, body.inverseYawInertia);

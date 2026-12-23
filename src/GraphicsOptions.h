@@ -8,7 +8,7 @@ namespace OpenNFS {
     struct GraphicsOptions {
         int width{}, height{}, fps{60}, samples{}, anisotropy{8}, shadowSize{2048};
         bool fullscreen{}, vsync{}, crispHud{}, crispParticles{}, crispWorld{};
-        bool hdr{true};      // used only while Windows HDR is on
+        bool hdr{};          // an extra, off until asked for; also needs Windows HDR
         int hdrPeak{};       // nits of the brightest highlight; 0 uses what the screen reports to Windows
         int hdrPaperWhite{}; // nits of ordinary white; 0 follows Windows' SDR brightness slider
         int hdrBlack{};      // -10 to 10: darker or lighter shadows; 0 leaves them as drawn

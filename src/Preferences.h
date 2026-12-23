@@ -55,7 +55,7 @@ namespace OpenNFS::Preferences {
             {"shadowSize", settings.graphics.shadowSize},
             {"fullscreen", settings.graphics.fullscreen},
             {"vsync", settings.graphics.vsync},
-            {"hdr", settings.graphics.hdr},
+            {"hdrOutput", settings.graphics.hdr}, // "hdr" until build 51, when it was on by default
             {"hdrPeak", settings.graphics.hdrPeak},
             {"hdrBlack", settings.graphics.hdrBlack},
             {"hdrPaperWhite", settings.graphics.hdrPaperWhite},
@@ -109,7 +109,7 @@ namespace OpenNFS::Preferences {
         integer("shadowSize", settings.graphics.shadowSize, 0, 16384);
         boolean("fullscreen", settings.graphics.fullscreen);
         boolean("vsync", settings.graphics.vsync);
-        boolean("hdr", settings.graphics.hdr);
+        boolean("hdrOutput", settings.graphics.hdr);
         integer("hdrPeak", settings.graphics.hdrPeak, 0, 4000);
         integer("hdrBlack", settings.graphics.hdrBlack, -10, 10);
         integer("hdrPaperWhite", settings.graphics.hdrPaperWhite, 0, 500);
