@@ -274,6 +274,8 @@ namespace OpenNFS {
         if (glm::length(desired) < .01f) return false;
         desired = glm::normalize(desired);
         float const speed = std::abs(vehicle->GetSpeedKmHour());
+        // Signed along the nose: a car rolling to a stop after backing out, then pulling away, is gaining all the while.
+        float const onward = vehicle->GetSpeedKmHour();
 
         if (m_backingSeconds > 0.f) {
             m_backingSeconds -= dt;
@@ -281,9 +283,9 @@ namespace OpenNFS {
             // Back out for at least half a second, then stop once the nose points down the road again.
             if (m_backingSeconds <= 0.f || (aligned && m_backingSeconds < BackingSeconds - .5f)) {
                 m_backingSeconds = 0.f;
-                m_pinnedSeconds = 0.f;
+                m_pinnedSeconds = m_stillSeconds = 0.f;
                 m_pinnedAnchor = position;
-                m_pinnedSpeed = speed;
+                m_pinnedSpeed = onward;
                 return false;
             }
             // Reversing swings the nose the opposite way to the steering, so steer away from the desired side.
@@ -309,21 +311,32 @@ namespace OpenNFS {
                                          (glm::length(m_chaseVelocity) < 3.f && glm::distance(position, *m_chase) < 40.f)));
         // A car still gathering speed (a slow launch in first gear creeps at 3-4 km/h) is not pinned either:
         // against a wall the speed stays flat.
-        if (holding || speed > PinnedKmh || speed > m_pinnedSpeed + 1.f || glm::distance(position, m_pinnedAnchor) > 1.5f) {
-            m_pinnedSeconds = 0.f;
+        if (holding || speed > PinnedKmh || glm::distance(position, m_pinnedAnchor) > 1.5f) {
+            m_pinnedSeconds = m_stillSeconds = 0.f;
             m_pinnedAnchor = position;
-            m_pinnedSpeed = speed;
-        } else
+            m_pinnedSpeed = onward;
+        } else if (onward > m_pinnedSpeed + 1.f) {
+            m_pinnedSeconds = 0.f;
+            m_stillSeconds += dt;
+            m_pinnedSpeed = onward;
+        } else {
             m_pinnedSeconds += dt;
+            m_stillSeconds += dt;
+            m_pinnedSpeed = std::min(m_pinnedSpeed, onward);
+        }
         if (glm::distance(position, m_backingAnchor) > 15.f) m_backingTries = 0; // got going again
-        if (m_pinnedSeconds < PinnedSeconds) return false;
-        m_pinnedSeconds = 0.f;
+        // Rocking against something for two seconds without getting anywhere counts too.
+        if (m_pinnedSeconds < PinnedSeconds && m_stillSeconds < 2.f) return false;
+        m_pinnedSeconds = m_stillSeconds = 0.f;
         if (m_backingTries >= 2) {
             // Still wedged after two tries: back onto the road at this row, facing its direction of travel.
             m_backingTries = 0;
             // Ten metres further along its direction of travel, past whatever held it and in a clear spot.
             if (!Unstick(10.f, _Others(), !(m_patrolReverse && !m_chase))) return false;
             m_recovery.Reset(Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin()));
+            m_pinnedSeconds = -1.f; // settling onto the road
+            m_pinnedAnchor = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
+            m_pinnedSpeed = 0.f;
             LOG(INFO) << (civilian ? "Traffic " : "Police ") << m_racerID << " wedged: put back on the road at row " << m_nearestVroadID;
             return false;
         }

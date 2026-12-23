@@ -358,11 +358,35 @@ namespace OpenNFS {
                 // braking only for what the front rangefinder sees, and steer straight at the aim.
                 bool const planValid = glm::dot(flat(roadAim - view.position), facing) > 1.f;
                 float const sightCap = view.clearance[FrontRay] < RangefinderNoHit ? std::sqrt(2 * BrakingAcceleration * clearance) : topSpeed;
+                // Facing against the race: the same road path and corner speeds, read the other way round. Such a cop used
+                // to aim straight at the car it was after, through the wall on the inside of any bend between them.
+                glm::vec3 againstAim = roadAim;
+                float againstCap = topSpeed;
+                if (!planValid) {
+                    int const n = int(count), step = glm::dot(flat(view.road[row].forward), facing) >= 0.f ? 1 : -1;
+                    auto wrap = [&](int at) { return std::size_t((at % n + n) % n); };
+                    float const reach = std::clamp(speed * .7f, 10.f, 35.f);
+                    float gone = 0.f;
+                    bool aimed = false;
+                    for (int i = 0; i < 80 && gone < 180.f; ++i) {
+                        auto const a = wrap(int(row) + i * step), b = wrap(int(row) + (i + 1) * step), c = wrap(int(row) + (i + 4) * step);
+                        gone += glm::length(flat(view.road[b].position - view.road[a].position));
+                        if (!aimed && gone >= reach) {
+                            againstAim = view.road[b].position + lineOffset(unsigned(b));
+                            aimed = true;
+                        }
+                        glm::vec3 const from = flat(view.road[b].forward), to = flat(view.road[c].forward);
+                        float const run = glm::length(flat(view.road[c].position - view.road[b].position));
+                        float const turn = std::acos(std::clamp(glm::dot(from, to) / std::max(glm::length(from) * glm::length(to), 1e-4f), -1.f, 1.f));
+                        float const bend = turn > .02f ? std::sqrt(14.f * run / turn) : topSpeed;
+                        againstCap = std::min(againstCap, std::sqrt(bend * bend + 2 * BrakingAcceleration * std::max(0.f, gone - 5.f)));
+                    }
+                }
                 // Police run the original's assisted grip (x1.41 lateral), worth ~1.19x the corner speed the
                 // planner assumes; use it so they stay with the car through sweepers.
                 // The further behind, the harder they corner: up to 1.5x beyond 100 m.
                 float const gripScale = view.assistedGrip ? 1.15f + .35f * PoliceStrength * std::clamp((range - 30.f) / 70.f, 0.f, 1.f) : 1.f;
-                float const roadCap = planValid ? desiredSpeed * gripScale : std::min(topSpeed, sightCap);
+                float const roadCap = planValid ? desiredSpeed * gripScale : std::min(againstCap, sightCap);
                 auto flatOut = [&] {
                     float cap = roadCap;
                     // Brutal at contact range: hit the car ~30 km/h faster than it is going.
@@ -409,8 +433,8 @@ namespace OpenNFS {
                     return false;
                 };
                 auto pursue = [&](glm::vec3 point, float gain) {
-                    bool const acrossBend = planValid && !lineClear(point);
-                    steerAt(acrossBend ? roadAim : point, acrossBend ? 1.f : gain);
+                    bool const acrossBend = !lineClear(point);
+                    steerAt(acrossBend ? againstAim : point, acrossBend ? 1.f : gain);
                     flatOut();
                 };
                 float const ahead = glm::dot(toCar, facing);
@@ -441,6 +465,13 @@ namespace OpenNFS {
                     controls.brakeAxis = std::clamp((speed - want) / 4.f, 0.f, .7f);
                     controls.accelerate = controls.brake = controls.handbrake = false;
                     if (want > speed && view.assistedGrip) { result.pursuitSpeed = want; result.pursuitGain = 5.f; }
+                } else if (!m_turnSign && ahead < -3.f && range < 300.f && speed > 13.f) {
+                    // Turning round starts with the brakes, straight along the road. Full lock at 100 km/h and more slid
+                    // the car sideways into the wall on the far side.
+                    steerAt(againstAim, 1.f);
+                    controls.throttleAxis = 0.f;
+                    controls.brakeAxis = 1.f;
+                    controls.accelerate = controls.brake = controls.handbrake = false;
                 } else if (m_turnSign || (ahead < -3.f && range < 300.f)) {
                     // Commit until facing the escape route. A moving target crossing
                     // the rear axle must not reverse full lock halfway through.
@@ -528,8 +559,8 @@ namespace OpenNFS {
                     // Closing from behind: full plan speed, cutting straight at the car only where the road
                     // between is straight enough (pursue checks).
                     pursue(*view.chaseTarget + targetVelocity * .4f, 1.2f);
-                } else if (planValid) {
-                    steerAt(roadAim, 1.f);
+                } else {
+                    steerAt(againstAim, 1.f);
                     flatOut();
                 }
                 // ONFS_CHASE_DEBUG=1: about once a second per chasing cop, range, speeds and pedals.

@@ -555,3 +555,13 @@ Handoff notes for GPT on the rival AI as it stands:
 - Every third patrol waits in an original trap (`CarAgent::trap`) until a racer is about 1.6 s away. Roadblocks take the next original spot within 900 m, else `RoadblockRow`.
 - **HDR is off by default** (preference key is now `hdrOutput`; the old `hdr` is ignored).
 - Over 57 sessions: stops per minute 1.31 -> 1.25, idle 2.6 -> 2.7 s without waiting traps, put back on the road 66 -> 71.
+
+## Build 53 (Claude): police that stay out of the walls
+
+- **False "pinned" alarms** (`RacerAgent::_PoliceUnstick`): the check used unsigned speed, so a cop rolling to a stop after backing out counted as stuck again and, after two
+  of those, was put back on the road. It now follows signed speed. Cops put back over 57 chase sessions: 71 -> 10 with the changes below.
+- **U-turns** (`DriverPolicy.h`, pursuit branch): full lock went on at whatever speed the cop was doing. Now it brakes straight to 13 m/s first.
+- **Cops facing against the race** had no road path and aimed straight at the car through the inside of bends. They now read the road path and corner speeds in their own direction.
+- **Patrol starts** are moved to the next clear place if something stands in front of them (Empire City row 1086: nose against a pillar, every race).
+- Same 57 sessions: into walls while chasing 133 -> 32, rolled cars 18 -> 10, stops per minute 1.22 -> 1.20. The chase probe prints `Wall:` lines now.
+- Open: PS1 04b row 1588, one patrol still hits a wall every race.

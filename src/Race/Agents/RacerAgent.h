@@ -56,7 +56,7 @@ namespace OpenNFS {
         // swinging its nose back toward the road (or its target), and is put back on the road after two
         // failed tries. Returns true while it is backing out (it owns the controls then).
         bool _PoliceUnstick(float seconds);
-        float m_pinnedSeconds{}, m_backingSeconds{}, m_pinnedSpeed{};
+        float m_pinnedSeconds{}, m_stillSeconds{}, m_backingSeconds{}, m_pinnedSpeed{};
         unsigned m_backingTries{};
         glm::vec3 m_pinnedAnchor{}, m_backingAnchor{};
 

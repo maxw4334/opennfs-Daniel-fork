@@ -282,6 +282,15 @@ namespace OpenNFS {
             glm::vec3 const heading = reverse ? -point.forward : point.forward;
             glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - heading, point.normal)))};
             cop->PlaceOnRoad(position, orientation, row);
+            // Empire City: one started with its nose against a pillar, every race. Move such a car along to an open place.
+            if (auto const *simulation = cop->vehicle->GetNFS3Simulation(); simulation && simulation->Roads().size() == road.size() &&
+                !ClearForCar(simulation->Roads(), row, position, heading, 20.f))
+                if (auto const spot = FindRespawn(road, simulation->Roads(), row, 0.f, {}, !reverse)) {
+                    auto const &there = road[spot->row];
+                    glm::vec3 const way = reverse ? -there.forward : there.forward;
+                    cop->PlaceOnRoad(spot->position, glm::quat{glm::conjugate(glm::toQuat(glm::lookAt(spot->position, spot->position - way, there.normal)))}, spot->row);
+                    LOG(INFO) << "Patrol moved from row " << row << " to a clear start at row " << spot->row;
+                }
             cop->MakePolice(reverse);
             if (roadblock) {
                 cop->Retire(); // until the race starts

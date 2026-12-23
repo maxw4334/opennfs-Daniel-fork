@@ -28,7 +28,7 @@ namespace OpenNFS::Tools {
         float idle{}, stuck{}, chasing{}, longest{};
         std::vector<float> still, since;
         std::vector<char> waited;
-        std::vector<float> sprung;
+        std::vector<float> sprung, pace;
         void Watch(RaceSession const &session) {
             auto const &targets = session.PoliceTargets();
             std::size_t const first = session.Competitors();
@@ -37,6 +37,15 @@ namespace OpenNFS::Tools {
             since.resize(targets.size());
             for (std::size_t c = 0; c < targets.size() && first + c < session.Racers().size(); ++c) {
                 auto const &cop = *session.Racers()[first + c]->vehicle;
+                // Cops driving into walls and pillars: a sudden loss of 30 km/h with no other car near.
+                pace.resize(targets.size());
+                float const now = std::abs(cop.GetSpeedKmHour());
+                if (pace[c] - now > 30.f && !session.OnRoadblock(first + c)) {
+                    bool alone = true;
+                    for (std::size_t r = 0; r < session.Racers().size(); ++r) alone &= r == first + c || glm::distance(session.Racers()[r]->vehicle->carBodyModel.position, cop.carBodyModel.position) > 7.f;
+                    if (alone) std::printf("\nWall: car %zu row %u, %.0f to %.0f km/h, %s\n", first + c, session.Racers()[first + c]->RoadRow(), pace[c], now, targets[c] >= 0 ? "chasing" : "patrol");
+                }
+                pace[c] = now;
                 // A speed trap that springs must be moving and after somebody a few seconds later.
                 waited.resize(targets.size());
                 sprung.resize(targets.size(), -1.f);

@@ -28,6 +28,10 @@ int main() {
         cop.clearance[18] = 1;
         cop.chaseTarget = glm::vec3(2,0,-12);
         cop.assistedGrip = true;
+        // Turning round starts with the brakes, still pointing along the road: full lock at this speed slid it into walls.
+        auto const slowing = police.Decide(cop);
+        CHECK(*slowing.controls.brakeAxis > .9f && std::abs(*slowing.controls.steeringAngle) < .1f && std::abs(slowing.yawRate) < .3f);
+        cop.speedKmh = 40;
         auto const round = police.Decide(cop);
         auto const &turn = round.controls;
         // Full lock and the steering help the same way, never the handbrake (it slid them into walls).
