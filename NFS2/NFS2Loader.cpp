@@ -15,17 +15,32 @@
 #include <array>
 
 namespace LibOpenNFS::NFS2 {
+    namespace {
+        // NFS III PS1 police, traffic and hidden cars have only the parts drawn during a race: body panels in 22-24 and
+        // 26 (light bars, bumpers), all wheels as flat pictures in 25.
+        constexpr unsigned CompactBody = 23, CompactWheels = 25;
+        constexpr bool CompactPanel(unsigned part) { return part == 22 || part == 23 || part == 24 || part == 26; }
+        template <typename Platform> bool IsCompactCar(GeoFile<Platform> const &geo) {
+            if constexpr (!std::is_same_v<Platform, PS1>) return false;
+            else
+                return geo.blocks.size() > CompactWheels && geo.blocks[1].polygons.empty() && !geo.blocks[CompactBody].polygons.empty() &&
+                       !geo.blocks[CompactWheels].polygons.empty();
+        }
+    } // namespace
+
     template <typename Platform> bool Loader<Platform>::IsDriveableCar(std::string const &basePath) {
         GeoFile<Platform> geo;
         if (!LoadCarGeometry(basePath, geo))
             return false;
         constexpr unsigned wheel = std::is_same_v<Platform, PS1> ? 14 : 12;
+        bool const textured = std::filesystem::is_regular_file(basePath + ".qfs") || std::filesystem::is_regular_file(basePath + ".psh");
+        if (IsCompactCar(geo)) return textured;
         if (geo.blocks.size() <= wheel + 7 || !geo.blocks[1].header.nPolygons)
             return false;
         for (unsigned i = wheel; i < wheel + 8; i += 2)
             if (!geo.blocks[i].header.nPolygons && !geo.blocks[i + 1].header.nPolygons)
                 return false;
-        return std::filesystem::is_regular_file(basePath + ".qfs") || std::filesystem::is_regular_file(basePath + ".psh");
+        return textured;
     }
 
     template <typename Platform>
@@ -61,7 +76,8 @@ namespace LibOpenNFS::NFS2 {
             // Keep the original vertices, but allow rims through the shallow
             // overlapping body panels when using a depth-buffered renderer.
             constexpr float WheelOverlayDepthMetres = .08f;
-            carData.wheelDepthBiasMetres = WheelOverlayDepthMetres;
+            // Compact cars have the visible wheels painted on their sides, and only the dark tyres behind as parts.
+            carData.wheelDepthBiasMetres = IsCompactCar(geoFile) ? 0.f : WheelOverlayDepthMetres;
         }
         carData.name = carName;
         carData.paintAlphaCodes = {PrimaryPaintAlpha, SecondaryPaintAlpha, -1, -1};
@@ -195,10 +211,13 @@ namespace LibOpenNFS::NFS2 {
             maxWidth = std::max(maxWidth, texture.width);
             maxHeight = std::max(maxHeight, texture.height);
         }
+        bool const compact = IsCompactCar(geoFile);
         for (auto const &block : geoFile.blocks) {
-            if (block.partIdx >= firstWheel + 8)
+            if (compact ? !CompactPanel(block.partIdx) : block.partIdx >= firstWheel + 8) {
+                if (compact) continue;
                 break; // Render the highest-detail model only.
-            unsigned const group = block.partIdx < firstWheel ? 0 : 1 + (block.partIdx - firstWheel) / 2;
+            }
+            unsigned const group = compact || block.partIdx < firstWheel ? 0 : 1 + (block.partIdx - firstWheel) / 2;
             auto &mesh = meshes[group];
             auto const origin = glm::vec3(block.header.position) * PositionMetres;
             for (auto const &polygon : block.polygons) {
@@ -276,6 +295,98 @@ namespace LibOpenNFS::NFS2 {
                         mesh.normals.push_back(vertexNormal);
                         mesh.uvs.push_back(uv[corners[triangle + j]]);
                         mesh.textures.push_back(textureId);
+                    }
+                }
+            }
+        }
+        if constexpr (std::is_same_v<Platform, PS1>) {
+            if (compact) {
+                // Each wheel is a picture of the dark tyre behind the one painted on the bodywork, plus one of its tread
+                // seen from the front. Those only work for a wheel that never turns: make a disc and a tyre wall.
+                struct Side { float x{}, y{}, z{}, radius{}, inner{}, outer{}; bool half{}; unsigned texture{}; glm::vec2 origin{}, alongZ{}, alongY{}; };
+                std::vector<Side> sides;
+                auto const &block = geoFile.blocks[CompactWheels];
+                auto const origin = glm::vec3(block.header.position) * PositionMetres;
+                auto corner = [&](auto const &polygon, unsigned k) { return glm::vec3(block.vertices[polygon.vertex_idx[k]]) * VertexMetres + origin; };
+                auto bounds = [&](auto const &polygon) {
+                    std::pair<glm::vec3, glm::vec3> box{corner(polygon, 0), corner(polygon, 0)};
+                    for (unsigned k = 1; k < 4; ++k) box = {glm::min(box.first, corner(polygon, k)), glm::max(box.second, corner(polygon, k))};
+                    return box;
+                };
+                for (auto const &polygon : block.polygons) {
+                    auto const [low, high] = bounds(polygon);
+                    if (high.x - low.x > .02f || high.z - low.z < .05f) continue; // the tread
+                    Side side;
+                    side.x = low.x;
+                    side.z = (low.z + high.z) * .5f;
+                    side.radius = (high.z - low.z) * .5f;
+                    // Traffic cars have only the part below the wheel arch.
+                    side.half = high.y - low.y < side.radius * 1.5f;
+                    side.y = side.half ? low.y + side.radius : (low.y + high.y) * .5f;
+                    side.inner = std::abs(side.x);
+                    side.outer = side.inner + .18f;
+                    auto const found = textureIds.find(std::string(polygon.texName, 4));
+                    side.texture = found == textureIds.end() ? 0 : found->second;
+                    auto const &texture = textures.at(side.texture);
+                    float const u0 = .5f / maxWidth, v0 = .5f / maxHeight;
+                    float const u1 = (texture.width - .5f) / maxWidth, v1 = (texture.height - .5f) / maxHeight;
+                    std::array<glm::vec2, 4> uv{{{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}}};
+                    if (polygon.type & 2)
+                        for (auto &point : uv) point.y = v0 + v1 - point.y;
+                    // Picture coordinates as a function of place, from three corners.
+                    auto const a = corner(polygon, 0), b = corner(polygon, 1) - a, c = corner(polygon, 3) - a;
+                    float const area = b.z * c.y - b.y * c.z;
+                    if (std::abs(area) < 1e-8f) continue;
+                    glm::vec2 const du = uv[1] - uv[0], dv = uv[3] - uv[0];
+                    side.alongZ = (du * c.y - dv * b.y) / area;
+                    side.alongY = (dv * b.z - du * c.z) / area;
+                    side.origin = uv[0] + side.alongZ * (side.z - a.z) + side.alongY * (side.y - a.y);
+                    sides.push_back(side);
+                }
+                for (auto const &polygon : block.polygons) {
+                    auto const [low, high] = bounds(polygon);
+                    if (high.x - low.x <= .02f) continue;
+                    for (auto &side : sides)
+                        if ((side.x > 0) == (low.x + high.x > 0) && std::abs(side.z - (low.z + high.z) * .5f) < side.radius) {
+                            side.inner = std::min(std::abs(low.x), std::abs(high.x));
+                            side.outer = std::max(std::abs(low.x), std::abs(high.x));
+                        }
+                }
+                for (auto const &side : sides) {
+                    float front = side.z, rear = side.z;
+                    for (auto const &other : sides)
+                        if ((other.x > 0) == (side.x > 0)) { front = std::max(front, other.z); rear = std::min(rear, other.z); }
+                    // A bus's middle axle stays part of the body.
+                    unsigned const group = side.z == front ? (side.x > 0 ? 1 : 2) : side.z == rear ? (side.x > 0 ? 3 : 4) : 0;
+                    auto &mesh = meshes[group];
+                    float const sign = side.x > 0 ? 1.f : -1.f;
+                    auto triangle = [&](std::array<glm::vec3, 3> p, std::array<glm::vec2, 3> uv, glm::vec3 outward) {
+                        auto normal = glm::normalize(glm::cross(p[1] - p[0], p[2] - p[0]));
+                        if (glm::dot(normal, outward) < 0) { std::swap(p[1], p[2]); std::swap(uv[1], uv[2]); normal = -normal; }
+                        for (unsigned j = 0; j < 3; ++j) {
+                            mesh.indices.push_back(static_cast<uint32_t>(mesh.vertices.size()));
+                            mesh.vertices.push_back(p[j]);
+                            mesh.normals.push_back({0, -1, 0}); // rubber: no shine
+                            mesh.uvs.push_back(uv[j]);
+                            mesh.textures.push_back(side.texture);
+                        }
+                    };
+                    constexpr unsigned Segments = 14;
+                    // Closed on the inside only: the painted wheel is seen through the open outer side.
+                    glm::vec3 const hub{sign * side.inner, side.y, side.z};
+                    for (unsigned i = 0; i < Segments; ++i) {
+                        auto spoke = [&](unsigned k) { float const angle = 6.2831853f * float(k) / Segments; return glm::vec2(std::cos(angle), std::sin(angle)) * side.radius; };
+                        glm::vec2 const a = spoke(i), b = spoke(i + 1);
+                        glm::vec3 const p{hub.x, side.y + a.y, side.z + a.x}, q{hub.x, side.y + b.y, side.z + b.x};
+                        // Both corners of a segment lie in one half of the wheel, so a half picture never folds over.
+                        float const half = side.half && i < Segments / 2 ? -1.f : 1.f;
+                        auto place = [&](glm::vec2 offset) { return side.origin + (side.alongZ * offset.x + side.alongY * offset.y) * half; };
+                        triangle({hub, p, q}, {place({}), place(a * .96f), place(b * .96f)}, {sign, 0, 0});
+                        glm::vec3 const depth{sign * (side.outer - side.inner), 0, 0};
+                        glm::vec3 const outward{0, a.y + b.y, a.x + b.x};
+                        auto const rubber = place(a * .93f), beside = place(b * .93f);
+                        triangle({p, p + depth, q}, {rubber, rubber, beside}, outward);
+                        triangle({q, p + depth, q + depth}, {beside, rubber, beside}, outward);
                     }
                 }
             }
