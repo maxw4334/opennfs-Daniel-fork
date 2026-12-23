@@ -26,6 +26,8 @@ namespace OpenNFS {
         // Hot Pursuit: a police car parks until the race director sets a chase target, then drives
         // the road toward it and goes straight for it at close range.
         void MakePolice(bool reverse = false);
+        // Ordinary traffic: keeps to its lane at this speed (m/s), with the race or against it.
+        void MakeTraffic(bool reverse, float cruise);
         [[nodiscard]] bool Police() const { return m_police; }
         // role: 0 aggressor (rear corner), 1 blocker (nose), 2+ flank; -1 tail only (rivals).
         void SetChase(std::optional<glm::vec3> target, glm::vec3 velocity = {}, int role = 0);
@@ -67,6 +69,8 @@ namespace OpenNFS {
         bool m_police{}, m_retired{}, m_patrolReverse{};
         std::optional<glm::vec3> m_chase, m_giveWay;
         bool m_holdStop{};
+        float m_cruise{75.f / 3.6f};
+        float m_waiting{};        // seconds behind something that does not move
         int m_patrolRow{-1};      // row the patrol lane was last chosen for
         float m_patrolShift{};    // metres off the usual lane, to pass pillars and islands
         glm::vec3 m_chaseVelocity{};

@@ -530,3 +530,16 @@ Handoff notes for GPT on the rival AI as it stands:
 - **Watchdog** (`Util/Watchdog.h`): ends the game above 6 GB, when frozen and still growing, or when closing takes over 10 s, and writes
   `bin/freeze-report.txt` with the main thread's call stack (module + offset; `addr2line` on the same exe). Call `Beat` from any new long loop.
   On Windows the process leaves through `TerminateProcess` once settings and log are written.
+
+## Build 51 (Claude): everyday traffic
+
+- `RacerManager::_SpawnTraffic` puts NFS III's own traffic cars (`carmodel/traffic/0000-0016`) round the lap, half each way: one per 900 m
+  (light) or 450 m (heavy, 18 at most). Setting `race.traffic` 0/1/2, menu row "Traffic", default light. NFS III physics only, PC models also on PS1 tracks.
+- They are `RacerAgent`s with `civilian` set, at the **end** of `racers`. Police are `[competitors, PoliceEnd())`: never use `racers.size()` for that.
+  They drive with `_Patrol`, which now also queues behind slower cars and goes round stopped ones (police patrols too).
+- **Rival AI, your side, please read**: `RaceContact` has `velocity`, `row` and `halfWidth` (above 0 only for civilians). `DriverPolicy` takes civilians
+  out before `ChooseRaceLine` and gives them to `PassCivilians` (`Agents/CivilianTraffic.h`), which works out where both cars will be when they meet:
+  the racing line weaves, a lane change takes about two look-ahead distances, and in fast bends a car runs wide of its aim (`m_drift`). Nothing changes without traffic.
+- Five rivals, nine PC tracks, 100 s, sudden losses of over 12 km/h: 41 without traffic, about 60 light, about 100 heavy; distance 3% and 5% less.
+- A chasing cop that ran into something now backs out toward the open road, not toward the car behind the obstacle: put back on the road 83 -> 66 times over 57 sessions.
+- Probe: `ONFS_TRAFFIC=1|2`, `ONFS_TRAFFIC_SEED=n`, `ONFS_RACE=1` (chase-session as a plain race, prints rival pace and crashes), `ONFS_TRAFFIC_MOMENTS=1`.

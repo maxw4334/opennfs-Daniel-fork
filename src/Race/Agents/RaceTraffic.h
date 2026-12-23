@@ -8,6 +8,11 @@ namespace OpenNFS {
     struct RaceContact {
         glm::vec3 position;
         float speed; // m/s
+        // Filled in where the driver may need more than the two above.
+        glm::vec3 velocity{};
+        unsigned row{};
+        float halfWidth{};      // 0: a racer or police car
+        [[nodiscard]] bool Civilian() const { return halfWidth > 0.f; }
     };
 
     struct RaceLine {

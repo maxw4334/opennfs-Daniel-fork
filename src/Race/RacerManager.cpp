@@ -11,6 +11,9 @@
 #include "OpponentRoster.h"
 #include "../Audio/NFS3/PursuitSpeech.h"
 #include "StartingGrid.h"
+#include "RespawnSpot.h"
+#include <random>
+#include <span>
 #include <map>
 #include <optional>
 #include <filesystem>
@@ -32,6 +35,7 @@ namespace OpenNFS {
         this->_PlaceStartingGrid();
         competitors = racers.size();
         if (Config::get().race.hotPursuit && playerAgent->vehicle->GetNFS3Simulation()) this->_SpawnPolice(physicsManager);
+        if (Config::get().race.traffic && playerAgent->vehicle->GetNFS3Simulation()) this->_SpawnTraffic(physicsManager);
         if (playerAgent->vehicle->GetNFS3Simulation()) {
             physicsManager.SetNFS3ControlTick([this] {
                 if (!m_simulationEnabled) return;
@@ -43,7 +47,8 @@ namespace OpenNFS {
                             if (other == racer) continue;
                             auto &car = *other->vehicle;
                             auto const &pos = car.GetVehicleRigidBody()->getWorldTransform().getOrigin();
-                            driver.traffic.push_back({{pos.x(), pos.y(), pos.z()}, car.GetSpeedKmHour() / 3.6f});
+                            driver.traffic.push_back({{pos.x(), pos.y(), pos.z()}, car.GetSpeedKmHour() / 3.6f, car.GetWorldVelocity(), other->RoadRow(),
+                                                      other->civilian ? std::max(.8f, car.assetData.metadata.nfs3ModelHalfSize.x) : 0.f});
                         }
                         driver.Simulate();
                     }
@@ -271,6 +276,75 @@ namespace OpenNFS {
                       << " (track " << m_currentTrack->Assets().name << ", region " << family << ")";
             racers.emplace_back(cop);
         }
+    }
+
+    // Everyday cars all round the lap, each in its own lane, half of them coming the other way. They stay on the road
+    // for the whole race rather than appearing and vanishing near the player.
+    void RacerManager::_SpawnTraffic(PhysicsManager &physicsManager) {
+        auto const &road = m_currentTrack->Assets().virtualRoad;
+        if (road.size() < 100) return;
+        // NFS III's own: army truck, saloons, off-roaders, a box van, the school bus, a taxi. Which ones suit where:
+        // the bus and taxis in towns, trucks and off-roaders in the hills.
+        static constexpr int town[]{14, 1, 2, 13, 5, 16, 8, 11, 14, 10, 6, 9}, hills[]{3, 0, 6, 7, 15, 12, 16, 5, 1, 4, 11, 2};
+        auto const &track = m_currentTrack->Assets();
+        int const index = NFS3::ResolvePcTrack(track.tag, track.name); // Hometown, Atlantica, Aquatica and Empire City
+        std::span<int const> const kinds = index == 0 || index == 2 || index == 6 || index == 8 ? std::span<int const>(town) : std::span<int const>(hills);
+        double length = 0;
+        for (std::size_t r = 0; r < road.size(); ++r) length += glm::distance(road[r].position, road[(r + 1) % road.size()].position);
+        unsigned const count = std::clamp(unsigned(length / (Config::get().race.traffic > 1 ? 450. : 900.)), 4u, 18u);
+        auto const *fixed = std::getenv("ONFS_TRAFFIC_SEED"); // for measurements
+        std::mt19937 random{fixed ? unsigned(std::atoi(fixed)) : std::random_device{}()};
+        std::size_t const offset = random();
+        std::map<int, std::shared_ptr<Car>> models; // each kept as a pattern for the agents' own copies
+        for (unsigned i = 0; i < count; ++i) {
+            std::shared_ptr<Car> car;
+            for (std::size_t attempt = 0; attempt < kinds.size() && !car; ++attempt) {
+                int const kind = kinds[(offset + i + attempt) % kinds.size()];
+                char id[16];
+                std::snprintf(id, sizeof id, "traffic/%04d", kind);
+                auto &model = models[kind];
+                try {
+                    if (!model) {
+                        auto candidate = CarLoader::LoadCar(NFSVersion::NFS_3, id);
+                        auto const &size = candidate->assetData.metadata.nfs3ModelHalfSize;
+                        auto const body = NFS3::PrepareBody(candidate->assetData.physicsData.mass, {size.x, size.y, size.z});
+                        (void)NFS3::ParametersFromCarp(candidate->assetData.physicsData, NFS3::Transmission::Automatic, body.inverseYawInertia);
+                        model = candidate;
+                    }
+                    car = model;
+                } catch (std::exception const &error) { LOG(WARNING) << "Traffic car " << id << " unusable: " << error.what(); }
+            }
+            if (!car) return;
+            // Spread evenly, clear of the grid and of every car already out.
+            std::optional<unsigned> row;
+            for (unsigned step = 0; step < road.size() / count && !row; step += 5) {
+                unsigned const at = unsigned((road.size() * (i + .5)) / count + step) % unsigned(road.size());
+                if (std::ranges::none_of(racers, [&](auto const &other) {
+                        return glm::distance(other->vehicle->carBodyModel.position, glm::vec3(road[at].position)) < 120.f ||
+                               glm::distance(glm::vec3(road[other->RoadRow() % road.size()].position), glm::vec3(road[at].position)) < 60.f; })) row = at;
+            }
+            if (!row) continue;
+            bool const reverse = i % 2 == 1;
+            auto agent = std::make_shared<RacerAgent>(RacerData{"Traffic", car->assetData.id}, car, m_currentTrack, uint32_t(racers.size()));
+            if (auto const &colours = car->assetData.metadata.colours; !colours.empty()) agent->vehicle->SetColour(colours[random() % colours.size()]);
+            physicsManager.RegisterVehicle(agent->vehicle);
+            auto const &point = road[*row];
+            glm::vec3 right{point.right.x, 0, point.right.z};
+            right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
+            float const lane = std::min(3.5f, std::max(0.f, glm::length(reverse ? point.leftWall : point.rightWall) - 2.5f));
+            glm::vec3 position = point.position + point.drivingLineOffset + point.respawn + right * (reverse ? -lane : lane);
+            glm::vec3 const heading = reverse ? -point.forward : point.forward;
+            unsigned at = *row;
+            // A pillar or island in that lane: the nearest clear place along the road.
+            if (auto const *simulation = agent->vehicle->GetNFS3Simulation(); simulation && simulation->Roads().size() == road.size() &&
+                !ClearForCar(simulation->Roads(), at, position, heading, 15.f))
+                if (auto const spot = FindRespawn(road, simulation->Roads(), at, 5.f, {}, !reverse)) { position = spot->position; at = spot->row; }
+            agent->PlaceOnRoad(position, glm::quat{glm::conjugate(glm::toQuat(glm::lookAt(position, position - heading, point.normal)))}, at);
+            agent->MakeTraffic(reverse, (55.f + float(random() % 26)) / 3.6f);
+            racers.emplace_back(agent);
+            ++trafficCars;
+        }
+        LOG(INFO) << "Traffic: " << trafficCars << " cars over " << int(length) << " m";
     }
 
     void RacerManager::_PlaceStartingGrid() {

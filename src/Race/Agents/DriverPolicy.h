@@ -1,5 +1,6 @@
 #pragma once
 #include "../PoliceStrength.h"
+#include "CivilianTraffic.h"
 #include "RaceTraffic.h"
 #include "../../Physics/VehiclePhysics.h"
 #include <Entities/TrackVRoad.h>
@@ -159,29 +160,80 @@ namespace OpenNFS {
             if (view.driverId && glm::length(flat(segment)) > .01f) {
                 // Intersect wall margins through the steering horizon. Unknown
                 // widths leave the authored line untouched.
+                auto bounds = [&](unsigned i) -> std::optional<glm::vec2> {
+                    auto const &point = view.road[i];
+                    if (glm::length(flat(point.right)) < .1f) return std::nullopt;
+                    float bias = glm::dot(lineOffset(i), glm::normalize(flat(point.right)));
+                    glm::vec2 room{std::max(-4.f, std::min(0.f, 1.65f - glm::length(point.leftWall) - bias)),
+                                   std::min(4.f, std::max(0.f, glm::length(point.rightWall) - 1.65f - bias))};
+                    // Keep a pass on the same side of posts and closed lanes as the planned line.
+                    if ((rival || view.chaseTarget) && i < m_passBounds.size()) {
+                        room.x = std::max(room.x, m_passBounds[i].x);
+                        room.y = std::min(room.y, m_passBounds[i].y);
+                    }
+                    return room;
+                };
                 float low = -4.f, high = 4.f;
                 for (unsigned i = row;; i = (i + 1) % count) {
-                    auto const &point = view.road[i];
-                    if (glm::length(flat(point.right)) < .1f) {
+                    auto const room = bounds(i);
+                    if (!room) {
                         low = high = 0;
                         break;
                     }
-                    float bias = glm::dot(lineOffset(i), glm::normalize(flat(point.right)));
-                    low = std::max(low, std::min(0.f, 1.65f - glm::length(point.leftWall) - bias));
-                    high = std::min(high, std::max(0.f, glm::length(point.rightWall) - 1.65f - bias));
-                    // Keep a pass on the same side of posts and closed lanes as the planned line.
-                    if ((rival || view.chaseTarget) && i < m_passBounds.size()) {
-                        low = std::max(low, m_passBounds[i].x);
-                        high = std::min(high, m_passBounds[i].y);
-                    }
+                    low = std::max(low, room->x);
+                    high = std::min(high, room->y);
                     if (i == result.targetRow) break;
                 }
                 if (glm::length(flat(view.road[row].right)) > .1f) {
                     auto right = glm::normalize(flat(view.road[row].right));
-                    auto line = ChooseRaceLine(view.traffic, view.position, glm::normalize(flat(segment)), right,
+                    // Civilian cars are looked at on their own, further ahead and along the road.
+                    m_field.clear();
+                    m_civilians.clear();
+                    for (auto const &car : view.traffic) {
+                        if (!car.Civilian()) { m_field.push_back(car); continue; }
+                        int rows = int(car.row % count) - int(row);
+                        if (rows > int(count) / 2) rows -= int(count);
+                        if (rows < -int(count) / 2) rows += int(count);
+                        if (rows < -4 || rows > 60) continue;
+                        unsigned at = car.row % count;
+                        if (std::abs(car.position.y - view.road[at].position.y) > 5.f || glm::length(flat(view.road[at].right)) < .1f) continue;
+                        auto side = [&](unsigned i) { return glm::normalize(flat(view.road[i].right)); };
+                        auto length = [&](unsigned i) { return glm::distance(view.road[i].position, view.road[(i + 1) % count].position); };
+                        float ahead = 0;
+                        if (std::abs(rows) <= 3) ahead = glm::dot(flat(car.position - view.position), glm::normalize(flat(segment)));
+                        else
+                            for (int i = 0; i < std::abs(rows); ++i)
+                                ahead += rows > 0 ? length((row + unsigned(i)) % count) : -length((row + count - unsigned(i) - 1) % count);
+                        float const going = glm::dot(car.velocity, glm::normalize(flat(view.road[at].forward)));
+                        auto const seconds = SecondsToMeet(ahead, going, speed);
+                        if (!seconds || *seconds > 12.f) continue;
+                        // It keeps its place across the road until they meet, further on or nearer.
+                        float const place = glm::dot(flat(car.position - view.road[at].position - view.road[at].drivingLineOffset), side(at));
+                        float travel = going * *seconds;
+                        float const meet = ahead + travel;
+                        for (float step; travel > 0 && travel > (step = std::max(.5f, length(at))) * .5f; travel -= step) at = (at + 1) % count;
+                        for (float step; travel < 0 && -travel > (step = std::max(.5f, length((at + count - 1) % count))) * .5f; travel += step) at = (at + count - 1) % count;
+                        auto const room = bounds(at);
+                        if (!room) continue;
+                        CivilianAhead seen{ahead, place - glm::dot(lineOffset(at) - view.road[at].drivingLineOffset, side(at)), going, car.halfWidth};
+                        seen.low = room->x;
+                        seen.high = room->y;
+                        if (auto const nose = flat(forward); glm::length(nose) > .01f)
+                            seen.Settle(meet - 4.f, lookahead, glm::dot(view.position - origin, right),
+                                        std::clamp(glm::dot(glm::normalize(nose), right), -.7f, .7f), m_drift);
+                        m_civilians.push_back(seen);
+                    }
+                    auto line = ChooseRaceLine(m_field, view.position, glm::normalize(flat(segment)), right,
                                                glm::dot(view.position - origin, right), 1.35f * trait(5), low, high, speed,
                                                rival ? pace * (.85f + .15f * trait(3)) : 0.f);
+                    if (!m_civilians.empty()) {
+                        auto const pass = PassCivilians(m_civilians, glm::dot(view.position - origin, right), line.offset, low, high, speed);
+                        line = {pass.offset, std::min(line.speedLimit, pass.speedLimit)};
+                    }
                     result.targetPosition += right * line.offset;
+                    // How far off the chosen line the car really runs, allowing for the time a change of lane takes.
+                    m_aimed += (line.offset - m_aimed) * .06f;
+                    m_drift += (std::clamp(glm::dot(view.position - origin, right) - m_aimed, -8.f, 8.f) - m_drift) * .1f;
                     // Police in pursuit do not queue behind traffic.
                     if (!view.chaseTarget) trafficLimit = line.speedLimit;
                 }
@@ -687,6 +739,9 @@ namespace OpenNFS {
         std::vector<glm::vec2> m_passBounds;
         std::vector<glm::vec3> m_racingLine;
         std::vector<std::uint8_t> m_caution;
+        std::vector<RaceContact> m_field;          // the cars ChooseRaceLine deals with
+        float m_aimed{}, m_drift{};
+        std::vector<CivilianAhead> m_civilians;    // and those PassCivilians does
         float m_lastSpeed{};
         int m_turnSign{};
         float m_pitSeconds{}, m_pitRest{}, m_pitSide{};

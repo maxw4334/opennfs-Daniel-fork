@@ -71,7 +71,7 @@ namespace OpenNFS::Preferences {
             {"rearViewMirror", display.rearViewMirror}, {"legacyMinimap", display.legacyMinimap},
             {"debugOverlay", display.debugOverlay}, {"performanceOverlay", display.performance}, {"debugWindowLayout", settings.debugWindowLayout},
             {"raceWeather", race.raceWeather}, {"raceNight", race.raceNight},
-            {"preferOriginalPhysics", race.preferOriginalPhysics}, {"opponentCount", race.nRacers},
+            {"preferOriginalPhysics", race.preferOriginalPhysics}, {"opponentCount", race.nRacers}, {"traffic", race.traffic},
             {"opponentMode", int(race.opponents.mode)}, {"opponentCar", race.opponents.car}
         };
     }
@@ -136,6 +136,7 @@ namespace OpenNFS::Preferences {
         boolean("raceNight", race.raceNight);
         boolean("preferOriginalPhysics", race.preferOriginalPhysics);
         integer("opponentCount", race.nRacers, 0, 7);
+        integer("traffic", race.traffic, 0, 2);
         int opponents = int(race.opponents.mode);
         integer("opponentMode", opponents, 0, 3);
         race.opponents.mode = OpponentMode(opponents);

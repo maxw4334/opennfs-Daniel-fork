@@ -138,6 +138,12 @@ namespace OpenNFS {
                 int const choice = m_uiManager->GetSelection("difficulty");
                 Config::get().race.aiSkill = choice == 0 ? .3f : choice == 2 ? 1.f : .65f;
             }},
+            {"onTraffic", [this] {
+                auto setup = Config::get().race;
+                setup.ResolvePhysics(m_context.loadedAssets.carTag, m_context.loadedAssets.trackTag);
+                if (setup.physicsModel == PhysicsModel::NFS3_PC) Config::get().race.traffic = std::max(0, m_uiManager->GetSelection("traffic"));
+                RefreshSummary();
+            }},
             {"onOpponents", [this] { Config::get().race.nRacers = m_uiManager->GetSelection("opponents"); RefreshSummary(); }},
             {"onOpponentCars", [this] {
                 int const choice = m_uiManager->GetSelection("opponentCars");
@@ -336,6 +342,8 @@ namespace OpenNFS {
         std::vector<std::string> opponents;
         for (int i = 0; i < 8; ++i) opponents.push_back("Opponents: " + std::to_string(i));
         m_uiManager->SetOptions("opponents", std::move(opponents), Config::get().race.nRacers);
+        m_uiManager->SetOptions("traffic", policed ? std::vector<std::string>{"Traffic: Off", "Traffic: Light", "Traffic: Heavy"} : std::vector<std::string>{"Traffic: NFS III only"},
+                                policed ? Config::get().race.traffic : 0);
         m_uiManager->SetText("theme", m_context.classicMenu ? "Style: Classic" : "Style: Modern");
         m_uiManager->SetText("carName", carFound ? carName : "Select a car");
         m_uiManager->SetText("trackName", trackFound ? TrackMenuValue(selection.trackTag, selection.track, "name", selection.track) : "Select a track");

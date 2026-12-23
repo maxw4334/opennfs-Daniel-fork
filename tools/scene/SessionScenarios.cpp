@@ -63,13 +63,38 @@ namespace OpenNFS::Tools {
                 if (up < .17f || up > .7f) over[i] = up < .17f;
             }
         }
+        // Ordinary traffic: how much of its time it drives, and how often racers and police run into it.
+        float driving{}, halted{};
+        int hits{};
+        std::map<std::size_t, glm::vec3> before;
+        int frames{};
+        void Traffic(RaceSession const &session) {
+            ++frames;
+            for (std::size_t i = 0; i < session.Racers().size(); ++i) {
+                auto const &racer = *session.Racers()[i];
+                if (!racer.civilian) continue;
+                float const kmh = std::abs(racer.vehicle->GetSpeedKmHour());
+                (kmh > 8.f ? driving : halted) += 1.f / 60;
+                auto const now = racer.vehicle->GetWorldVelocity();
+                // Moments worth a picture (duty-session, ONFS_NO_DRAW=frame).
+                auto const &me = *session.Racers().front()->vehicle;
+                auto const to = racer.vehicle->carBodyModel.position - me.carBodyModel.position;
+                if (std::getenv("ONFS_TRAFFIC_MOMENTS") && glm::length(to) < 28.f && glm::length(to) > 12.f)
+                    std::printf("moment %d car %zu %s %.0f m\n", frames, i, racer.vehicle->assetData.id.c_str(), glm::dot(to, glm::normalize(me.GetWorldVelocity() + glm::vec3(1e-4f))));
+                if (before.contains(i) && glm::distance(glm::vec2(now.x, now.z), glm::vec2(before[i].x, before[i].z)) > 2.5f) ++hits;
+                before[i] = now;
+            }
+        }
         void Print() const {
+            if (driving + halted > 0) std::printf("\nTraffic: driving %.0f%% of %.0f s, hard knocks %d\n", 100 * driving / (driving + halted), driving + halted, hits);
             std::printf("\nPolice: chasing %.0f s, idle near a racer %.1f s (longest %.1f), stuck %.1f s\n", chasing, idle, longest, stuck);
             std::fflush(stdout);
         }
     };
 
     bool RunSessionScenario(SceneContext const &context, std::shared_ptr<Track> const &track) {
+        // ONFS_TRAFFIC: 1 light, 2 heavy; none by default, so sessions compare with earlier ones.
+        Config::get().race.traffic = std::getenv("ONFS_TRAFFIC") ? std::atoi(std::getenv("ONFS_TRAFFIC")) : 0;
         auto const &options = context.options;
         auto const &window = context.window;
         auto const &logger = context.logger;
@@ -228,6 +253,7 @@ namespace OpenNFS::Tools {
                 Renderer::NewFrame();
                 session.Update(1.f / 60);
                 police.Watch(session);
+                police.Traffic(session);
                 police.Rolls(session, frame / 60.f);
                 Renderer::EndFrame();
                 if (auto const *skipped = std::getenv("ONFS_NO_DRAW"); skipped && std::atoi(skipped) > 1 && frame == std::atoi(skipped) + 4) {
@@ -319,8 +345,13 @@ namespace OpenNFS::Tools {
         }
         if (!options.mode.empty() && options.mode == "chase-session") {
             // A whole Hot Pursuit with a good driver in the player's car who sees other cars and goes round them.
-            config.race.hotPursuit = true;
-            config.race.nRacers = 3;
+            // ONFS_RACE=1: an ordinary race with five rivals instead.
+            bool const plain = std::getenv("ONFS_RACE") != nullptr;
+            config.race.hotPursuit = !plain;
+            config.race.nRacers = plain ? 5 : 3;
+            std::vector<double> run(8);
+            int crashes = 0;
+            std::vector<float> was(8);
             config.race.automaticTransmission = true;
             auto car = CarLoader::LoadCar(carVersion, options.carName.c_str());
             AssetData assets{carVersion, options.carName.c_str(), version, options.trackName.c_str()};
@@ -348,7 +379,26 @@ namespace OpenNFS::Tools {
                 FrameTrace::Get().Mark("window and driver");
                 auto const began = std::chrono::steady_clock::now();
                 session.Update(1.f / 60);
+                for (std::size_t r = 1; r < session.Racers().size() && !session.Racers()[r]->civilian && !config.race.hotPursuit; ++r) {
+                    float const kmh = std::abs(session.Racers()[r]->vehicle->GetSpeedKmHour());
+                    run[r] += kmh / 3.6 / 60;
+                    crashes += was[r] - kmh > 12.f; // faster than brakes manage in a frame
+                    if (was[r] - kmh > 12.f) {
+                        float near = 1e9f, side = 0, going = 0;
+                        auto const &me = session.Racers()[r]->vehicle->carBodyModel.position;
+                        auto const v = session.Racers()[r]->vehicle->GetWorldVelocity();
+                        for (std::size_t o = 0; o < session.Racers().size(); ++o)
+                            if (auto const &other = *session.Racers()[o]; o != r && glm::distance(other.vehicle->carBodyModel.position, me) < near) {
+                                near = glm::distance(other.vehicle->carBodyModel.position, me);
+                                side = other.civilian;
+                                going = glm::dot(other.vehicle->GetWorldVelocity(), glm::normalize(v + glm::vec3(1e-4f)));
+                            }
+                        std::printf("\ncrash: rival %zu row %u %.0f -> %.0f km/h, nearest %s %.1f m going %.0f\n", r, session.Racers()[r]->RoadRow(), was[r], kmh, side ? "civilian" : "racer", near, going * 3.6f);
+                    }
+                    was[r] = kmh;
+                }
                 police.Watch(session);
+                police.Traffic(session);
                 police.Rolls(session, frame / 60.f);
                 times.push_back({std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count(), frame});
                 FrameTrace::Get().Mark("hud and rest");
@@ -377,6 +427,8 @@ namespace OpenNFS::Tools {
             for (std::size_t i = 0; i < std::min<std::size_t>(12, times.size()); ++i) std::cout << "  " << times[i].first << " at " << times[i].second / 60.f << " s";
             std::cout << std::endl;
             police.Print();
+            if (plain) std::cout << "Race: rivals " << int((run[1] + run[2] + run[3] + run[4] + run[5]) / 5) << " m each, slowest " << int(*std::min_element(run.begin() + 1, run.begin() + 6))
+                                 << " m, crashes " << crashes << std::endl;
             std::cout << "Chase: " << frame / 60 << " s, " << int(moved) << " m, tickets " << session.PursuitTickets() << (session.Arrested() ? " arrested" : "")
                       << ", jams " << jams << ", longest standstill " << longest << " s" << std::endl;
             return true;

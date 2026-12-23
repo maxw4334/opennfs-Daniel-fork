@@ -180,9 +180,9 @@ namespace OpenNFS {
     void RaceSession::_UpdatePursuit(float deltaTime) {
         auto &racers = m_racerManager.racers;
         std::size_t const first = m_racerManager.competitors;
-        if (!first || first >= racers.size()) return;
+        if (!first || first >= m_racerManager.PoliceEnd()) return;
         // Roadblock crews are police like the rest between roadblocks.
-        std::size_t const patrolEnd = racers.size();
+        std::size_t const patrolEnd = m_racerManager.PoliceEnd();
         if (m_duty || (!m_pursuit && Config::get().race.OnPoliceDuty() && first > 1)) {
             _UpdateDuty(deltaTime);
             return;
@@ -201,7 +201,7 @@ namespace OpenNFS {
             cars.push_back({racers[i]->vehicle->carBodyModel.position, std::abs(racers[i]->vehicle->GetSpeedKmHour())});
         std::vector<glm::vec3> cops;
         std::vector<bool> busy;
-        for (std::size_t i = first; i < racers.size(); ++i) {
+        for (std::size_t i = first; i < patrolEnd; ++i) {
             cops.push_back(racers[i]->vehicle->carBodyModel.position);
             busy.push_back(_OnRoadblock(i));
         }
@@ -420,8 +420,8 @@ namespace OpenNFS {
         std::vector<glm::vec2> sizes;
         // The crew cars first, then any patrol; never one that is on a racer.
         std::size_t const first = m_racerManager.competitors;
-        for (std::size_t back = 0; back < racers.size() - first && units.size() < available; ++back) {
-            std::size_t const k = racers.size() - 1 - back;
+        for (std::size_t back = 0; back < m_racerManager.PoliceEnd() - first && units.size() < available; ++back) {
+            std::size_t const k = m_racerManager.PoliceEnd() - 1 - back;
             if (k - first < m_policeTargets.size() && m_policeTargets[k - first] >= 0) continue;
             auto const at = racers[k]->vehicle->carBodyModel.position;
             if (glm::distance(at, player.carBodyModel.position) < 250.f ||
@@ -566,7 +566,7 @@ namespace OpenNFS {
 
     void RaceSession::_UpdateDuty(float deltaTime) {
         auto &racers = m_racerManager.racers;
-        std::size_t const first = m_racerManager.competitors, patrolEnd = racers.size();
+        std::size_t const first = m_racerManager.competitors, patrolEnd = m_racerManager.PoliceEnd();
         auto &own = *m_playerAgent->vehicle;
         if (!m_duty) {
             m_duty = std::make_unique<PoliceDuty>(first - 1);
@@ -586,7 +586,7 @@ namespace OpenNFS {
                                     i < m_flat.size() && m_flat[i].seconds > 0.f, m_results.racers.size() > i && m_results.racers[i].standing.finished});
         m_dutyUnits.clear();
         // A crew at a roadblock answers to it; otherwise its cars are patrols like the rest.
-        for (std::size_t i = first; i < racers.size(); ++i)
+        for (std::size_t i = first; i < patrolEnd; ++i)
             m_dutyUnits.push_back({racers[i]->vehicle->carBodyModel.position, _OnRoadblock(i) ? int(m_quarry) - 1 : -1});
         bool const pressed = m_inputManager.horn && !m_sirenHeld;
         m_sirenHeld = m_inputManager.horn;

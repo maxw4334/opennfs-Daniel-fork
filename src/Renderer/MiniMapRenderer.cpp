@@ -54,6 +54,7 @@ namespace OpenNFS {
         }
 
         for (auto &racer : racers) {
+            if (racer->civilian) continue;
             m_miniMapShader.loadColour(racer->vehicle->vehicleState.colour);
             auto racerMatrix{
                 glm::scale(rotationMat * racer->vehicle->carBodyModel.ModelMatrix, glm::vec3(kVehicleScale, kVehicleScale, kVehicleScale))};
@@ -116,6 +117,7 @@ namespace OpenNFS {
             draw.AddLine(a, b, IM_COL32(205, 205, 205, 230), 2 * uiScale);
         }
         for (auto const &racer : racers) {
+            if (racer->civilian) continue;
             auto const &car = *racer->vehicle;
             auto p = project({car.carBodyModel.position.x, car.carBodyModel.position.z});
             auto const colour = car.vehicleState.colour;
