@@ -1,4 +1,5 @@
 #include "MiniMapRenderer.h"
+#include "MapDirection.h"
 
 #include "../Config.h"
 #include <GL/glew.h>
@@ -105,16 +106,22 @@ namespace OpenNFS {
                                                 (size.y - 18 * uiScale) / std::max(1.f, m_mapMaximum.y - m_mapMinimum.y));
         auto project = [&](glm::vec2 point) {
             point -= centre;
-            if (local)
-                point = {glm::dot(point, glm::vec2(forward.y, -forward.x)), glm::dot(point, forward)};
+            point = local ? OnMap(point, forward) : OnMap(point);
             return ImVec2(origin.x + size.x * .5f + point.x * mapScale * m_zoom, origin.y + size.y * .5f - point.y * mapScale * m_zoom);
         };
         auto &draw = *ImGui::GetBackgroundDrawList();
         draw.PushClipRect(origin, {origin.x + size.x, origin.y + size.y}, true);
         for (std::size_t i = 0; i < m_outline.size(); ++i) {
             auto a = project(m_outline[i]), b = project(m_outline[(i + 1) % m_outline.size()]);
-            draw.AddLine(a, b, IM_COL32(0, 0, 0, 200), 5 * uiScale);
-            draw.AddLine(a, b, IM_COL32(205, 205, 205, 230), 2 * uiScale);
+            // The close-up fades out instead of being cut off at the edge of the screen.
+            float fade = 1.f;
+            if (local) {
+                glm::vec2 const out((a.x + b.x) * .5f - origin.x - size.x * .5f, (a.y + b.y) * .5f - origin.y - size.y * .5f);
+                fade = std::clamp((1.f - glm::length(out / glm::vec2(size.x * .5f, size.y * .5f))) * 4.f, 0.f, 1.f);
+            }
+            if (fade <= 0.f) continue;
+            draw.AddLine(a, b, IM_COL32(0, 0, 0, int(200 * fade)), 5 * uiScale);
+            draw.AddLine(a, b, IM_COL32(205, 205, 205, int(230 * fade)), 2 * uiScale);
         }
         for (auto const &racer : racers) {
             if (racer->civilian) continue;

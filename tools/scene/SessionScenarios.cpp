@@ -191,10 +191,14 @@ namespace OpenNFS::Tools {
             };
             unsigned maximumParticles = 0;
             for (int tick = 1; tick <= 640; ++tick) {
+                if (auto const *row = std::getenv("ONFS_LOOK_FROM"); row && tick == 40) {
+                    session.Player().ResetToVroad(std::atoi(row), 0); // one picture from elsewhere
+                    car->GetVehicleRigidBody()->activate(true);
+                } else if (row && tick == 65) return true;
                 frame();
                 maximumParticles = std::max(maximumParticles, session.ActiveParticleCount());
                 auto const position = car->GetVehicleRigidBody()->getWorldTransform().getOrigin();
-                if (tick < 512 && (position - initial).length() > .1f)
+                if (tick < 512 && !std::getenv("ONFS_LOOK_FROM") && (position - initial).length() > .1f)
                     throw std::runtime_error("Player moved away from grid before green");
                 if (tick == 128 || tick == 600) {
                     session.SetPaused(true);

@@ -583,3 +583,8 @@ Handoff notes for GPT on the rival AI as it stands:
   tunnel pillars, gate and overpass legs, the arch, lamps, one trunk. Pillars count as 5 m tall; ordinary posts keep the original rule (twice their radius).
 - **Rival AI, please note**: `RacerAgent` reports pillars 1.5 m wider than they are to `DriverPolicy`. With the true size all five rivals clipped the one on the inside of the bend at row 426.
 - Probe `pillars` (`RaceSceneProbe ps1 zzztr02b diab 3 day OUT pillars 3`) drives into every one of them; the two row 500 lines are the control with nothing there.
+
+## Build 56 (Claude): the map was mirrored
+
+- `Renderer/MapDirection.h`: both map views drew the world's x and z as they are, which mirrors every track left to right. The close-up also fades out at its edge now.
+- `ONFS_LOOK_FROM=row` with the `start-session` probe takes one full picture, HUD and map included, from any road row.
