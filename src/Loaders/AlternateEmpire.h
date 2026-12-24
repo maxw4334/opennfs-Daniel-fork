@@ -5,6 +5,7 @@
 #include <cmath>
 #include <glm/glm.hpp>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <tuple>
@@ -274,6 +275,10 @@ namespace OpenNFS::AlternateEmpire {
             if (row < 495 || row > Last + 4 || away > 90.f || middle.z > LakeSouth) continue;
             float bottom = Lake - 1.f;
             surface.Heights(middle.x, middle.z, [&](float h) { if (h < middle.y - 1.5f) bottom = std::max(bottom, h - .2f); });
+            // Not where the tunnel's grass roof ends above the road: that hung a wall across both lanes.
+            auto const &below = road[row];
+            float const across = glm::dot(middle - below.position, glm::normalize(below.right));
+            if (middle.y > below.position.y + 1.5f && across > -glm::length(below.leftWall) - 1.f && across < glm::length(below.rightWall) + 1.f) continue;
             float const tall = middle.y - bottom;
             if (tall < .3f) continue;
             int const layers = std::clamp(int(std::ceil(tall / 6.f)), 1, 12);
@@ -323,5 +328,97 @@ namespace OpenNFS::AlternateEmpire {
             ++done.narrowed;
         }
         return done;
+    }
+
+    // The upright things standing on the road (pillars, gate and overpass legs, the arch, lamps, trunks) as round posts for
+    // the physics: the unfinished track has none. Each object is cut at bumper height and its faces lined with posts just
+    // inside them.
+    struct Post { glm::vec3 at; float radius; };
+    using Outline = std::vector<std::pair<glm::vec2, glm::vec2>>;
+
+    inline bool Inside(Outline const &outline, glm::vec2 p) {
+        bool in = false;
+        for (auto const &[a, b] : outline)
+            if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y)) in = !in;
+        return in;
+    }
+
+    // Faces of a solid outline get posts of 1.3 m set back by their radius; a flat cut-out gets a thin row.
+    inline std::vector<Post> LineWithPosts(Outline const &outline, float height) {
+        constexpr float Radius = 1.3f, Thin = .35f;
+        std::vector<Post> posts;
+        auto add = [&](glm::vec2 p, float radius) {
+            for (auto const &post : posts) if (glm::distance(glm::vec2(post.at.x, post.at.z), p) < radius * .6f) return;
+            posts.push_back({{p.x, height, p.y}, radius});
+        };
+        for (auto const &[a, b] : outline) {
+            float const length = glm::distance(a, b);
+            if (length < .05f) continue;
+            glm::vec2 const along = (b - a) / length, out{-along.y, along.x}, middle = (a + b) * .5f;
+            bool const one = Inside(outline, middle + out * .1f), other = Inside(outline, middle - out * .1f);
+            float const radius = one != other ? std::min(Radius, std::max(Thin, length * .5f)) : Thin;
+            glm::vec2 const inward = one == other ? glm::vec2(0) : one ? out : -out;
+            float const from = std::min(radius, length * .5f), to = length - from;
+            int const steps = std::max(1, int(std::ceil((to - from) / radius)));
+            for (int i = 0; i <= steps; ++i) add(a + along * (from + (to - from) * float(i) / float(steps)) + inward * radius, radius);
+        }
+        return posts;
+    }
+
+    // Per road row; rows that share a list point to the same one.
+    inline std::vector<std::shared_ptr<std::vector<Post> const>> Posts(LibOpenNFS::Track const &track) {
+        auto const &road = track.virtualRoad;
+        std::vector<std::shared_ptr<std::vector<Post> const>> perRow(road.size());
+        if (road.size() != 1511) return perRow;
+        std::vector<Post> all;
+        for (auto const &block : track.trackBlocks)
+            for (auto const &entity : block.objects) {
+                auto const &g = entity.geometry;
+                Outline outline;
+                float height = 0;
+                for (std::size_t i = 0; i + 2 < g.m_vertices.size() && i < g.m_textureIndices.size(); i += 3) {
+                    constexpr std::array<unsigned, 5> Solid{Grass, 127, 140, 188, 204}; // not leaves and signs
+                    if (std::ranges::find(Solid, g.m_textureIndices[i]) == Solid.end()) continue;
+                    std::array<glm::vec3, 3> const v{g.m_vertices[i] + g.position, g.m_vertices[i + 1] + g.position, g.m_vertices[i + 2] + g.position};
+                    if (Steepness(v[0], v[1], v[2]) > .6f) continue;
+                    glm::vec3 const middle = (v[0] + v[1] + v[2]) / 3.f;
+                    float least = 60.f, floor = 0;
+                    for (unsigned r = First - 12; r <= Last + 12; ++r)
+                        if (float const d = glm::distance(glm::vec2(road[r].position.x, road[r].position.z), glm::vec2(middle.x, middle.z)); d < least) { least = d; floor = road[r].position.y; }
+                    if (least >= 60.f) continue;
+                    height = floor + .8f;
+                    std::vector<glm::vec2> cut;
+                    for (int k = 0; k < 3; ++k) {
+                        auto const a = v[std::size_t(k)], b = v[std::size_t((k + 1) % 3)];
+                        if ((a.y > height) == (b.y > height)) continue;
+                        auto const p = a + (b - a) * ((height - a.y) / (b.y - a.y));
+                        cut.emplace_back(p.x, p.z);
+                    }
+                    if (cut.size() == 2) outline.emplace_back(cut[0], cut[1]);
+                }
+                for (auto const &post : LineWithPosts(outline, height)) all.push_back(post);
+            }
+        // The overpass walls run into the bank at this end, which leaves a pocket behind them that a car fits in.
+        // One broad post each: a car flying off the crest worked its way between small ones.
+        for (float const across : {-10.7f, 10.7f}) {
+            auto const &row = road[569];
+            all.push_back({row.position + glm::normalize(row.right) * across + glm::normalize(row.forward) * 1.f, 2.8f});
+        }
+        constexpr unsigned Group = 8;
+        for (unsigned from = First - 12 - (First - 12) % Group; from <= Last + 12; from += Group) {
+            auto list = std::make_shared<std::vector<Post>>();
+            for (auto const &post : all)
+                for (unsigned r = from; r < std::min<unsigned>(from + Group, unsigned(road.size())); ++r) {
+                    auto const &row = road[r];
+                    glm::vec3 const d = post.at - row.position; // 13: the physics widens the road to the drawn ground
+                    float const across = glm::dot(d, glm::normalize(row.right)), along = std::abs(glm::dot(d, glm::normalize(row.forward)));
+                    if (along > 15.f || std::abs(d.y) > 4.f || across < -std::max(13.f, glm::length(row.leftWall)) - 1.5f || across > std::max(13.f, glm::length(row.rightWall)) + 1.5f) continue;
+                    list->push_back(post);
+                    break;
+                }
+            if (list->empty()) continue;
+            for (unsigned r = from; r < std::min<unsigned>(from + Group, unsigned(road.size())); ++r) perRow[r] = list;
+        }
+        return perRow;
     }
 }

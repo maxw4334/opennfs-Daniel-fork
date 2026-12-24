@@ -9,6 +9,7 @@
 namespace OpenNFS::NFS3 {
     using FixedVector3 = std::array<std::int32_t, 3>;
     struct TrackObstacle {
+        static constexpr std::uint8_t Pillar = 0x11; // part of something broad: too tall to jump, and drivers keep a wider berth
         Vector3 position{};
         float radius{};
         std::uint8_t type{};

@@ -6,6 +6,7 @@
 #include <ranges>
 
 #include "CollisionMasks.h"
+#include "../Loaders/AlternateEmpire.h"
 #include "NFS3/NFS3TrackAdapter.h"
 #include "NFS3/NFS3PS1Collision.h"
 #include "NFS3/NFS3Simulation.h"
@@ -320,6 +321,24 @@ namespace OpenNFS {
                         m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(std::move(*pc));
                     } else {
                         m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(std::move(strips));
+                    }
+                    if (m_track->Assets().name == AlternateEmpire::Name) {
+                        auto const posts = AlternateEmpire::Posts(m_track->Assets());
+                        std::map<void const *, std::shared_ptr<std::vector<NFS3::TrackObstacle> const>> made;
+                        auto rows = *m_nfs3Roads; // shared, so read-only by now
+                        for (std::size_t i = 0; i < posts.size() && i < rows.size(); ++i) {
+                            auto &row = rows[i];
+                            if (!posts[i] || row.obstacles) continue; // PC rows bring their own
+                            auto &list = made[posts[i].get()];
+                            if (!list) {
+                                std::vector<NFS3::TrackObstacle> solid;
+                                for (auto const &post : *posts[i]) solid.push_back({{-post.at.x, post.at.y, post.at.z}, post.radius, NFS3::TrackObstacle::Pillar, nullptr});
+                                list = std::make_shared<std::vector<NFS3::TrackObstacle> const>(std::move(solid));
+                            }
+                            row.obstacles = list;
+                            for (auto &polygon : row.polygons) polygon.flags |= 0x40; // look for roadside objects here
+                        }
+                        m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(std::move(rows));
                     }
                 }
                 else

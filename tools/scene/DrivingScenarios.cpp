@@ -557,6 +557,66 @@ namespace OpenNFS::Tools {
                     blocked, road.size(), tried, stuck[0], stuck[1], unclear, shortest, longest);
     }
 
+    // Alternate Empire City: a car sent straight at every pillar, on its middle and near both corners, at two speeds.
+    // None may get inside. The last two places have no pillar and show that the check notices a car passing through.
+    void ReportPillars(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
+        Config::get().race.automaticTransmission = true;
+        Config::get().race.physicsModel = PhysicsModel::NFS3_PC;
+        auto const &road = track->Assets().virtualRoad;
+        PhysicsManager physics(track);
+        RacerAgent agent(RacerData{"Player", carName}, CarLoader::LoadCar(NFSVersion::NFS_3, carName), track, 0);
+        auto const car = agent.vehicle;
+        physics.RegisterVehicle(car);
+        physics.SetNFS3ControlTick([&] { car->ApplyControls(VehicleControls{}); });
+        auto run = [&](int ticks) {
+            for (int t = 0; t < ticks; ++t) physics.StepSimulation(1.f / 64, {agent.m_nearestTrackblockID});
+        };
+        agent.ResetToVroad(0, 0);
+        run(520);
+        struct Place { unsigned row; float side; };
+        std::vector<Place> const places{{408, -1}, {414, 1}, {420, -1}, {426, 1}, {431, -1}, {437, 1}, {445, -1}, {451, 1}, {458, -1}, {465, 1}, {470, -1}, {475, 1}, {481, -1},
+                                        {569, -1}, {569, 1}, {642, -1}, {642, 1}, {676, -1}, {676, 1}, {726, -1}, {726, 1}, {760, -1}, {760, 1}, {1139, -1}, {1139, 1}, {500, -1}, {500, 1}};
+        // The overpass legs in the middle of the released road, on both versions of the track (rows 281 apart).
+        bool const alternate = road.size() == 1511;
+        std::vector<Place> all;
+        if (alternate) all = places;
+        for (unsigned const row : {1267u, 1274u, 1282u, 1290u, 1297u, 1305u, 1313u, 1324u, 1332u, 1341u, 1350u, 1361u, 1368u, 1375u, 1381u, 1389u, 1396u}) all.push_back({alternate ? row : row - 281, 0});
+        for (auto const &[row, side] : all) {
+            float const half = side == 0 ? 1.5f : 2.4f;
+            auto const &r = road.at(row);
+            glm::vec3 const right = glm::normalize(glm::vec3(r.right)), forward = glm::normalize(glm::vec3(r.forward)), pillar = glm::vec3(r.position) + right * (side == 0 ? 2.f : side * 10.5f);
+            int inside = 0, tries = 0, lost = 0;
+            float closest = 99.f;
+            for (float const speed : {15.f, 60.f})
+                for (float const aim : {-half * .75f, 0.f, half * .75f}) {
+                    agent.ResetToVroad(row, 0);
+                    glm::vec3 const from = pillar + right * aim - forward * 14.f;
+                    unsigned nearest = row;
+                    for (unsigned i = row - 6; i <= row; ++i)
+                        if (glm::distance(glm::vec3(road[i].position), from) < glm::distance(glm::vec3(road[nearest].position), from)) nearest = i;
+                    agent.PlaceOnRoad({from.x, road[nearest].position.y - .1f, from.z}, glm::conjugate(glm::toQuat(glm::lookAt(from, from - forward, glm::vec3(0, 1, 0)))), nearest);
+                    auto state = car->NFS3CollisionState();
+                    state.motion.velocity = {-forward.x * speed, 0, forward.z * speed};
+                    car->ApplyNFS3CollisionState(state);
+                    ++tries;
+                    bool in = false;
+                    for (int t = 0; t < 96; ++t) {
+                        run(1);
+                        auto const &p = car->GetNFS3Simulation()->Position();
+                        glm::vec3 const d = glm::vec3(-p.x, p.y, p.z) - pillar;
+                        float const across = std::abs(glm::dot(d, right)), along = std::abs(glm::dot(d, forward));
+                        closest = std::min(closest, std::max(across, along));
+                        in |= across < half && along < half;
+                        if (std::getenv("ONFS_PILLAR_TRACE") && t % 4 == 0) std::printf("\n  row %u speed %.0f aim %.1f t %d: across %.1f along %.1f up %.1f contact %zu\n", row, speed, aim, t, glm::dot(d, right), glm::dot(d, forward), d.y, car->GetNFS3Simulation()->Contact().row);
+                        if (!std::isfinite(p.x) || std::abs(d.y) > 15.f) { ++lost; break; }
+                    }
+                    inside += in;
+                }
+            std::printf("\npillar row %u %s: %d of %d got inside, closest %.1f m from its middle, lost %d\n", row, side == 0 ? "middle" : side < 0 ? "left" : "right", inside, tries, closest, lost);
+        }
+        physics.SetNFS3ControlTick({});
+    }
+
     // Standing starts at full throttle, uphill and down, both ways round the track: does the car pull away?
     void ReportClimbs(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
         Config::get().race.automaticTransmission = true;

@@ -365,7 +365,7 @@ namespace OpenNFS {
                     if (!row.obstacles || !seen.insert(row.obstacles.get()).second) continue;
                     // NFS3 physics space mirrors OpenNFS world space on X.
                     for (auto const &object : *row.obstacles)
-                        m_obstacles.emplace_back(-object.position.x, object.position.y, object.position.z, object.radius);
+                        m_obstacles.emplace_back(-object.position.x, object.position.y, object.position.z, object.radius + (object.type == NFS3::TrackObstacle::Pillar ? 1.5f : 0.f)); // bends are cut
                 }
                 // Solid or non-road floor polygons inside the walls (closed-off lanes, islands).
                 auto const &rows = simulation->Roads();

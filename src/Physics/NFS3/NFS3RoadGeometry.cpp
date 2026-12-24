@@ -376,7 +376,8 @@ namespace OpenNFS::NFS3 {
         for (auto const &object : objects) {
             float const x = std::abs(object.position.x - position.x), z = std::abs(object.position.z - position.z);
             float const distance = std::max(x, z) + std::min(x, z) * 0.25f;
-            if (!(distance < object.radius + inertia && clearance < object.radius * 2))
+            float const height = object.type == TrackObstacle::Pillar ? 5.f : object.radius * 2; // a jump cleared pillars
+            if (!(distance < object.radius + inertia && clearance < height))
                 continue;
             Vector3 const delta{object.position.x - position.x, 0, object.position.z - position.z};
             if (std::abs(Dot(delta, {basis[0], basis[1], basis[2]})) > half.x + object.radius ||

@@ -61,6 +61,9 @@ namespace OpenNFS::Tools {
                 for (auto const &row : simulation->Roads()) {
                     out << "C " << -row.center[0] / 65536.f << ' ' << row.center[1] / 65536.f << ' ' << row.center[2] / 65536.f << ' ' << row.leftLimit << ' ' << row.rightLimit << ' '
                         << row.polygons.size() << ' ' << row.ceilingHeight.value_or(0) << ' ' << int(row.wallFlags) << '\n';
+                    if (row.obstacles && (&row == simulation->Roads().data() || (&row)[-1].obstacles != row.obstacles))
+                        for (auto const &post : *row.obstacles)
+                            out << "S " << -post.position.x << ' ' << post.position.y << ' ' << post.position.z << ' ' << post.radius << ' ' << (&row - simulation->Roads().data()) << '\n';
                     for (auto const &polygon : row.polygons) {
                         out << "P";
                         for (auto const &v : polygon.vertices) out << ' ' << -v.x << ' ' << v.y << ' ' << v.z;
@@ -87,6 +90,14 @@ namespace OpenNFS::Tools {
                 };
                 for (auto const &entity : block.track) dump('T', entity);
                 for (auto const &entity : block.objects) dump('O', entity);
+            }
+            for (auto const &entity : track->Assets().globalObjects) { // what a loader added or placed for the whole track
+                auto const &g = entity.geometry;
+                for (std::size_t i = 0; i + 2 < g.m_vertices.size(); i += 3) {
+                    out << 'G';
+                    for (int k = 0; k < 3; ++k) { auto const v = g.m_vertices[i + k] + g.position; out << ' ' << v.x << ' ' << v.y << ' ' << v.z; }
+                    out << ' ' << (i < g.m_textureIndices.size() ? g.m_textureIndices[i] : 0) << ' ' << entity.entityID << '\n';
+                }
             }
             return true;
         }
@@ -133,6 +144,10 @@ namespace OpenNFS::Tools {
         }
         if (options.mode == "resets") {
             ReportResets(track, options.carName.c_str());
+            return true;
+        }
+        if (options.mode == "pillars") {
+            ReportPillars(track, options.carName.c_str());
             return true;
         }
         if (options.mode == "climbs") {

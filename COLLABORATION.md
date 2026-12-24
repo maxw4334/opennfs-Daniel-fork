@@ -575,3 +575,11 @@ Handoff notes for GPT on the rival AI as it stands:
 - **Police give up** (`PursuitDirector.h`): chase 90 -> 40 s, distance 1500 -> 1000 m, out of sight 450 m / 8 s -> 330 m / 5 s, never while closer than 110 -> 75 m. Tickets need 10% more
   time at 10% less speed. Power, closing speed and cornering are unchanged. 57 sessions of 80 s: stops per minute 1.20 -> 1.08, wall hits 32 -> 34. 28 long chases: 1.49 -> 1.35.
 - Probes: `mesh-dump` (track geometry as text) and `tour` with `ONFS_TOUR="row,sideways,up,yaw,pitch;..."` (pictures from anywhere on a track).
+
+## Build 55 (Claude): alternate Empire City, open tunnel and solid pillars
+
+- Build 54's stone edges hung a wall across the tunnel exit (rows 506-507): edges above the road are now left open.
+- `AlternateEmpire::Posts` cuts every upright object at bumper height and lines its faces with `TrackObstacle`s (type `Pillar`), for the rows without PC collision:
+  tunnel pillars, gate and overpass legs, the arch, lamps, one trunk. Pillars count as 5 m tall; ordinary posts keep the original rule (twice their radius).
+- **Rival AI, please note**: `RacerAgent` reports pillars 1.5 m wider than they are to `DriverPolicy`. With the true size all five rivals clipped the one on the inside of the bend at row 426.
+- Probe `pillars` (`RaceSceneProbe ps1 zzztr02b diab 3 day OUT pillars 3`) drives into every one of them; the two row 500 lines are the control with nothing there.
