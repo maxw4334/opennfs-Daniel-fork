@@ -53,6 +53,7 @@ namespace OpenNFS {
         [[nodiscard]] bool Replaying() const { return m_show != nullptr; }
         [[nodiscard]] bool HasReplay() const { return !m_recording.Empty(); }
         [[nodiscard]] Replay::Playhead *ReplayTape() { return m_show ? &m_show->tape : nullptr; } // for tools
+        [[nodiscard]] float _Sight(glm::vec3 from, glm::vec3 to) const;
         [[nodiscard]] Replay::Director *ReplayDirector() { return m_show ? &m_show->director : nullptr; }
         // Saved replays. A session made for one (the constructor's last argument) is only good for watching it.
         std::string SaveReplay(std::string const &name);
@@ -91,7 +92,6 @@ namespace OpenNFS {
         void _UpdateReplay(float deltaTime);
         void _EndReplay();
         void _Chirp(unsigned slot, float gain);
-        [[nodiscard]] float _Sight(glm::vec3 from, glm::vec3 to) const;
         struct PropPose { glm::vec3 position{}; glm::quat rotation{1, 0, 0, 0}; };
         struct Prop { std::shared_ptr<Entity> entity; Replay::Changes<PropPose> poses; PropPose const *shown{}; };
         Replay::Recording m_recording;

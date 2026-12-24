@@ -239,3 +239,21 @@ TEST(Replay, NewSkidMarkTouchesOnlyItsOwnBlock) {
         for (std::size_t b = 0; b < 10; ++b) EXPECT_EQ(picture(shown, b), picture(once, b)) << to << " block " << b;
     }
 }
+
+#include "../src/Race/Replay/Scenery.h"
+TEST(Replay, SceneryHidesTheCarExceptThroughItsHoles) {
+    LibOpenNFS::Track track;
+    LibOpenNFS::TrackTextureAsset leaves(7, 2, 1, std::vector<uint8_t>{90, 60, 20, 255, 0, 0, 0, 0}); // left half leaves, right half a hole
+    leaves.maxU = leaves.maxV = .995f;
+    track.trackTextureAssets.emplace(7, leaves);
+    std::vector<glm::vec3> const corners{{-4, 0, 30}, {4, 0, 30}, {4, 8, 30}, {-4, 0, 30}, {4, 8, 30}, {-4, 8, 30}};
+    std::vector<glm::vec2> const uvs{{0, 0}, {.995f, 0}, {.995f, .995f}, {0, 0}, {.995f, .995f}, {0, .995f}};
+    LibOpenNFS::TrackGeometry const geometry(corners, std::vector<glm::vec3>(6), uvs, std::vector<uint32_t>(6, 7), std::vector<uint32_t>{0, 1, 2, 3, 4, 5},
+                                               std::vector<glm::vec4>(6), glm::vec3(0));
+    track.globalObjects.emplace_back(1, LibOpenNFS::EntityType::GLOBAL, geometry);
+    Scenery const scenery(track);
+    EXPECT_NEAR(scenery.Free({-2, 3, 0}, {-2, 3, 60}), .5f, .01f);
+    EXPECT_FLOAT_EQ(scenery.Free({2, 3, 0}, {2, 3, 60}), 1.f);
+    EXPECT_FLOAT_EQ(scenery.Free({-2, 3, 0}, {-2, 3, 20}), 1.f);
+    EXPECT_FLOAT_EQ(scenery.Free({-9, 3, 0}, {-9, 3, 60}), 1.f);
+}

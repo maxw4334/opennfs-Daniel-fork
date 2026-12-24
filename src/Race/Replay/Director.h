@@ -57,6 +57,9 @@ namespace OpenNFS::Replay {
                 m_spots.push_back({at, false});
             }
         }
+        // What is drawn but not solid. Only trackside places ask: a camera on the car would jump about at every post.
+        void LookPast(Sight scenery) { m_scenery = std::move(scenery); }
+        bool Trackside() const { return m_current == View::Trackside; }
         std::vector<Spot> const &Spots() const { return m_spots; }
         View Selected() const { return m_view; }
         void Select(View view) { m_view = view; Cut(); }
@@ -88,6 +91,7 @@ namespace OpenNFS::Replay {
         static constexpr float Longest = 6.f, Shortest = 2.f, OnCar = 5.f, // as in the original games: 2 to 6 seconds a shot
                                 FarAway = 170.f;
         std::vector<Spot> m_spots;
+        Sight m_scenery;
         View m_view{View::Automatic};
         std::optional<View> m_current;
         std::size_t m_spot{std::numeric_limits<std::size_t>::max()};
@@ -99,6 +103,20 @@ namespace OpenNFS::Replay {
         static glm::vec3 Ahead(Subject const &car) {
             if (glm::length(car.velocity) > 2.f) return glm::normalize(car.velocity);
             return car.rotation * glm::vec3(0, 0, 1);
+        }
+        bool Seen(glm::vec3 from, glm::vec3 heart) const { return !m_scenery || m_scenery(from, heart) > .97f; }
+        // Nothing right in front of the camera: a car seen through a gap in a tree is no picture.
+        bool Clear(glm::vec3 from, glm::vec3 heart) const {
+            if (!m_scenery) return true;
+            auto const way = heart - from;
+            float const distance = glm::length(way);
+            auto const side = glm::cross(way, glm::vec3(0, 1, 0));
+            float const across = glm::length(side);
+            if (distance < 1.f || across < .01f) return true;
+            for (float const turn : {-.12f, -.06f, .06f, .12f}) // as far to each side as the picture reaches
+                for (float const lift : {0.f, .07f})
+                    if (m_scenery(from, from + (way / distance + side / across * turn * std::max(1.f, 40.f / distance) + glm::vec3(0, lift, 0)) * std::min(5.f, distance)) < 1.f) return false;
+            return true;
         }
         std::optional<std::size_t> BestSpot(Subject const &car, Sight const &sight) const {
             auto const heart = Heart(car), way = Ahead(car);
@@ -115,7 +133,8 @@ namespace OpenNFS::Replay {
             for (auto const &candidate : rated) {
                 auto const &from = m_spots[candidate.spot].position;
                 // It has to see the car now and still a moment later.
-                if (sight(from, heart) > .97f && sight(from, heart + car.velocity * .8f) > .9f) return candidate.spot;
+                if (sight(from, heart) > .97f && sight(from, heart + car.velocity * .8f) > .9f && Seen(from, heart) &&
+                    Seen(from, heart + car.velocity * .5f) && Clear(from, heart) && Clear(from, heart + car.velocity * .5f)) return candidate.spot;
             }
             return std::nullopt;
         }
@@ -146,7 +165,7 @@ namespace OpenNFS::Replay {
             }
             auto const to = m_spots[m_spot].position - Heart(car);
             float const distance = glm::length(to);
-            m_hidden = sight(m_spots[m_spot].position, Heart(car)) > .97f ? 0.f : m_hidden + seconds;
+            m_hidden = sight(m_spots[m_spot].position, Heart(car)) > .97f && Seen(m_spots[m_spot].position, Heart(car)) ? 0.f : m_hidden + seconds;
             if (distance > FarAway || m_hidden > .35f) return true;
             if (m_seconds < Shortest) return false;
             return glm::dot(to, Ahead(car)) < -70.f || (m_seconds > Longest && glm::length(car.velocity) > 2.f);

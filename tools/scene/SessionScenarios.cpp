@@ -1,3 +1,5 @@
+#include "../../src/Race/Replay/Scenery.h"
+#include <glm/gtx/quaternion.hpp>
 #include "../../src/Preferences.h"
 #include "../../src/GameState/RaceState.h"
 #include "../../src/GameState/RaceLoadState.h"
@@ -413,8 +415,86 @@ namespace OpenNFS::Tools {
             auto &tape = *session.ReplayTape();
             auto &director = *session.ReplayDirector();
             std::cout << "Replay of " << tape.End() - tape.Begin() << " s, " << director.Spots().size() << " places" << std::endl;
+            if (std::getenv("ONFS_PLACES")) { // how much of the picture something close by fills, for every place and nearby car
+                Replay::Scenery const scenery(track->Assets());
+                auto const &rows = track->Assets().virtualRoad;
+                for (std::size_t n = 0; n < director.Spots().size(); ++n) {
+                    auto const eye = director.Spots()[n].position;
+                    float worst = 0; std::size_t row = 0;
+                    for (std::size_t i = 0; i < rows.size(); ++i) {
+                        auto const heart = rows[i].position + glm::vec3(0, .8f, 0);
+                        float const distance = glm::distance(eye, heart);
+                        if (distance < 5 || distance > 60 || session._Sight(eye, heart) < .97f) continue;
+                        auto const way = (heart - eye) / distance, side = glm::normalize(glm::cross(way, glm::vec3(0, 1, 0))), up = glm::cross(side, way);
+                        float const high = std::min(5.f / distance, .52f);
+                        int shut = 0;
+                        for (int x = -4; x <= 4; ++x)
+                            for (int y = -2; y <= 2; ++y) shut += scenery.Free(eye, eye + (way + side * (x * .44f * high) + up * (y * .45f * high)) * 6.f) < 1.f;
+                        if (shut / 45.f > worst) { worst = shut / 45.f; row = i; }
+                    }
+                    if (worst > .3f) std::cout << "Place " << n << (director.Spots()[n].original ? " original" : "") << " at " << eye.x << ' ' << eye.y << ' ' << eye.z << ": " << worst << " filled at row " << row << std::endl;
+                }
+            }
+            // A drive round the lap at 45 m/s, filmed: how often something drawn hides the car from a trackside place.
+            for (bool const looking : {false, true}) {
+                Replay::Scenery const scenery(track->Assets());
+                Replay::Director filming = director;
+                if (!looking) filming.LookPast({});
+                filming.Cut();
+                auto const &rows = track->Assets().virtualRoad;
+                float trackside = 0, hidden = 0, total = 0, slowest = 0;
+                for (std::size_t i = 0; i + 1 < rows.size(); ++i) {
+                    auto const step = rows[i + 1].position - rows[i].position;
+                    float const seconds = glm::length(step) / 45.f;
+                    if (seconds <= 0 || seconds > 1) continue;
+                    for (int k = 0; k < 4; ++k) {
+                        auto const at = rows[i].position + step * (k / 4.f) + glm::vec3(0, .5f, 0);
+                        auto const nose = glm::normalize(step);
+                        auto const began = std::chrono::steady_clock::now();
+                        auto const shot = filming.Film({at, glm::rotation(glm::vec3(0, 0, 1), nose), nose * 45.f}, seconds / 4,
+                                                       [&](glm::vec3 a, glm::vec3 b) { return session._Sight(a, b); });
+                        slowest = std::max(slowest, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count());
+                        total += seconds / 4;
+                        if (!filming.Trackside()) continue;
+                        trackside += seconds / 4;
+                        if (scenery.Free(shot.eye, shot.target) < .97f) hidden += seconds / 4;
+                    }
+                }
+                // And a fresh trackside choice at every row, as when the viewer picks another car: how many films start in a tree.
+                int choices = 0, buried = 0;
+                float worst = 0;
+                filming.Select(Replay::Director::View::Trackside);
+                for (std::size_t i = 0; i + 1 < rows.size(); i += 3) {
+                    filming.Cut();
+                    float unseen = 0, seconds = 0;
+                    bool shut = false;
+                    for (std::size_t k = i; k + 1 < rows.size() && seconds < 4; ++k) {
+                        auto const step = rows[k + 1].position - rows[k].position;
+                        float const dt = glm::length(step) / 45.f;
+                        if (dt <= 0 || dt > 1) break;
+                        auto const nose = glm::normalize(step);
+                        auto const shot = filming.Film({rows[k].position + glm::vec3(0, .5f, 0), glm::rotation(glm::vec3(0, 0, 1), nose), nose * 45.f}, dt,
+                                                       [&](glm::vec3 a, glm::vec3 b) { return session._Sight(a, b); });
+                        if (!filming.Trackside() || (k > i && shot.cut)) break;
+                        if (k == i) {
+                            ++choices;
+                            int blocked = 0;
+                            for (int n = 0; n < 8; ++n) blocked += scenery.Free(shot.eye, shot.eye + glm::vec3(std::cos(n * .785f), 0, std::sin(n * .785f)) * 2.5f) < 1.f;
+                            shut = blocked >= 5;
+                        }
+                        seconds += dt;
+                        if (scenery.Free(shot.eye, shot.target) < .97f) unseen += dt;
+                    }
+                    buried += shut;
+                    worst = std::max(worst, unseen);
+                }
+                std::cout << "Replay places " << (looking ? "looking past scenery" : "as before") << ": " << choices << " choices, " << buried << " inside scenery, longest hidden " << worst << " s" << std::endl;
+                std::cout << "Replay cameras " << (looking ? "looking past scenery" : "as before") << ": " << total << " s, trackside " << trackside << " s, hidden "
+                          << hidden << " s, slowest choice " << slowest << " ms, " << scenery.Size() << " triangles" << std::endl;
+            }
             auto const *shots = std::getenv("ONFS_SHOTS");
             if (shots) {
+                if (std::getenv("ONFS_SOLID_ONLY")) director.LookPast({}); // as in build 57
                 std::istringstream list(shots);
                 int number = 0;
                 for (std::string shot; std::getline(list, shot, ','); ++number) {

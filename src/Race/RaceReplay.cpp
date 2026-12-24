@@ -1,4 +1,6 @@
 #include "RaceSession.h"
+#include "../Util/FrameTrace.h"
+#include "Replay/Scenery.h"
 #include "../Menu/MenuCatalog.h"
 #include "../Physics/CollisionMasks.h"
 #include "../Preferences.h"
@@ -185,6 +187,8 @@ namespace OpenNFS {
             auto const &state = racer->vehicle->vehicleState;
             m_show->cars.push_back({racer->vehicle->ShownPose(), state.taillightsActive, state.headlightsActive, state.emergencyLights});
         }
+        auto const scenery = std::make_shared<Replay::Scenery const>(assets);
+        m_show->director.LookPast([scenery](glm::vec3 a, glm::vec3 b) { return scenery->Free(a, b); });
         m_show->drawnSeconds = m_totalTime;
         m_inputManager.Attach();
         m_inputManager.SetDrivingCapture(false);
@@ -269,6 +273,7 @@ namespace OpenNFS {
                 m_track->cullTree.updateObject(prop.entity);
             }
 
+        FrameTrace::Get().Mark("replay poses");
         // Marks lie there from the moment they were made. Smoke cannot be unblown: none while rewinding or after a jump.
         auto const madeBy = [&](auto const &list, double time) {
             return std::size_t(std::upper_bound(list.begin(), list.end(), time, [](double t, auto const &x) { return t < x.time; }) - list.begin());
@@ -285,6 +290,7 @@ namespace OpenNFS {
             for (auto next = tick; next < std::uint64_t(show.puffTicks); ++next) show.puffs.Advance(next);
         } else if (moved < 0) show.puffs.Clear();
 
+        FrameTrace::Get().Mark("replay effects");
         // The picture.
         show.car = std::min(show.car, cars.size() - 1);
         auto const &star = cars[show.car];
@@ -294,6 +300,7 @@ namespace OpenNFS {
         show.camera.Aim(shot.eye, shot.target, shot.onCar ? star.rotation[0] * glm::vec3(0, 1, 0) : glm::vec3(0, 1, 0), shot.lens);
         show.camera.UpdateFrustum();
         m_orbitalManager.Update(show.camera);
+        FrameTrace::Get().Mark("replay camera");
 
         // The sound. Loops follow the moment in both directions; single sounds and speech only make sense forwards, and
         // speech not when everything runs away under it.
@@ -334,10 +341,12 @@ namespace OpenNFS {
         gauges.gear = cars[0].gear;
         gauges.throttle = cars[0].throttle;
         auto const *standing = m_recordedStandings.At(now);
+        FrameTrace::Get().Mark("replay sound");
         // Debug tools can still pick another car or track, as in the race.
         m_assetChanged = m_renderer.Render(float(show.drawnSeconds), float(std::abs(moved)), show.camera, m_cameras.Spline(),
                                            m_orbitalManager.GetActiveGlobalLight(), params, m_loadedAssets, racers, m_targetedEntity,
                                            &show.marks, standing ? std::optional{*standing} : std::nullopt, nullptr, {}, {}, &show.puffs, &gauges);
+        FrameTrace::Get().Mark("replay draw");
         if (running) m_audio->UpdateWeather(m_renderer.RainIntensity(), m_renderer.WeatherSounds());
 
         auto const orders = show.bar.Draw(show.tape, show.car ? racers[show.car]->name : "You", Replay::Director::Name(show.director.Selected()),

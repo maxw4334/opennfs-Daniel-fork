@@ -597,3 +597,13 @@ Handoff notes for GPT on the rival AI as it stands:
 - **Police:** `PoliceStrength` .77. Nearly every ticket came 3.4 s after a single hit, so the stop meter now takes 4.7 s and only fills under 13 mph; PIT rest doubled, softer ramming, chases limited to 28 s / 800 m, lost at 260 m for 3.5 s, 18 s of peace after a ticket. 28 long chases: arrests 26 -> 19, stops per minute 1.35 -> 0.99. More rollovers in the same runs (16 -> 31, over 24% more chase time).
 - **Tools:** `RaceSceneProbe ... replay-session` (checks playback against the driven path; `ONFS_SHOTS` for pictures); `chase-session` prints HIT and STOP lines.
 - `Car::GetSpeedKmHour` read 0 for High Stakes rivals; fixed.
+
+### Build 58: saved replays, replay stutter, replay camera (merged with 3ceb2ed)
+
+Both of us built replay saving at the same time. The merge keeps the version that opens from the menu without a matching race; the F6 window and `Replays/<name>/race.rpl` are gone. Your FrameTrace marks in `_UpdateReplay` stay. This touches menu and presentation files.
+
+- **Files:** `Race/Replay/Archive.h` (one function reads and writes, checksum), `Library.h` (list, save, rename, remove; `Preferences::Replays()`, on Windows `%LOCALAPPDATA%/OpenNFS/Replays`), `UI/NameBox.h`, `Menu/ReplayLibraryPage.h`, `RaceLoadState::LoadReplayStage`. The file holds the cast (car, paint, name), so a replay opens from the REPLAYS tab. Anything new that is recorded has to go through `Exchange` and raise `Header::Version`.
+- **Missing cars or tracks** are looked for before loading (`RequireFiles`): the loaders abort the program over a missing file.
+- **Stutter:** every new skid mark rebuilt and re-sent all marks so far (40 track blocks after 71 s). `SkidMarkSystem::Show` now touches only the block concerned, in both directions. The overlay's CPU figure is a smoothed average, so a 10 ms spike every 7th frame reads as about +1.4 ms.
+- **Spikes** over 1.7 usual frames are now named in the F3 overlay ("Spike 11 ms: replay draw 8.2") and in the log, at most one a second there.
+- **Replay camera:** `Race/Replay/Scenery.h` asks what is drawn, holes in leaves included. Trackside places are only chosen, and only kept, while the car can really be seen. PS1 Hometown: longest time hidden 2.1 s -> 0.4 s. `replay-session` prints these figures; `ONFS_PLACES=1` lists blocked places.

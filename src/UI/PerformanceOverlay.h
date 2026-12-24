@@ -189,13 +189,14 @@ namespace OpenNFS {
                     if (now.memoryUsed >= 0) add("VRAM %.1f / %.0f GB", double(now.memoryUsed) / 1024, double(now.memoryTotal) / 1024);
                     if (now.cpu >= 0) add("CPU %d%%", now.cpu);
                     if (!text.empty()) m_lines.push_back(text);
+                    if (auto const &spike = FrameTrace::Get().Spike(); !spike.empty()) m_lines.push_back(spike);
                 }
             }
             auto &draw = *ImGui::GetForegroundDrawList();
             auto *font = ImGui::GetFont();
             auto const size = ImGui::GetIO().DisplaySize;
             float const scale = size.y / 1080.f, big = 34 * scale, small = 22 * scale, pad = 10 * scale;
-            float const width = (mode == Full ? 370.f : 150.f) * scale, graph = mode == Full ? 70 * scale : 0.f;
+            float const width = (mode == Full ? 440.f : 150.f) * scale, graph = mode == Full ? 70 * scale : 0.f;
             ImVec2 const at{12 * scale, 200 * scale}; // under the original gauges
             float const height = pad * 2 + big + float(m_lines.size()) * small * 1.15f + (graph > 0 ? graph + pad : 0);
             draw.AddRectFilled(at, {at.x + width, at.y + height}, IM_COL32(0, 0, 0, 170), 6 * scale);
