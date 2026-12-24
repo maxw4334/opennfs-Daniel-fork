@@ -36,6 +36,7 @@ namespace OpenNFS {
         if (m_track->Assets().conditions.night)
             for (auto const &racer : m_racerManager.racers) racer->vehicle->vehicleState.headlightsActive = true;
         m_audio = std::make_unique<RaceAudio>(m_track, m_playerAgent, m_racerManager, m_physicsManager);
+        _BeginRecording();
         m_physicsManager.SetNFS4PostTick([this](NFS4::SimulationContext const &context) {
             auto const &camera = _GetActiveCamera();
             m_audio->UpdateEngineAudio(context, camera, m_cameras.Mode(), m_renderer.GetCameraTargetVehicleID());
@@ -53,6 +54,7 @@ namespace OpenNFS {
     }
 
     RaceSession::~RaceSession() {
+        m_audio->SetRecording(nullptr);
         m_inputManager.Feedback(0, 0, false);
         m_physicsManager.SetNFS4PostTick({});
         m_physicsManager.SetNFS3PostTick({});
@@ -225,7 +227,7 @@ namespace OpenNFS {
                 if ((m_radarTimer += deltaTime) >= interval) {
                     m_radarTimer = 0.f;
                     // AudioOutput applies the effects slider.
-                    if (m_radarSound) (void)m_radarSound->Play(nearest<150.f ? 1 : 0, .55f);
+                    if (m_radarSound) _Chirp(nearest<150.f ? 1 : 0, .55f);
                 }
             } else m_radarTimer = 0.f;
         }
@@ -536,7 +538,7 @@ namespace OpenNFS {
                 if (pass == SpikeStrip::Pass::Hit) {
                     simulation->SetFlatTyres(true);
                     float const away = glm::distance(now[i], now[0]);
-                    if (m_radarSound && away < 150.f) (void)m_radarSound->Play(2, std::clamp(1.f - away / 150.f, 0.f, 1.f));
+                    if (m_radarSound && away < 150.f) _Chirp(2, std::clamp(1.f - away / 150.f, 0.f, 1.f));
                     m_flat[i] = {Limping, _TicketsOf(i)};
                     m_pursuitMessage = m_duty ? racers[i]->name + " hit the spikes!" : i ? "A rival hit the spike strip" : "Your tyres are gone!";
                     m_pursuitMessageSeconds = 3.f;
@@ -801,6 +803,10 @@ namespace OpenNFS {
     }
 
     void RaceSession::Update(float deltaTime) {
+        if (m_show) {
+            _UpdateReplay(deltaTime);
+            return;
+        }
         m_inputManager.Scan(!m_paused);
         bool const duty = m_duty != nullptr; // the horn button works the siren, the D-pad the radio
         m_audio->SetHorn(!m_paused && !duty && m_inputManager.horn);
@@ -905,6 +911,7 @@ namespace OpenNFS {
                 }
             }
         }
+        if (!m_paused) _Record(deltaTime);
         if (m_cameras.FinishComplete()) m_finished = true;
 
         // Set the active camera dependent upon user input and update Frustum
@@ -951,10 +958,11 @@ namespace OpenNFS {
         if (!m_paused) _DrawPursuitHud();
         else {
             auto view = m_cameras.Driving().View();
-            auto const action = m_pauseMenu.Draw(m_userParams, view, m_inputManager.menuActions);
+            auto const action = m_pauseMenu.Draw(m_userParams, view, m_inputManager.menuActions, !m_recording.Empty());
             if (view != m_cameras.Driving().View()) m_cameras.Driving().SetView(view);
             m_audio->ApplyVolumes();
             if (action == RacePauseMenu::Action::Continue) SetPaused(false);
+            if (action == RacePauseMenu::Action::Replay) StartReplay();
             if (action == RacePauseMenu::Action::Restart) m_assetChanged = true;
             if (action == RacePauseMenu::Action::Quit) m_finished = true;
         }

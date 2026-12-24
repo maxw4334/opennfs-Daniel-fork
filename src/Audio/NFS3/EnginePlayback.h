@@ -48,6 +48,11 @@ namespace OpenNFS::NFS3 {
                 (std::uint64_t(throttle) << 32) | (std::uint64_t(airborneTicks) << 40);
             m_input.store(packed, std::memory_order_relaxed);
         }
+        // Where the player's engine is heard from. Full and centred while driving; a replay films from elsewhere.
+        void Place(float gain, float lateral) noexcept {
+            auto const pan = static_cast<std::uint16_t>(static_cast<int>(std::asin(std::clamp(lateral, -1.f, 1.f)) * 65536.f / 6.283185307f));
+            m_place.store(std::uint32_t(std::clamp(gain, 0.f, 1.f) * 256.f) | (std::uint32_t(pan) << 16), std::memory_order_relaxed);
+        }
         void Render(std::span<float> stereo) noexcept override {
             std::fill(stereo.begin(), stereo.end(), 0.f);
             std::size_t offset = 0;
@@ -85,18 +90,20 @@ namespace OpenNFS::NFS3 {
             // Standard headroom branch until driver-settings enum +0x1c is mapped.
             int const pitch = EnginePitchControl(EngineRpmControl(rpm, redline, 0, static_cast<std::uint16_t>(packed >> 40)), 65536);
             int const pitchGain = std::clamp((pitch + 40) * 127 / 128, 0, 127);
+            auto const place = m_place.load(std::memory_order_relaxed);
             std::array<unsigned, 2> const gains{blend.slot0, blend.slot1};
             for (unsigned i = 0; i < 2; ++i) {
                 // Original near-listener branch: (65 + 50) * engineVolume * gain >> 14.
                 int const gain = int(gains[i]) * pitchGain / 128;
-                int const volume = 115 * 127 * gain / 16384;
-                m_voices[i].SetControls({volume, 4096, static_cast<std::uint8_t>(pitch), 0});
+                int const volume = 115 * 127 * gain / 16384 * int(place & 65535) / 256;
+                m_voices[i].SetControls({volume, 4096, static_cast<std::uint8_t>(pitch), static_cast<std::uint16_t>(place >> 16)});
             }
         }
         std::vector<std::unique_ptr<NearbyEngine>> m_nearby;
         std::array<NFS4::BankSample, 2> m_samples;
         std::array<NFS4::BankSampleVoice, 2> m_voices;
         std::atomic<std::uint64_t> m_input{};
+        std::atomic<std::uint32_t> m_place{256};
         std::uint8_t m_throttle{};
         double m_untilControl{};
         NFS4::MiddlewareClock m_clock;

@@ -544,6 +544,18 @@
         "y": 55
       },
       "tabOrder": 1
+    },
+    {
+      "type": "button",
+      "id": "watchReplay",
+      "text": "Watch replay",
+      "onClick": "onReplay",
+      "style": "button",
+      "position": {
+        "x": 422,
+        "y": 55
+      },
+      "tabOrder": 2
     }
   ]
 }

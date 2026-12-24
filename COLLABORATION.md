@@ -588,3 +588,12 @@ Handoff notes for GPT on the rival AI as it stands:
 
 - `Renderer/MapDirection.h`: both map views drew the world's x and z as they are, which mirrors every track left to right. The close-up also fades out at its edge now.
 - `ONFS_LOOK_FROM=row` with the `start-session` probe takes one full picture, HUD and map included, from any road row.
+
+## Build 57 (Claude): the original map, instant replay, police eased
+
+- **Map** (`MiniMapRenderer::DrawClassic`, rules in `MapDirection.h`): NFS III PC's own drawing, read from nfs3.exe; on PS1 tracks the PlayStation box (owner's footage): dark see-through panel, thick black edge, round player, square others, nearest rival's name, position.
+- **Replay** (`src/Race/Replay/`, `src/Race/RaceReplay.cpp`, `src/Camera/ReplayCamera.h`, `src/UI/ReplayBar.h`): one system for NFS III and High Stakes, PC and PS1. 32 moments a second for every car plus sounds, radio words, marks, smoke, props, strips and standings, at most 192 MB (the oldest seconds go). It replays what was recorded and never simulates again. From the pause menu and the results page. Original trackside cameras (`.ccm`, `tr.cam`) are used where the track has them.
+- **Audio/presentation files touched (GPT, please look):** `RaceAudio` (`SetRecording`, `Describe`, `PlayMoment`), `PoliceRadio` (`Heard`, `Again`), results layouts, `Renderer::Render` takes optional gauges. A new one-off race sound needs a `Recording::Note` to be heard in replays.
+- **Police:** `PoliceStrength` .77. Nearly every ticket came 3.4 s after a single hit, so the stop meter now takes 4.7 s and only fills under 13 mph; PIT rest doubled, softer ramming, chases limited to 28 s / 800 m, lost at 260 m for 3.5 s, 18 s of peace after a ticket. 28 long chases: arrests 26 -> 19, stops per minute 1.35 -> 0.99. More rollovers in the same runs (16 -> 31, over 24% more chase time).
+- **Tools:** `RaceSceneProbe ... replay-session` (checks playback against the driven path; `ONFS_SHOTS` for pictures); `chase-session` prints HIT and STOP lines.
+- `Car::GetSpeedKmHour` read 0 for High Stakes rivals; fixed.

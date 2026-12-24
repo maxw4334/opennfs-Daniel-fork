@@ -17,6 +17,7 @@ namespace OpenNFS {
         void OnUpdate(float deltaTime) override;
         void OnExit() override;
         GameState GetNextState() const override;
+        [[nodiscard]] RaceSession *Session() const { return m_raceSession.get(); }
 
       private:
         GameContext &m_context;
@@ -25,5 +26,6 @@ namespace OpenNFS {
         std::shared_ptr<Car> m_currentCar;
         GameState m_nextState{GameState::Race};
         bool m_raceActive{false};
+        bool m_watching{false}; // the replay of a finished race
     };
 } // namespace OpenNFS

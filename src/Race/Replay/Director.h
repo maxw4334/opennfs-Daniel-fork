@@ -1,0 +1,217 @@
+#pragma once
+#include "TrackCameras.h"
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <glm/gtc/quaternion.hpp>
+#include <limits>
+#include <optional>
+#include <vector>
+
+namespace OpenNFS::Replay {
+    // Picks where a replay is filmed from. Trackside places are handed on from one to the next as the car comes by, and
+    // every so often a shot from the car or the air comes between them.
+    class Director {
+      public:
+        enum class View { Automatic, Trackside, Chase, Quarter, Side, Front, Above, Bonnet, Helicopter };
+        static constexpr int Views = 9;
+        static constexpr char const *Name(View view) {
+            constexpr char const *names[]{"Automatic", "Trackside", "Chase", "Quarter", "Side", "Front", "Above", "Bonnet", "Helicopter"};
+            return names[int(view)];
+        }
+        struct Subject {
+            glm::vec3 position{};
+            glm::quat rotation{1, 0, 0, 0};
+            glm::vec3 velocity{}; // as shown: turned round while rewinding
+        };
+        struct Shot {
+            glm::vec3 eye{}, target{};
+            float lens{50.f}; // degrees from bottom to top
+            bool onCar{}, cut{};
+        };
+        // How much of the way from the first point to the second is free, 0 to 1.
+        using Sight = std::function<float(glm::vec3, glm::vec3)>;
+
+        struct RoadPoint { glm::vec3 position, left, right; }; // the edges a camera may stand at
+        Director(std::vector<RoadPoint> const &road, std::vector<Spot> const &originals, Sight const &sight = {}) {
+            // The files hold 4 to 25 places for a whole lap. More stand between them, on either side by turns.
+            constexpr float Between = 95.f, Taken = 45.f, FarFromRoad = 150.f;
+            for (auto const &spot : originals) {
+                float nearest = std::numeric_limits<float>::max();
+                for (auto const &point : road) nearest = std::min(nearest, glm::distance(point.position, spot.position));
+                if (nearest < FarFromRoad) m_spots.push_back(spot);
+            }
+            float travelled = Between;
+            unsigned count = 0;
+            for (std::size_t i = 0; i < road.size(); ++i) {
+                if (i) travelled += glm::distance(road[i].position, road[i - 1].position);
+                if (travelled < Between) continue;
+                travelled = 0;
+                auto const &edge = count % 2 ? road[i].left : road[i].right;
+                auto at = glm::mix(road[i].position, edge, .88f) + glm::vec3(0, count % 3 == 2 ? 4.2f : 1.7f, 0);
+                // Where a bank or fence stands closer than the edge says, on the road's side of it.
+                auto const middle = road[i].position + glm::vec3(0, 1.4f, 0);
+                if (float const free = sight ? sight(middle, at) : 1.f; free < 1.f) at = glm::mix(middle, at, free * .85f);
+                ++count;
+                if (std::any_of(m_spots.begin(), m_spots.end(), [&](Spot const &s) { return s.original && glm::distance(s.position, at) < Taken; })) continue;
+                m_spots.push_back({at, false});
+            }
+        }
+        std::vector<Spot> const &Spots() const { return m_spots; }
+        View Selected() const { return m_view; }
+        void Select(View view) { m_view = view; Cut(); }
+        void Next(int by = 1) { Select(View((int(m_view) + by + Views) % Views)); }
+        void Cut() { m_current = std::nullopt; m_seconds = 0; m_hidden = 0; m_fresh = true; }
+
+        // seconds: on the clock on the wall, so shots last as long to watch at any speed; 0 while paused.
+        Shot Film(Subject const &car, float seconds, Sight const &sight) {
+            m_seconds += seconds;
+            if (!m_current) Choose(car, sight);
+            else if (Over(car, seconds, sight)) {
+                ++m_turn;
+                auto const before = m_spot;
+                m_current = std::nullopt;
+                Choose(car, sight);
+                if (*m_current == View::Trackside && m_spot == before) m_seconds = Shortest; // nothing better: stay on it
+                else m_fresh = true;
+            }
+            Shot shot = Frame(car, sight);
+            shot.cut = m_fresh;
+            float const wanted = shot.lens;
+            m_lens = m_fresh ? wanted : m_lens + (wanted - m_lens) * (1.f - std::exp(-4.f * seconds));
+            shot.lens = m_lens;
+            m_fresh = false;
+            return shot;
+        }
+
+      private:
+        static constexpr float Longest = 6.f, Shortest = 2.f, OnCar = 5.f, // as in the original games: 2 to 6 seconds a shot
+                                FarAway = 170.f;
+        std::vector<Spot> m_spots;
+        View m_view{View::Automatic};
+        std::optional<View> m_current;
+        std::size_t m_spot{std::numeric_limits<std::size_t>::max()};
+        float m_seconds{}, m_hidden{}, m_lens{50.f};
+        unsigned m_turn{};
+        bool m_fresh{true};
+
+        static glm::vec3 Heart(Subject const &car) { return car.position + car.rotation * glm::vec3(0, .35f, 0); }
+        static glm::vec3 Ahead(Subject const &car) {
+            if (glm::length(car.velocity) > 2.f) return glm::normalize(car.velocity);
+            return car.rotation * glm::vec3(0, 0, 1);
+        }
+        std::optional<std::size_t> BestSpot(Subject const &car, Sight const &sight) const {
+            auto const heart = Heart(car), way = Ahead(car);
+            bool const moving = glm::length(car.velocity) > 2.f;
+            struct Rated { float score; std::size_t spot; };
+            std::vector<Rated> rated;
+            for (std::size_t i = 0; i < m_spots.size(); ++i) {
+                auto const to = m_spots[i].position - heart;
+                float const distance = glm::length(to), ahead = glm::dot(to, way);
+                if (distance < 4.f || distance > 150.f || (moving && ahead < 8.f)) continue;
+                rated.push_back({std::abs(distance - 60.f) - (m_spots[i].original ? 45.f : 0.f) + (i == m_spot ? 60.f : 0.f), i});
+            }
+            std::sort(rated.begin(), rated.end(), [](auto const &a, auto const &b) { return a.score < b.score; });
+            for (auto const &candidate : rated) {
+                auto const &from = m_spots[candidate.spot].position;
+                // It has to see the car now and still a moment later.
+                if (sight(from, heart) > .97f && sight(from, heart + car.velocity * .8f) > .9f) return candidate.spot;
+            }
+            return std::nullopt;
+        }
+        void Choose(Subject const &car, Sight const &sight) {
+            m_seconds = m_hidden = 0;
+            constexpr View turns[]{View::Trackside, View::Side, View::Trackside, View::Bonnet, View::Trackside, View::Quarter,
+                                   View::Trackside, View::Front, View::Trackside, View::Above, View::Trackside, View::Helicopter};
+            View view = m_view == View::Automatic ? turns[m_turn % std::size(turns)] : m_view;
+            if (view == View::Trackside) {
+                if (auto const spot = BestSpot(car, sight)) m_spot = *spot;
+                else view = View::Chase;
+            }
+            if (view == View::Helicopter && sight(Heart(car), Heart(car) + glm::vec3(0, 30, 0)) < 1.f) view = View::Chase; // under a roof
+            m_current = view;
+        }
+        bool Over(Subject const &car, float seconds, Sight const &sight) {
+            if (*m_current != View::Trackside) {
+                // A chosen view stays, except where another one had to stand in for it.
+                if (m_view != View::Automatic) return *m_current != m_view && m_seconds > 1.5f;
+                if (*m_current == View::Helicopter && sight(Heart(car), Heart(car) + glm::vec3(0, 20, 0)) < 1.f) return true;
+                if (m_seconds > OnCar) return true;
+                // One of the game's own places coming up is not driven past.
+                if (m_seconds < Shortest) return false;
+                auto const spot = BestSpot(car, sight);
+                if (!spot || *spot == m_spot || !m_spots[*spot].original || glm::distance(m_spots[*spot].position, car.position) > 90.f) return false;
+                if (m_turn % 2 == 0) ++m_turn; // the turns alternate: trackside comes next
+                return true;
+            }
+            auto const to = m_spots[m_spot].position - Heart(car);
+            float const distance = glm::length(to);
+            m_hidden = sight(m_spots[m_spot].position, Heart(car)) > .97f ? 0.f : m_hidden + seconds;
+            if (distance > FarAway || m_hidden > .35f) return true;
+            if (m_seconds < Shortest) return false;
+            return glm::dot(to, Ahead(car)) < -70.f || (m_seconds > Longest && glm::length(car.velocity) > 2.f);
+        }
+        Shot Frame(Subject const &car, Sight const &sight) const {
+            auto const heart = Heart(car);
+            auto const at = [&](float x, float y, float z) { return car.position + car.rotation * glm::vec3(x, y, z); };
+            Shot shot;
+            switch (*m_current) {
+            case View::Trackside: {
+                shot.eye = m_spots[m_spot].position;
+                shot.target = heart;
+                shot.lens = std::clamp(glm::degrees(2.f * std::atan(5.f / std::max(1.f, glm::distance(shot.eye, heart)))), 11.f, 55.f);
+                break;
+            }
+            case View::Quarter:
+                shot.eye = at(3.4f, 1.5f, -4.6f);
+                shot.target = heart;
+                shot.lens = 42.f;
+                shot.onCar = true;
+                break;
+            case View::Side:
+                shot.eye = at(-6.8f, 1.2f, .4f);
+                shot.target = heart;
+                shot.lens = 42.f;
+                shot.onCar = true;
+                break;
+            case View::Front:
+                shot.eye = at(1.2f, 1.9f, 7.8f);
+                shot.target = heart;
+                shot.lens = 42.f;
+                shot.onCar = true;
+                break;
+            case View::Above:
+                shot.eye = at(.6f, 10.f, -1.6f);
+                shot.target = at(0, 0, .6f);
+                shot.lens = 42.f;
+                shot.onCar = true;
+                break;
+            case View::Bonnet:
+                shot.eye = at(0, 1.05f, .1f);
+                shot.target = at(0, .75f, 20.f);
+                shot.lens = 55.f;
+                shot.onCar = true;
+                break;
+            case View::Helicopter: {
+                auto const nose = car.rotation * glm::vec3(0, 0, 1);
+                shot.eye = car.position - nose * 20.f + glm::vec3(0, 24, 0);
+                shot.target = heart + nose * 3.f;
+                shot.lens = 40.f;
+                break;
+            }
+            default: {
+                shot.eye = at(0, 1.9f, -7.f);
+                shot.target = at(0, .5f, 2.f);
+                shot.lens = 48.f;
+                break;
+            }
+            }
+            if (*m_current != View::Trackside) {
+                // Not through a wall behind the car.
+                float const free = sight(heart, shot.eye);
+                if (free < 1.f) shot.eye = heart + (shot.eye - heart) * std::max(.15f, free * .9f);
+            }
+            return shot;
+        }
+    };
+}

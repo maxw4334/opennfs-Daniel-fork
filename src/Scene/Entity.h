@@ -19,6 +19,7 @@ namespace OpenNFS {
         ~Entity() override = default;
         void Update(float deltaTime = 0.f); // Update Entity position based on Physics engine
         void SetAnimatedPose(glm::vec3 const &position, glm::mat3 const &basis);
+        void ShowPose(glm::vec3 const &position, glm::quat const &orientation); // until the next Update
         void AnchorProp(bool anchored);
         void UpdateMatrices();
         GLTrackModel &Model() { return m_model; }

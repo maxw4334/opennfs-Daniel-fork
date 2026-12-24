@@ -13,23 +13,23 @@ namespace OpenNFS {
     class PursuitDirector {
       public:
         static constexpr float kWakeRange = 160.f;
-        static constexpr float kLoseRange = 330.f;
-        static constexpr float kLoseSeconds = 5.f;
+        static constexpr float kLoseRange = 260.f;
+        static constexpr float kLoseSeconds = 3.5f;
         static constexpr float kBustRange = 14.f;
-        static constexpr float kBustSpeed = 34.f * PoliceStrength * .9f; // km/h: under ~16 mph beside a cop counts as pulled over
-        static constexpr float kBustSeconds = 2.2f / PoliceStrength;
+        static constexpr float kBustSpeed = 34.f * PoliceStrength * .8f; // km/h: under ~13 mph beside a cop counts as pulled over
+        static constexpr float kBustSeconds = 3.6f / PoliceStrength; // time to recover from one hit: at 2.6 s each hit was a ticket
         static constexpr float kRivalBustSeconds = 4.f;  // rivals are worth less of the police's time
         static constexpr float kRivalWakeRange = 120.f;
         // The ticketed racer is left alone this long. The units that stopped it stand there writing the ticket for
         // exactly as long, so none of them ever cruises past a driver who counts again.
-        static constexpr float kCooldownSeconds = 14.f, kRivalCooldownSeconds = 8.f;
+        static constexpr float kCooldownSeconds = 18.f, kRivalCooldownSeconds = 8.f;
         static constexpr int kTickets = 2;
         // A cop breaks off after chasing this long or this far from its post, once the racer has a gap. It then leaves
         // that racer alone for a while but takes any other: a cop that cruises past a racer in reach and does nothing
         // is a bug (owner).
-        static constexpr float kMaxChaseSeconds = 40.f;
-        static constexpr float kMaxChaseDistance = 1000.f;
-        static constexpr float kPressRange = 75.f;
+        static constexpr float kMaxChaseSeconds = 28.f;
+        static constexpr float kMaxChaseDistance = 800.f;
+        static constexpr float kPressRange = 50.f;
         static constexpr float kRestSeconds = 15.f;
 
         struct Car { glm::vec3 position{}; float kmh{}; };

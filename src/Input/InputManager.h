@@ -60,6 +60,8 @@ namespace OpenNFS {
 
         explicit InputManager(std::shared_ptr<GLFWwindow> const &window);
         void Scan(bool allowDrivingCapture = true);
+        // Take the window back from another state's input.
+        void Attach() { glfwSetWindowUserPointer(m_window.get(), this); }
         void Feedback(float dt, float kmh, bool driving);
         void SetDrivingCapture(bool captured);
         void ResetCursorPosition() const;

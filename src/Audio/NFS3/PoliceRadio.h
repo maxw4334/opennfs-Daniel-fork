@@ -55,6 +55,20 @@ namespace OpenNFS::NFS3 {
             return at.inside || onRoute ? at : NearestPlace{};
         }
         Call active{};
+        // What was really said, for replays: written by the audio callback, read by the race thread. And the other way
+        // round, calls a replay wants said now, in place of anything else.
+        struct Rings {
+            std::array<Call,16> heard{};
+            std::atomic<unsigned> heardHead{}, heardTail{};
+            std::array<Call,8> again{};
+            std::atomic<unsigned> againHead{}, againTail{};
+        } rings;
+        void Overheard(Call const &call) noexcept {
+            auto const write=rings.heardTail.load(std::memory_order_relaxed), next=(write+1)%unsigned(rings.heard.size());
+            if (next==rings.heardHead.load(std::memory_order_acquire)) return;
+            rings.heard[write]=call;
+            rings.heardTail.store(next,std::memory_order_release);
+        }
         unsigned cursor{}, gap{};
         SampleVoice speech;
         int tickets{}, speaker{-1}, trackIndex{-1};
@@ -349,6 +363,23 @@ namespace OpenNFS::NFS3 {
             delay=std::max(delay,3.f);
             ++serial;
         }
+        // Calls started since last asked, in order; an empty one means the voice was cut off.
+        template <class Said> void Heard(Said &&said) {
+            for (auto read=rings.heardHead.load(std::memory_order_relaxed); read!=rings.heardTail.load(std::memory_order_acquire);) {
+                said(rings.heard[read].ids,rings.heard[read].count);
+                rings.heardHead.store(read=(read+1)%unsigned(rings.heard.size()),std::memory_order_release);
+            }
+        }
+        // Say this now, instead of whatever is on. No words: silence.
+        void Again(std::array<unsigned,12> const &words, unsigned count) {
+            auto const write=rings.againTail.load(std::memory_order_relaxed), next=(write+1)%unsigned(rings.again.size());
+            if (next==rings.againHead.load(std::memory_order_acquire)) return;
+            Call call;
+            for (unsigned i=0; i<count && i<words.size(); ++i)
+                if (words[i]<clips.size() && clips[words[i]]) call.ids[call.count++]=words[i];
+            rings.again[write]=call;
+            rings.againTail.store(next,std::memory_order_release);
+        }
         // The officer's line at the car window, until the sound device picks it up.
         unsigned WindowLine() const { return arrestClip.load(); }
         void Mix(std::span<float> stereo, unsigned rate) noexcept {
@@ -357,17 +388,31 @@ namespace OpenNFS::NFS3 {
         }
       private:
         void MixSpeech(std::span<float> stereo, unsigned rate) noexcept {
+            for (auto read=rings.againHead.load(std::memory_order_relaxed); read!=rings.againTail.load(std::memory_order_acquire);) {
+                head.store(tail.load());
+                speech.Stop();
+                active=rings.again[read];
+                cursor=gap=0;
+                rings.againHead.store(read=(read+1)%unsigned(rings.again.size()),std::memory_order_release);
+            }
             if (auto id=arrestClip.exchange(0)) {
                 head.store(tail.load());
                 speech.Stop();
                 active=Call{};
                 cursor=gap=0;
-                if (clips[id]) speech.Start(*clips[id]);
+                if (clips[id]) {
+                    speech.Start(*clips[id]);
+                    Call line;
+                    line.ids[0]=id;
+                    line.count=1;
+                    Overheard(line);
+                }
             }
             if (active.hornToken && active.hornToken!=hornGeneration.load()) {
                 speech.Stop();
                 active=Call{};
                 cursor=gap=0;
+                Overheard(active);
             }
             if (gap) {
                 gap-=std::min<unsigned>(gap,stereo.size()/2);
@@ -388,6 +433,7 @@ namespace OpenNFS::NFS3 {
                 if (call.witness && !(call.witness & inView.load())) continue;
                 active=call;
                 cursor=0;
+                Overheard(call);
             }
             if (speech.Playing()) {
                 speech.Mix(stereo,rate,4096,.65f,.65f);

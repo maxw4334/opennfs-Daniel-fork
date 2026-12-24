@@ -1,4 +1,5 @@
 #include "../../src/GameState/MainMenuState.h"
+#include "../../src/GameState/RaceState.h"
 #include "../../src/Loaders/CarLoader.h"
 #include "../../src/Race/RaceSession.h"
 #include "../../src/Renderer/Renderer.h"
@@ -20,6 +21,7 @@ namespace OpenNFS::Tools {
             throw std::runtime_error("Track has no ending CAN for the finish probe");
         AssetData assets{carVersion, carName, track->Assets().nfsVersion, track->Assets().tag};
         std::optional<RaceResults> results;
+        std::shared_ptr<RaceSession> finished;
         auto capture = [&](std::string const &suffix) {
             std::vector<unsigned char> pixels(1280 * 720 * 3);
             glReadPixels(0, 0, 1280, 720, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
@@ -29,7 +31,8 @@ namespace OpenNFS::Tools {
                 image.write(reinterpret_cast<char const *>(pixels.data() + row * 1280 * 3), 1280 * 3);
         };
         {
-            RaceSession session(window, logger, {}, track, car, assets);
+            finished = std::make_shared<RaceSession>(window, logger, std::vector<NfsAssetList>{}, track, car, assets);
+            auto &session = *finished;
             auto frame = [&](float seconds) {
                 glfwPollEvents();
                 Renderer::NewFrame();
@@ -93,6 +96,7 @@ namespace OpenNFS::Tools {
             context.menuPage = "raceResults";
             context.classicMenu = classic;
             context.raceResults = results;
+            context.finishedRace = finished;
             MainMenuState menu(context);
             menu.OnEnter();
             Renderer::NewFrame();
@@ -101,5 +105,35 @@ namespace OpenNFS::Tools {
             capture(classic ? "-results-classic" : "-results");
             menu.OnExit();
         }
+        // "Watch replay" on the results page, twice: the race has to survive the first look.
+        GameContext context{.window = window, .logger = logger, .loadedAssets = assets};
+        context.menuPage = "raceResults";
+        context.raceResults = results;
+        context.finishedRace = std::move(finished);
+        for (int look = 0; look < 2; ++look) {
+            context.watchReplay = true;
+            RaceState race(context);
+            race.OnEnter();
+            auto *shown = race.Session();
+            if (!shown || !shown->Replaying() || context.watchReplay) throw std::runtime_error("The finished race cannot be watched");
+            auto run = [&](int frames) {
+                for (int i = 0; i < frames; ++i) {
+                    glfwPollEvents();
+                    Renderer::NewFrame();
+                    race.OnUpdate(1.f / 60);
+                    Renderer::EndFrame();
+                }
+            };
+            shown->ReplayTape()->Seek(shown->ReplayTape()->End() - 1.);
+            run(90); // over the end: it stops there and stays
+            if (!shown->Replaying() || !shown->ReplayTape()->Paused() || race.GetNextState() != GameState::Race) throw std::runtime_error("The replay did not stop at its end");
+            capture("-watched");
+            shown->PutAside(); // as the exit button does
+            run(1);
+            race.OnExit();
+            if (race.GetNextState() != GameState::MainMenu || context.menuPage != "raceResults" || !context.finishedRace || !context.raceResults)
+                throw std::runtime_error("The results were lost after the replay");
+        }
+        std::cout << "Watch replay from the results passed\n";
     }
 } // namespace OpenNFS::Tools

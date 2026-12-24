@@ -124,7 +124,7 @@ namespace OpenNFS {
         if (m_police)
             if (auto *simulation = vehicle->GetNFS3Simulation()) {
                 float power = 1.f;
-                if (target) power = glm::distance(vehicle->carBodyModel.position, *target) > 40.f ? 1.f + 1.3f * PoliceStrength : 1.f + .6f * PoliceStrength;
+                if (target) power = glm::distance(vehicle->carBodyModel.position, *target) > 40.f ? 1.f + 1.3f * PoliceStrength : 1.f + .45f * PoliceStrength;
                 simulation->SetDrivePower(power, target ? 1.6f : 1.f);
                 m_chasePower = power;
                 if (!target) simulation->SetPursuitSpeed(0, 0);

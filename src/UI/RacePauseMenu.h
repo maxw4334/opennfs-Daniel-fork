@@ -11,6 +11,7 @@ namespace OpenNFS {
         Page page{Page::Main};
         int selected{};
         int dragging{-1};
+        bool offersReplay{};
         HdrCalibration calibration;
         void Open(Page next) {
             dragging = -1;
@@ -18,18 +19,19 @@ namespace OpenNFS {
             selected = 0;
         }
       public:
-        enum class Action { None, Continue, Restart, Quit };
+        enum class Action { None, Continue, Restart, Quit, Replay };
         void Reset() { calibration.Close(); Open(Page::Main); }
         bool Back() {
             if (calibration.IsOpen()) { calibration.Close(); return false; }
             if (page == Page::Main) return true;
             dragging = -1;
-            selected = static_cast<int>(page);
+            selected = static_cast<int>(page) + int(offersReplay);
             page = Page::Main;
             return false;
         }
 
-        Action Draw(ParamData &params, DrivingView &view, MenuActions pad) {
+        Action Draw(ParamData &params, DrivingView &view, MenuActions pad, bool replay = false) {
+            offersReplay = replay;
             auto &io = ImGui::GetIO();
             float const scale = std::min(io.DisplaySize.x / 640.f, io.DisplaySize.y / 480.f);
             if (scale <= 0) return Action::None;
@@ -43,7 +45,7 @@ namespace OpenNFS {
             constexpr char const *views[]{"Cockpit", "Near", "Far", "Orbit"};
             constexpr char const *styles[]{"Automatic", "NFS III", "High Stakes", "Off"};
             bool const confirm = page == Page::Restart || page == Page::Quit;
-            constexpr int counts[]{8, 9, 3, 1, 2, 7, 2, 2};
+            int const counts[]{8 + int(replay), 9, 3, 1, 2, 7, 2, 2};
             int const count = counts[static_cast<int>(page)];
             auto key = [](ImGuiKey k) { return ImGui::IsKeyPressed(k); };
             if (pad.up || key(ImGuiKey_UpArrow)) selected = (selected + count - 1) % count;
@@ -73,7 +75,7 @@ namespace OpenNFS {
             int index = 0;
             auto row = [&](char const *label, std::string value = {}) {
                 int const id = index++;
-                float const pitch = page == Page::Graphics ? 33.5f : 37.f; // nine rows have to fit
+                float const pitch = count == 9 ? 33.5f : 37.f; // nine rows have to fit
                 float const y = 99.f + pitch * (id + (page == Page::Controls ? 7 : 0));
                 auto const a = pt(-163, y), b = pt(163, y + pitch - 5);
                 bool const hover = ImGui::IsMouseHoveringRect(a, b, false);
@@ -96,6 +98,7 @@ namespace OpenNFS {
             };
             if (page == Page::Main) {
                 if (row("Continue")) return Action::Continue;
+                if (replay && row("Instant replay")) return Action::Replay;
                 for (int i = 1; i <= 7; ++i)
                     if (row(i == 6 ? "Restart" : i == 7 ? "Quit race" : titles[i], ">")) {
                         Open(static_cast<Page>(i));

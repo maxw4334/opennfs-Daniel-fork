@@ -1,10 +1,20 @@
 #include "RaceState.h"
+#include <utility>
 
 namespace OpenNFS {
     RaceState::RaceState(GameContext &context) : m_context(context) {
     }
 
     void RaceState::OnEnter() {
+        m_nextState = GameState::Race;
+        m_watching = std::exchange(m_context.watchReplay, false) && m_context.finishedRace;
+        if (m_watching) {
+            m_raceSession = std::move(m_context.finishedRace);
+            m_raceActive = m_raceSession->StartReplay();
+            if (!m_raceActive) m_nextState = GameState::MainMenu;
+            return;
+        }
+        m_context.finishedRace.reset();
         m_context.raceResults.reset();
         Config::get().race.ResolvePhysics(m_context.loadedAssets.carTag, m_context.loadedAssets.trackTag);
         if (m_context.preparedRace) {
@@ -36,6 +46,13 @@ namespace OpenNFS {
     void RaceState::OnUpdate(float const deltaTime) {
         if (m_raceSession && m_raceActive) {
             m_raceSession->Update(deltaTime);
+            if (m_watching) {
+                if (m_raceSession->Replaying()) return;
+                m_raceActive = false;
+                m_context.menuPage = "raceResults";
+                m_nextState = GameState::MainMenu;
+                return;
+            }
 
             // Check if race should end
             if (m_raceSession->IsFinished()) {
@@ -54,6 +71,11 @@ namespace OpenNFS {
     }
 
     void RaceState::OnExit() {
+        // Back to the results: the race stays for another look at it.
+        if (m_raceSession && m_context.menuPage == "raceResults" && m_nextState == GameState::MainMenu && m_raceSession->HasReplay()) {
+            m_raceSession->PutAside();
+            m_context.finishedRace = std::move(m_raceSession);
+        }
         m_raceSession.reset();
         m_currentCar.reset();
         m_currentTrack.reset();

@@ -37,6 +37,9 @@ namespace OpenNFS {
         std::shared_ptr<MenuMusic> menuMusic;
         std::shared_ptr<RaceSession> preparedRace;
         std::optional<RaceResults> raceResults;
+        // The race just finished, kept while its results are up so that it can be watched.
+        std::shared_ptr<RaceSession> finishedRace;
+        bool watchReplay{false};
         std::shared_ptr<Car> LoadMenuCar();
         std::string MenuLayoutPath(std::string const &page) const {
             // Modern Play is the race setup page; keep one source for its controls.

@@ -3,7 +3,9 @@
 #include <array>
 #include <cstdint>
 #include <glm/glm.hpp>
+#include <functional>
 #include <memory>
+#include <span>
 #include <vector>
 #include "NFS4/WheelMarkTrail.h"
 #include "../Audio/NFS4/MusicSelection.h"
@@ -66,6 +68,10 @@ namespace OpenNFS {
         void UpdateNFS4(std::uint32_t tick, NFS4::RoadScene const &scene, Track const &track,
                         std::vector<std::shared_ptr<CarAgent>> const &racers);
         void UpdateNFS3(Track const &track, std::vector<std::shared_ptr<CarAgent>> const &racers);
+        // One stretch of rubber or dirt as it is laid down, and the marks there had been at some moment of a replay.
+        struct Mark { double time{}; unsigned block{}; glm::vec3 origin{}; NFS4::SkidMarks::Quad quad{}; };
+        std::function<void(Mark const &)> onMark;
+        void Show(std::span<Mark const> marks, std::size_t blocks);
         [[nodiscard]] std::vector<NFS4::SkidMarks::BlockMarks> const &OriginalBlocks() const { return m_originalBlocks; }
 
         // Get all trails for rendering

@@ -62,7 +62,8 @@ namespace OpenNFS {
                     std::vector<std::shared_ptr<CarAgent>> const &racers, std::optional<Entity *> targetedEntity,
                     SkidMarkSystem const *skidMarkSystem = nullptr, std::optional<RaceStanding> const &standing = {},
                     NFS3::RaceStartFrame const *startFrame = nullptr, std::optional<CameraTrackContact> cameraContact = {},
-                    std::span<RaceFieldEntry const> field = {}, VehicleParticles const *particles = nullptr);
+                    std::span<RaceFieldEntry const> field = {}, VehicleParticles const *particles = nullptr,
+                    RaceTelemetry const *gauges = nullptr); // gauges: shown instead of the first car's own
         [[nodiscard]] uint32_t GetCameraTargetVehicleID() const;
         [[nodiscard]] std::span<NFS3::RainDropSound const> WeatherSounds() const { return m_weatherSounds; }
         [[nodiscard]] int RainIntensity() const { return m_rainIntensity; }

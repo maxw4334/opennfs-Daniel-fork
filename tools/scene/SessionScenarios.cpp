@@ -1,3 +1,4 @@
+#include <sstream>
 #include "../../src/Loaders/CarLoader.h"
 #include <map>
 #ifdef __GLIBC__
@@ -377,6 +378,83 @@ namespace OpenNFS::Tools {
             }
             return true;
         }
+        if (!options.mode.empty() && options.mode == "replay-session") {
+            // Drive for a while, then watch it. ONFS_SHOTS="seconds:view,...": a picture of each (with ONFS_NO_DRAW set
+            // to 60 times the seconds driven, so that only the replay is drawn). Without it: everything but the drawing.
+            bool const plain = std::getenv("ONFS_RACE") != nullptr;
+            config.race.hotPursuit = !plain;
+            config.race.nRacers = 3;
+            config.race.automaticTransmission = true;
+            auto car = CarLoader::LoadCar(carVersion, options.carName.c_str());
+            AssetData assets{carVersion, options.carName.c_str(), version, options.trackName.c_str()};
+            RaceSession session(window, logger, {}, track, car, assets);
+            RacerAgent driver(RacerData{"Driver", options.carName}, car, track, 6);
+            driver.vehicle = car;
+            session.Player().autopilot = [&] { driver.Simulate(1.f / 60); };
+            int const seconds = std::getenv("ONFS_SESSION_SECONDS") ? std::atoi(std::getenv("ONFS_SESSION_SECONDS")) : 40;
+            auto frame = [&](float dt) {
+                glfwPollEvents();
+                Renderer::NewFrame();
+                session.Update(dt);
+                Renderer::EndFrame();
+            };
+            std::vector<glm::vec3> path;
+            for (int i = 0; i < 60 * seconds; ++i) {
+                frame(1.f / 60);
+                path.push_back(car->carBodyModel.position);
+            }
+            session.SetPaused(true);
+            auto const left = car->carBodyModel.position;
+            if (!session.StartReplay()) throw std::runtime_error("Nothing recorded");
+            auto &tape = *session.ReplayTape();
+            auto &director = *session.ReplayDirector();
+            std::cout << "Replay of " << tape.End() - tape.Begin() << " s, " << director.Spots().size() << " places" << std::endl;
+            auto const *shots = std::getenv("ONFS_SHOTS");
+            if (shots) {
+                std::istringstream list(shots);
+                int number = 0;
+                for (std::string shot; std::getline(list, shot, ','); ++number) {
+                    double const at = std::stod(shot);
+                    int const view = std::stoi(shot.substr(shot.find(':') + 1));
+                    director.Select(Replay::Director::View(view));
+                    tape.Seek(tape.Begin() + at);
+                    for (int i = 0; i < 4; ++i) frame(i == 1 && number % 2 ? 4.f / 30 : 1.f / 30);
+                    if (std::getenv("ONFS_QUIET")) for (int i = 0; i < 5; ++i) frame(1.f);
+                    std::vector<unsigned char> pixels(width * height * 3);
+                    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+                    std::ofstream out(options.output + "-" + std::to_string(number) + ".ppm", std::ios::binary);
+                    out << "P6\n" << width << ' ' << height << "\n255\n";
+                    for (int y = height - 1; y >= 0; --y) out.write(reinterpret_cast<char const *>(pixels.data() + y * width * 3), width * 3);
+                }
+                return true;
+            }
+            // The tape ends with the last moment driven; the car has to be shown where it was, both ways and at any speed.
+            auto const check = [&](float allowed, char const *what) {
+                double const ago = tape.End() - tape.Time();
+                int const index = int(path.size()) - 1 - int(std::lround(ago * 60));
+                if (index < 0) return;
+                float nearest = 1e9f;
+                for (int k = std::max(0, index - 3); k <= std::min(int(path.size()) - 1, index + 3); ++k)
+                    nearest = std::min(nearest, glm::distance(path[std::size_t(k)], car->carBodyModel.position));
+                if (nearest > allowed) throw std::runtime_error(std::string("Shown away from where it was driven, ") + what + ": " + std::to_string(nearest) + " m at " + std::to_string(tape.Time()));
+            };
+            int frames = 0;
+            for (; !tape.Paused() && frames < 60 * 400; ++frames) { frame(1.f / 60); check(1.2f, "playing"); }
+            tape.Run(Replay::Playhead::Motion::Rewind);
+            for (; !tape.Paused() && frames < 60 * 800; ++frames) { frame(1.f / 60); check(1.2f, "rewinding"); }
+            tape.Faster(1);
+            tape.TogglePlay();
+            for (int i = 0; i < 300; ++i, ++frames) { frame(1.f / 60); check(1.2f, "at double speed"); }
+            session.PutAside();
+            if (glm::distance(left, car->carBodyModel.position) > .01f) throw std::runtime_error("The race did not go back to where it was paused, off by " + std::to_string(glm::distance(left, car->carBodyModel.position)) + " m");
+            session.SetPaused(false);
+            for (int i = 0; i < 120; ++i) frame(1.f / 60);
+            float const jumped = glm::distance(left, car->carBodyModel.position);
+            std::cout << "In the last 2 s before the replay it had moved " << glm::distance(path.back(), path[path.size() - 120]) << " m, over the drive "
+                      << glm::distance(path.back(), path.front()) << " m" << std::endl;
+            std::cout << "Replay checked over " << frames << " frames; the race went on for " << jumped << " m in 2 s" << std::endl;
+            return true;
+        }
         if (!options.mode.empty() && options.mode == "chase-session") {
             // A whole Hot Pursuit with a good driver in the player's car who sees other cars and goes round them.
             // ONFS_RACE=1: an ordinary race with five rivals instead.
@@ -439,6 +517,23 @@ namespace OpenNFS::Tools {
                 if (auto const slow = FrameTrace::Get().Finish(4.); slow && frame > 60) std::cout << "SLOW " << frame / 60.f << " s " << *slow << std::endl;
                 Renderer::EndFrame();
                 float const kmh = std::abs(car->GetSpeedKmHour());
+                { // What brought each stop about: how the car lost its speed, and who was there.
+                    static float before = 0;
+                    static int at = 0, had = 0;
+                    static std::string how;
+                    int near10 = 0, near40 = 0;
+                    for (std::size_t i = 1; i < session.Racers().size(); ++i)
+                        if (auto const &other = *session.Racers()[i]; other.vehicle->vehicleState.emergencyLights) {
+                            float const d = glm::distance(other.vehicle->carBodyModel.position, car->carBodyModel.position);
+                            near10 += d < 10.f; near40 += d < 40.f;
+                        }
+                    if (kmh > 45.f) { at = frame; how = std::to_string(near10) + " touching, " + std::to_string(near40) + " close"; }
+                    if (before - kmh > 14.f) std::cout << "HIT at " << frame / 60.f << " s " << int(before) << " -> " << int(kmh) << " km/h, " << near10 << " police touching" << std::endl;
+                    before = kmh;
+                    int const has = session.PursuitTickets() + session.Arrested();
+                    if (has > had) std::cout << "STOP " << has << " at " << frame / 60.f << " s, last quick " << (frame - at) / 60.f << " s before (" << how << "), now " << near10 << " touching, " << near40 << " close" << std::endl;
+                    had = has;
+                }
                 moved += kmh / 3.6f / 60.f;
                 crawling = frame > 60 * 12 && kmh < 8.f ? crawling + 1.f / 60 : 0.f;
                 if (crawling > 6.f && crawling <= 6.f + 1.f / 60) { ++jams; std::cout << "JAM at row " << session.Player().RoadRow() << std::endl; }

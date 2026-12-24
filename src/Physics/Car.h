@@ -102,6 +102,9 @@ namespace OpenNFS {
         void UpdateMeshesToTransform(btTransform const &trans, bool avoidPhysics = false,
                                      VehicleRenderPose::Transforms const *renderPose = nullptr);
         void InterpolateMeshes(float fraction);
+        // The pose last drawn, and drawing the car in another one without touching the simulation (replays).
+        [[nodiscard]] VehicleRenderPose::Transforms ShownPose() const { return m_shown ? *m_shown : CaptureRenderPose(); }
+        void ShowPose(VehicleRenderPose::Transforms const &pose) { UpdateMeshesToTransform(pose[0], false, &pose); }
         void SetPosition(glm::vec3 position, glm::quat orientation);
         void SetPositionOnRoad(glm::vec3 position, glm::quat orientation) override;
         // Non-owning: the registered vehicle is removed before its physics world dies.
@@ -192,6 +195,7 @@ namespace OpenNFS {
         void _SetVehicleColour();
         VehicleRenderPose::Transforms CaptureRenderPose() const;
         VehicleRenderPose m_renderPose;
+        std::optional<VehicleRenderPose::Transforms> m_shown;
 
         // Base Physics objects for car
         std::unique_ptr<btDefaultMotionState> m_vehicleMotionState{}; // Retrieving vehicle location in world

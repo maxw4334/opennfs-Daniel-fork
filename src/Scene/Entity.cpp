@@ -78,6 +78,14 @@ namespace OpenNFS {
         if (trackEntity->dynamic) m_collision.body->setActivationState(ISLAND_SLEEPING);
     }
 
+    void Entity::ShowPose(glm::vec3 const &position, glm::quat const &orientation) {
+        bool const external = m_externalAnimation;
+        SetAnimatedPose(position, glm::mat3_cast(orientation));
+        m_model.orientation = orientation;
+        m_externalAnimation = external;
+        UpdateMatrices();
+    }
+
     void Entity::AnchorProp(bool anchored) {
         if (!Dynamic())
             return;

@@ -80,6 +80,7 @@ namespace OpenNFS {
                     auto origin = track.Assets().trackBlocks[contact.block].position;
                     origin.x = -origin.x; // Storage stays in original game coordinates.
                     m_originalBlocks[contact.block].Add(*quad, origin, m_markRandom);
+                    if (onMark) onMark({0, contact.block, origin, *quad});
                 }
             }
         }
@@ -104,10 +105,23 @@ namespace OpenNFS {
                     auto origin = source.position;
                     origin.x = -origin.x;
                     m_originalBlocks[block].Add(*quad, origin, m_markRandom);
+                    if (onMark) onMark({0, unsigned(block), origin, *quad});
                     break;
                 }
             }
         }
+    }
+
+    void SkidMarkSystem::Show(std::span<Mark const> marks, std::size_t blocks) {
+        m_originalBlocks.resize(blocks);
+        for (auto &block : m_originalBlocks) {
+            if (block.count) ++block.revision; // tells the renderer
+            block.next = block.count = 0;
+        }
+        // The same picture for the same mark every time, or they would flicker while rewinding.
+        struct { unsigned at{}; unsigned Next() const { return at * 2654435761u >> 16; } } pick;
+        for (; pick.at < marks.size(); ++pick.at)
+            if (auto const &mark = marks[pick.at]; mark.block < blocks) m_originalBlocks[mark.block].Add(mark.quad, mark.origin, pick);
     }
 
     // Legacy Bullet surface categories; original simulations use their surface tables above.

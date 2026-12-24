@@ -11,6 +11,7 @@
 #include "StreamingMusic.h"
 #include "../Race/RacerManager.h"
 #include "../Camera/BaseCamera.h"
+#include "../Race/Replay/Recording.h"
 #include "../Renderer/WeatherDraw.h"
 
 namespace OpenNFS {
@@ -43,8 +44,29 @@ namespace OpenNFS {
         void SetHorn(bool held) { if (m_horn) m_horn->held.store(held); }
         void PlayCountdown(unsigned sound);
         void SetPaused(bool paused);
+        void SetMusicPaused(bool paused) { if (m_music) m_music->SetPaused(paused); }
+        // Replays: what a car sounds like now, and all cars as they sounded then, heard from the replay's camera.
+        void SetRecording(Replay::Recording *recording) { m_recording = recording; }
+        void Describe(Car const &car, Replay::CarMoment &moment) const;
+        void PlayMoment(std::span<Replay::CarMoment const> cars, std::span<glm::vec3 const> velocities, BaseCamera const &camera,
+                        glm::vec3 listenerVelocity, std::uint64_t ticks, float seconds);
+        void PlaySound(Replay::Sound const &sound, std::span<Replay::CarMoment const> cars, BaseCamera const &camera);
         void ApplyVolumes();
       private:
+        // One car for the High Stakes engine mixer, in the original's coordinates.
+        struct EngineSource {
+            NFS4::AudioVector position{}, velocity{}, forward{};
+            int rpm{}, idle{}, redline{};
+            std::uint8_t throttle{};
+            bool present{};
+        };
+        void DriveEngines(std::span<EngineSource const> cars, BaseCamera const &camera, NFS4::AudioVector listenerVelocity,
+                          int tick, int raceStartTick);
+        void UpdateAmbience(BaseCamera const &camera, std::uint64_t ticks);
+        static float TyreSound(Car const &car);
+        Replay::Recording *m_recording{};
+        float m_engineSeconds{};
+        std::vector<EngineSource> m_engineSources;
         std::shared_ptr<Track> m_track;
         std::shared_ptr<PlayerAgent> m_playerAgent;
         RacerManager const &m_racerManager;

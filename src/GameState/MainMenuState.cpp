@@ -8,6 +8,7 @@
 #include "../Menu/RaceResultsPage.h"
 #include "../Race/OpponentRoster.h"
 #include "../Race/VehicleSelection.h"
+#include "../Race/RaceSession.h"
 #include "../UI/UIShape.h"
 #include "../Audio/AudioOutput.h"
 #include <cmath>
@@ -74,6 +75,11 @@ namespace OpenNFS {
             }},
             {"onPlay", [this] { m_pendingPage = "mainMenu"; }},
             {"onRaceAgain", [this] { m_nextState = GameState::RaceLoad; }},
+            {"onReplay", [this] {
+                if (!m_context.finishedRace) return;
+                m_context.watchReplay = true;
+                m_nextState = GameState::Race;
+            }},
             {"onRaceMode", [this] {
                 m_context.hotPursuit = m_uiManager->GetSelection("raceMode") >= 1;
                 Config::get().race.policePlayer = m_uiManager->GetSelection("raceMode") == 2;
@@ -160,6 +166,7 @@ namespace OpenNFS {
 
     void MainMenuState::ShowPage(std::string const &page) {
         m_context.menuPage = page;
+        if (page != "raceResults") m_context.finishedRace.reset();
         m_uiManager->LoadLayout(m_context.MenuLayoutPath(page), m_callbacks);
         RefreshSummary();
     }
@@ -227,6 +234,7 @@ namespace OpenNFS {
         }
         if (m_context.menuPage == "raceResults" && m_context.raceResults)
             PopulateRaceResults(*m_uiManager, *m_context.raceResults);
+        m_uiManager->SetEnabled("watchReplay", m_context.finishedRace != nullptr);
         m_uiManager->SetValue("musicVolume", static_cast<float>(Config::get().audio.musicVolume));
         m_uiManager->SetValue("effectsVolume", Config::get().audio.effectsVolume);
         m_uiManager->SetOptions("weather", {"Weather: Off", "Weather: On"}, Config::get().race.raceWeather ? 1 : 0);
@@ -392,7 +400,11 @@ namespace OpenNFS {
         m_uiManager->Render(0, 99);
     }
 
-    void MainMenuState::OnExit() { m_showroom.reset(); m_uiManager.reset(); }
+    void MainMenuState::OnExit() {
+        if (!m_context.watchReplay) m_context.finishedRace.reset(); // before another race is loaded
+        m_showroom.reset();
+        m_uiManager.reset();
+    }
     GameState MainMenuState::GetNextState() const { return m_nextState; }
     void MainMenuState::OnStartRaceClicked() {
         auto button = m_uiManager->GetElementWithID("race");

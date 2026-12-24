@@ -2,6 +2,7 @@
 #include <Entities/Particle.h>
 #include <array>
 #include <glm/glm.hpp>
+#include <functional>
 #include <memory>
 #include <span>
 
@@ -35,6 +36,11 @@ namespace OpenNFS {
         void UpdateNFS4(std::uint64_t tick, NFS4::RoadScene const &scene,
                        std::span<std::shared_ptr<CarAgent> const> racers);
         void UpdateNFS3(std::span<std::shared_ptr<CarAgent> const> racers);
+        // A puff as it leaves a wheel, for replays to give off again.
+        struct Puff { double time{}; std::uint64_t tick{}; unsigned type{}; WheelParticleInput wheel{}; };
+        std::function<void(Puff const &)> onPuff;
+        void Again(Puff const &puff) { Spawn(puff.tick, puff.type, puff.wheel); }
+        void Clear() { m_particles = {}; }
         [[nodiscard]] auto const &Particles() const { return m_particles; }
         [[nodiscard]] auto const &Assets() const { return m_assets; }
         [[nodiscard]] unsigned ActiveCount() const;

@@ -53,6 +53,7 @@ namespace OpenNFS {
         if (!type || type >= m_assets.definitions.size()) return;
         auto const &d = m_assets.definitions[type];
         if (!d.count || !d.lifetime || (tick / 2) % (d.interval + 1)) return;
+        if (onPuff) onPuff({0, tick, type, wheel});
         float strength = d.speedScale > 0 ? wheel.speed / d.speedScale : 1.f;
         if (d.wheelspinBoost && wheel.wheelspin && wheel.wheel >= 2 && d.speedScale > 0) strength += .5f;
         strength = std::min(strength, 1.f);

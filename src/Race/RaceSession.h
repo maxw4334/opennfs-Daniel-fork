@@ -18,6 +18,9 @@
 #include "RaceResults.h"
 #include "CircuitTiming.h"
 #include "../UI/RacePauseMenu.h"
+#include "../UI/ReplayBar.h"
+#include "../Camera/ReplayCamera.h"
+#include "Replay/Director.h"
 #include "RacerManager.h"
 #include "PursuitDirector.h"
 #include "PoliceDuty.h"
@@ -26,6 +29,7 @@
 #include "../Audio/OneShotBank.h"
 #include "SkidMarkSystem.h"
 #include "VehicleParticles.h"
+#include <deque>
 
 namespace OpenNFS {
     class RaceSession {
@@ -42,6 +46,15 @@ namespace OpenNFS {
         [[nodiscard]] unsigned ActiveParticleCount() const { return m_particles.ActiveCount(); }
         [[nodiscard]] bool IsFinished() const;
         [[nodiscard]] bool AssetChanged() const;
+        // Watch what has been driven so far. False when there is nothing to see yet. From the pause menu it ends back
+        // there; after the race ReplayClosed tells when the viewer has left.
+        bool StartReplay();
+        [[nodiscard]] bool Replaying() const { return m_show != nullptr; }
+        [[nodiscard]] bool HasReplay() const { return !m_recording.Empty(); }
+        [[nodiscard]] Replay::Playhead *ReplayTape() { return m_show ? &m_show->tape : nullptr; } // for tools
+        [[nodiscard]] Replay::Director *ReplayDirector() { return m_show ? &m_show->director : nullptr; }
+        // Quiet while another screen is up, with the race kept for its replay.
+        void PutAside();
         [[nodiscard]] PoliceDuty const *Duty() const { return m_duty.get(); }
         // For tools: per police car the racer it is on, or -1; whether it is on a roadblock; who is not to be chased now.
         [[nodiscard]] std::vector<int> const &PoliceTargets() const { return m_policeTargets; }
@@ -66,6 +79,38 @@ namespace OpenNFS {
             return m_cameras.Active(m_userParams, m_originalStart && m_startSequence.Waiting());
         }
         void _UpdateRaceField(float deltaTime);
+
+        // Replays (RaceReplay.cpp).
+        void _BeginRecording();
+        void _Record(float deltaTime);
+        void _UpdateReplay(float deltaTime);
+        void _EndReplay();
+        void _Chirp(unsigned slot, float gain);
+        [[nodiscard]] float _Sight(glm::vec3 from, glm::vec3 to) const;
+        struct PropPose { glm::vec3 position{}; glm::quat rotation{1, 0, 0, 0}; };
+        struct Prop { std::shared_ptr<Entity> entity; Replay::Changes<PropPose> poses; };
+        Replay::Recording m_recording;
+        std::vector<SkidMarkSystem::Mark> m_recordedMarks;
+        std::deque<VehicleParticles::Puff> m_recordedPuffs;
+        Replay::Changes<std::optional<SpikeStrip>> m_recordedStrips;
+        std::vector<Prop> m_props;
+        Replay::Changes<RaceStanding> m_recordedStandings;
+        struct Show {
+            Replay::Playhead tape;
+            Replay::Director director;
+            ReplayCamera camera;
+            ReplayBar bar;
+            SkidMarkSystem marks;
+            VehicleParticles puffs;
+            std::size_t marksShown{};
+            std::size_t car{};
+            double drawnSeconds{};  // runs on in either direction, for weather and moving scenery
+            double puffTicks{};
+            // To put back afterwards.
+            struct Kept { VehicleRenderPose::Transforms pose; bool brakes{}, headlights{}, emergency{}; };
+            std::vector<Kept> cars;
+        };
+        std::unique_ptr<Show> m_show;
 
         RacePauseMenu m_pauseMenu;
         bool m_paused{}, m_escapeHeld{true}, m_finished{};

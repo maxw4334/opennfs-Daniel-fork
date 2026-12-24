@@ -138,6 +138,7 @@ namespace OpenNFS {
         int highStakesFogMode{1}; // Original modes: off, full, exclude clouds.
         bool drawMinimap{true};
         bool drawSkidMarks{true};
+        bool drawMirror{true}; // off in replays
     };
 
     struct AssetData {

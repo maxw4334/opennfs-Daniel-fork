@@ -389,8 +389,8 @@ namespace OpenNFS {
                 float const roadCap = planValid ? desiredSpeed * gripScale : std::min(againstCap, sightCap);
                 auto flatOut = [&] {
                     float cap = roadCap;
-                    // Brutal at contact range: hit the car ~30 km/h faster than it is going.
-                    if (range < 30.f) cap = std::max(cap, targetSpeed * 1.1f + 8.f);
+                    // Brutal at contact range: hit the car ~20 km/h faster than it is going.
+                    if (range < 30.f) cap = std::max(cap, targetSpeed * 1.08f + 5.f);
                     if (view.assistedGrip) {
                         // Close at a rate that falls with the distance left, so a cop arrives beside the car instead
                         // of flying past it.
@@ -601,7 +601,7 @@ namespace OpenNFS {
             auto &controls = result.controls;
             if (m_pitSeconds > 0.f) {
                 m_pitSeconds -= Tick;
-                if (m_pitSeconds <= 0.f || back < -1.f || back > 7.f) { m_pitSeconds = 0.f; m_pitRest = 4.f / PoliceStrength; } // then a breather, so the driver can get away
+                if (m_pitSeconds <= 0.f || back < -1.f || back > 7.f) { m_pitSeconds = 0.f; m_pitRest = 8.f / PoliceStrength; } // then a breather, so the driver can get away
                 else {
                     flatOut();
                     float const heading = facing.z * forward.x - facing.x * forward.z; // positive: they point left of me
@@ -611,8 +611,8 @@ namespace OpenNFS {
                     controls.steeringAngle = std::copysign(view.maximumSteer * .6f, into);
                     controls.throttleAxis = 1.f;
                     controls.brakeAxis = 0.f;
-                    result.pursuitSpeed = targetSpeed + 6.f * PoliceStrength;
-                    result.pursuitGain = 12.f * PoliceStrength;
+                    result.pursuitSpeed = targetSpeed + 4.5f * PoliceStrength;
+                    result.pursuitGain = 9.f * PoliceStrength;
                     return;
                 }
             }
@@ -631,7 +631,7 @@ namespace OpenNFS {
             steerAt(aim, 1.3f);
             flatOut();
             // Match speeds as the nose reaches the rear wheel; without room, arrive hard.
-            float const want = room ? targetSpeed + std::clamp((back - Behind) * 1.3f, -5.f, 25.f) : targetSpeed + 9.f;
+            float const want = room ? targetSpeed + std::clamp((back - Behind) * 1.3f, -5.f, 25.f) : targetSpeed + 6.f;
             controls.throttleAxis = std::clamp((want - speed) / 2.f, 0.f, 1.f);
             controls.brakeAxis = std::clamp((speed - want - .5f) / 4.f, 0.f, 1.f);
             result.pursuitSpeed = want;

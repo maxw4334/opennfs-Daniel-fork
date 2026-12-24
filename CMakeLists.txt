@@ -79,6 +79,7 @@ set(SOURCE_FILES
         src/Physics/RaycastVehicle.cpp
         src/Race/OrbitalManager.cpp
         src/Race/RaceSession.cpp
+        src/Race/RaceReplay.cpp
         src/Audio/RaceAudio.cpp
         src/Camera/RaceCameras.cpp
         src/Race/RacerManager.cpp

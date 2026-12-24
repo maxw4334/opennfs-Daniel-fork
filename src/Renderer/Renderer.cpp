@@ -302,7 +302,7 @@ namespace OpenNFS {
                           std::vector<std::shared_ptr<CarAgent>> const &racers, std::optional<Entity *> const targetedEntity,
                           SkidMarkSystem const *skidMarkSystem, std::optional<RaceStanding> const &standing,
                           NFS3::RaceStartFrame const *startFrame, std::optional<CameraTrackContact> cameraContact,
-                          std::span<RaceFieldEntry const> field, VehicleParticles const *particles) {
+                          std::span<RaceFieldEntry const> field, VehicleParticles const *particles, RaceTelemetry const *gauges) {
         bool newAssetSelected = false;
         m_numRacers = racers.size();
         // Race rules checked by their log alone (tools, ONFS_NO_DRAW=1): software drawing is 20 times slower than play.
@@ -409,7 +409,7 @@ namespace OpenNFS {
         m_trackRenderer.RenderAdditive(activeCamera, m_track->textureArrayID, visibleEntities, m_fog);
         if (particles) m_particleRenderer.Render(activeCamera, *particles, m_fog);
         if (userParams.drawMinimap) {
-            m_miniMapRenderer.Render(m_track, racers, Config::get().windowSizeX, Config::get().windowSizeY);
+            m_miniMapRenderer.Render(m_track, racers, Config::get().windowSizeX, Config::get().windowSizeY, standing);
         }
 
 
@@ -441,9 +441,9 @@ namespace OpenNFS {
             static bool const hasNFS4Hud = std::filesystem::exists(std::filesystem::path(RESOURCE_PATH) / "NFS_4/data/gameart/hud98.qfs");
             if (version == NFSVersion::NFS_3 && !hasNFS3Hud && hasNFS4Hud) version = NFSVersion::NFS_4;
             else if (version == NFSVersion::NFS_4 && !hasNFS4Hud && hasNFS3Hud) version = NFSVersion::NFS_3;
-            auto const telemetry = ReadRaceTelemetry(*racers.front()->vehicle);
+            auto const telemetry = gauges ? *gauges : ReadRaceTelemetry(*racers.front()->vehicle);
             GLuint mirrorTexture{};
-            if (Config::get().display.rearViewMirror) {
+            if (Config::get().display.rearViewMirror && userParams.drawMirror) {
                 if (auto rectangle = m_raceHudRenderer.RearViewRectangle(version, telemetry.redlineRpm)) {
                     mirrorTexture = _RenderRearView(activeCamera, activeLight, userParams, racers, *rectangle, totalTime, skidMarkSystem, particles);
                 }

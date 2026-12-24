@@ -70,6 +70,10 @@ namespace OpenNFS {
         btTransform trans;
         m_vehicleMotionState->getWorldTransform(trans);
         this->UpdateMeshesToTransform(trans);
+        if (physicsModel == PhysicsModel::BULLET) { // drawn between two steps, not where the chassis is by now
+            m_shown = CaptureRenderPose();
+            (*m_shown)[0] = trans;
+        }
 
         // Apply user input
         this->_ApplyInputs();
@@ -404,7 +408,11 @@ namespace OpenNFS {
     }
 
     float Car::GetSpeedKmHour() const {
-        if (m_nfs4Simulation) return m_nfs4Simulation->state.handling.planarSpeed * 3.6f;
+        if (m_nfs4Simulation) {
+            // The original drivers' handling does not keep planarSpeed: rivals always read 0.
+            auto const &v = m_nfs4Simulation->state.collision.body.velocity;
+            return (m_nfs4Simulation->parameters.road.playerVehicle ? m_nfs4Simulation->state.handling.planarSpeed : std::hypot(v.x, v.z)) * 3.6f;
+        }
         if (m_nfs3Simulation) return m_nfs3Simulation->State().motion.localVelocity.z * 3.6f;
         return m_vehicle->getCurrentSpeedKmHour();
     }
@@ -419,6 +427,7 @@ namespace OpenNFS {
     void Car::InterpolateMeshes(float fraction) {
         if (!m_renderPose.Ready() || (physicsModel != PhysicsModel::NFS3_PC && physicsModel != PhysicsModel::NFS4_PC)) return;
         auto const pose = m_renderPose.Sample(fraction);
+        m_shown = pose;
         UpdateMeshesToTransform(pose[0], false, &pose);
     }
 
