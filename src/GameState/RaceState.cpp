@@ -10,8 +10,10 @@ namespace OpenNFS {
         m_watching = std::exchange(m_context.watchReplay, false) && m_context.finishedRace;
         if (m_watching) {
             m_raceSession = std::move(m_context.finishedRace);
+            m_fromFile = std::exchange(m_context.savedReplay, {}) != std::filesystem::path{};
             m_raceActive = m_raceSession->StartReplay();
             if (!m_raceActive) m_nextState = GameState::MainMenu;
+            if (m_fromFile) m_context.replayList = true; // where it goes afterwards
             return;
         }
         m_context.finishedRace.reset();
@@ -49,7 +51,7 @@ namespace OpenNFS {
             if (m_watching) {
                 if (m_raceSession->Replaying()) return;
                 m_raceActive = false;
-                m_context.menuPage = "raceResults";
+                m_context.menuPage = m_fromFile ? "mainMenu" : "raceResults";
                 m_nextState = GameState::MainMenu;
                 return;
             }

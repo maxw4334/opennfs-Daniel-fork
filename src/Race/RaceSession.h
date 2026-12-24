@@ -21,6 +21,7 @@
 #include "../UI/ReplayBar.h"
 #include "../Camera/ReplayCamera.h"
 #include "Replay/Director.h"
+#include "Replay/Library.h"
 #include "RacerManager.h"
 #include "PursuitDirector.h"
 #include "PoliceDuty.h"
@@ -36,7 +37,7 @@ namespace OpenNFS {
     public:
         RaceSession(std::shared_ptr<GLFWwindow> const &window, std::shared_ptr<Logger> const &onfsLogger,
                     std::vector<NfsAssetList> const &installedNFS, std::shared_ptr<Track> const &currentTrack,
-                    std::shared_ptr<Car> const &currentCar, AssetData &assetData);
+                    std::shared_ptr<Car> const &currentCar, AssetData &assetData, Replay::Header const *replay = nullptr);
         ~RaceSession();
 
         // New state-friendly interface
@@ -53,6 +54,9 @@ namespace OpenNFS {
         [[nodiscard]] bool HasReplay() const { return !m_recording.Empty(); }
         [[nodiscard]] Replay::Playhead *ReplayTape() { return m_show ? &m_show->tape : nullptr; } // for tools
         [[nodiscard]] Replay::Director *ReplayDirector() { return m_show ? &m_show->director : nullptr; }
+        // Saved replays. A session made for one (the constructor's last argument) is only good for watching it.
+        std::string SaveReplay(std::string const &name);
+        void LoadReplay(Replay::Archive &file);
         // Quiet while another screen is up, with the race kept for its replay.
         void PutAside();
         [[nodiscard]] PoliceDuty const *Duty() const { return m_duty.get(); }
@@ -82,14 +86,16 @@ namespace OpenNFS {
 
         // Replays (RaceReplay.cpp).
         void _BeginRecording();
+        void _ExchangeReplay(Replay::Archive &file);
         void _Record(float deltaTime);
         void _UpdateReplay(float deltaTime);
         void _EndReplay();
         void _Chirp(unsigned slot, float gain);
         [[nodiscard]] float _Sight(glm::vec3 from, glm::vec3 to) const;
         struct PropPose { glm::vec3 position{}; glm::quat rotation{1, 0, 0, 0}; };
-        struct Prop { std::shared_ptr<Entity> entity; Replay::Changes<PropPose> poses; };
+        struct Prop { std::shared_ptr<Entity> entity; Replay::Changes<PropPose> poses; PropPose const *shown{}; };
         Replay::Recording m_recording;
+        bool m_fromFile{};
         std::vector<SkidMarkSystem::Mark> m_recordedMarks;
         std::deque<VehicleParticles::Puff> m_recordedPuffs;
         Replay::Changes<std::optional<SpikeStrip>> m_recordedStrips;

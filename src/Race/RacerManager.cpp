@@ -27,15 +27,18 @@ using json = nlohmann::json;
 
 namespace OpenNFS {
     RacerManager::RacerManager(std::shared_ptr<PlayerAgent> const &playerAgent, PhysicsManager &physicsManager,
-                               std::shared_ptr<Track> const &track)
+                               std::shared_ptr<Track> const &track, Replay::Header const *replay)
         : m_physicsManager(physicsManager), m_currentTrack(track) {
         this->_LoadRacerData(RACER_NAME_PATH);
         this->_InitialisePlayerVehicle(playerAgent, physicsManager);
-        this->_SpawnRacers(physicsManager);
-        this->_PlaceStartingGrid();
-        competitors = racers.size();
-        if (Config::get().race.hotPursuit && playerAgent->vehicle->GetNFS3Simulation()) this->_SpawnPolice(physicsManager);
-        if (Config::get().race.traffic && playerAgent->vehicle->GetNFS3Simulation()) this->_SpawnTraffic(physicsManager);
+        if (replay) this->_SpawnCast(physicsManager, *replay);
+        else {
+            this->_SpawnRacers(physicsManager);
+            this->_PlaceStartingGrid();
+            competitors = racers.size();
+        }
+        if (!replay && Config::get().race.hotPursuit && playerAgent->vehicle->GetNFS3Simulation()) this->_SpawnPolice(physicsManager);
+        if (!replay && Config::get().race.traffic && playerAgent->vehicle->GetNFS3Simulation()) this->_SpawnTraffic(physicsManager);
         if (playerAgent->vehicle->GetNFS3Simulation()) {
             physicsManager.SetNFS3ControlTick([this] {
                 if (!m_simulationEnabled) return;
@@ -185,6 +188,31 @@ namespace OpenNFS {
             physicsManager.RegisterVehicle(racer->vehicle);
             racers.emplace_back(racer);
         }
+    }
+
+    // The cars of a saved replay: the same ones, in the same order and paint. They are shown, never driven.
+    void RacerManager::_SpawnCast(PhysicsManager &physicsManager, Replay::Header const &replay) {
+        std::map<std::pair<int, std::string>, std::shared_ptr<Car>> models;
+        auto const paint = [](Car &car, Replay::CastMember const &member) {
+            auto const &c = member.colour, &s = member.secondary;
+            car.vehicleState.colour = {c[0], c[1], c[2], c[3]};
+            car.vehicleState.colourSecondary = {s[0], s[1], s[2], s[3]};
+        };
+        racers.front()->name = replay.cast.front().name;
+        competitors = replay.competitors;
+        for (std::size_t i = 1; i < replay.cast.size(); ++i) {
+            auto const &member = replay.cast[i];
+            auto &model = models[{member.game, member.car}];
+            if (!model) model = CarLoader::LoadCar(NFSVersion(member.game), member.car);
+            auto agent = std::make_shared<RacerAgent>(RacerData{member.name, member.car}, model, m_currentTrack, std::uint32_t(i));
+            physicsManager.RegisterVehicle(agent->vehicle);
+            bool const everyday = i >= replay.cast.size() - replay.traffic;
+            if (everyday) { agent->civilian = true; ++trafficCars; }
+            else if (i >= competitors) agent->MakePolice();
+            racers.push_back(agent);
+        }
+        _PlaceStartingGrid();
+        for (std::size_t i = 0; i < racers.size(); ++i) paint(*racers[i]->vehicle, replay.cast[i]);
     }
 
     void RacerManager::_SpawnPolice(PhysicsManager &physicsManager) {

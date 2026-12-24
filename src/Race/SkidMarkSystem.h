@@ -71,7 +71,7 @@ namespace OpenNFS {
         // One stretch of rubber or dirt as it is laid down, and the marks there had been at some moment of a replay.
         struct Mark { double time{}; unsigned block{}; glm::vec3 origin{}; NFS4::SkidMarks::Quad quad{}; };
         std::function<void(Mark const &)> onMark;
-        void Show(std::span<Mark const> marks, std::size_t blocks);
+        void Show(std::span<Mark const> marks, std::size_t count, std::size_t blocks);
         [[nodiscard]] std::vector<NFS4::SkidMarks::BlockMarks> const &OriginalBlocks() const { return m_originalBlocks; }
 
         // Get all trails for rendering
@@ -120,6 +120,8 @@ namespace OpenNFS {
         };
         std::vector<OriginalVehicleTrails> m_originalVehicles;
         std::vector<NFS4::SkidMarks::BlockMarks> m_originalBlocks;
+        std::vector<std::vector<std::uint32_t>> m_marksOf; // for Show: each block's marks
+        std::size_t m_marksShown{}, m_marksKnown{};
         NFS4::MusicRandom m_markRandom;
         void InitializeOriginalVehicle(Car const &car, OriginalVehicleTrails &trails);
 

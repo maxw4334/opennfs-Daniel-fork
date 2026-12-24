@@ -1,5 +1,7 @@
 #include "../src/Race/Replay/Director.h"
 #include "../src/Race/Replay/Recording.h"
+#include "../src/Race/Replay/Library.h"
+#include "../src/Race/SkidMarkSystem.h"
 #include <gtest/gtest.h>
 
 using namespace OpenNFS::Replay;
@@ -129,4 +131,111 @@ TEST(Replay, CameraAnglesAlternateAndNeverLoseTheCar) {
     Director::Subject const car{{0, .5f, 100}, glm::quat(1, 0, 0, 0), {0, 0, 50}};
     (void)director.Film(car, .1f, open);
     for (int i = 0; i < 100; ++i) EXPECT_FALSE(director.Film(car, i % 2 ? 1.f : 0.f, open).cut);
+}
+
+TEST(Replay, FileBringsBackWhatWasRecorded) {
+    Recording tape;
+    for (int i = 0; i < 50; ++i) {
+        CarMoment car;
+        car.position[0] = {1000.f + float(i), 2, -3000};
+        car.rotation[0] = glm::angleAxis(.05f * float(i), glm::vec3(0, 1, 0));
+        car.position[3] = car.position[0] + glm::vec3(.8f, -.4f, 1.3f);
+        car.gear = -1;
+        car.emergency = i % 2;
+        car.kmh = 123.5f;
+        tape.Advance(1. / 32);
+        tape.Take({car, {}});
+    }
+    tape.Note({.kind = Sound::Kind::Radio, .words = {7, 8, 9}, .wordCount = 3});
+    Archive out;
+    tape.Exchange(out);
+    Archive in(out.Bytes());
+    Recording back;
+    back.Exchange(in);
+    EXPECT_EQ(in.Left(), 0u);
+    EXPECT_DOUBLE_EQ(back.Begin(), tape.Begin());
+    EXPECT_DOUBLE_EQ(back.End(), tape.End());
+    EXPECT_EQ(back.Cars(), 2u);
+    auto const a = tape.At(1.01)[0], b = back.At(1.01)[0];
+    EXPECT_EQ(a.position[0], b.position[0]);
+    EXPECT_LT(glm::distance(a.position[3], b.position[3]), 5e-4f);
+    EXPECT_GT(std::abs(glm::dot(a.rotation[0], b.rotation[0])), .999999f);
+    EXPECT_EQ(b.gear, -1);
+    EXPECT_EQ(a.emergency, b.emergency);
+    int heard = 0;
+    back.Sounds(0, 100, [&](Sound const &s) { ++heard; EXPECT_EQ(s.words[2], 9u); });
+    EXPECT_EQ(heard, 1);
+    // Cut short anywhere it is refused, not read past its end.
+    for (std::size_t size = 0; size < out.Bytes().size(); size += 13) {
+        Archive cut(std::vector<std::uint8_t>(out.Bytes().begin(), out.Bytes().begin() + std::ptrdiff_t(size)));
+        Recording none;
+        EXPECT_THROW(none.Exchange(cut), std::runtime_error);
+    }
+}
+
+TEST(Replay, LibraryNamesSavesRenamesAndDeletes) {
+    auto const folder = std::filesystem::temp_directory_path() / ("onfs-replays-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    Library const library(folder);
+    EXPECT_TRUE(library.List().empty());
+    Header header;
+    header.name = "Best run: ../Hometown?";
+    header.saved = "2026-12-24 10:00";
+    header.track = "trk000";
+    header.cast = {{3, "diab", "You"}};
+    header.competitors = 1;
+    EXPECT_EQ(library.Save(header, {1, 2, 3}), header.name);
+    EXPECT_EQ(library.Save(header, {4}), header.name + " (2)"); // never over an older one
+    header.name = "CON";
+    header.saved = "2026-12-24 11:00";
+    library.Save(header, {5});
+    auto list = library.List();
+    ASSERT_EQ(list.size(), 3u);
+    EXPECT_EQ(list[0].header.name, "CON");
+    EXPECT_EQ(list[1].header.track, "trk000");
+    for (auto const &entry : list) EXPECT_EQ(entry.path.parent_path(), folder);
+    EXPECT_EQ(library.Rename(list[1], "Bridge jump"), "Bridge jump");
+    list = library.List();
+    ASSERT_EQ(list.size(), 3u);
+    auto const renamed = std::ranges::find(list, "Bridge jump", [](auto const &e) { return e.header.name; });
+    ASSERT_NE(renamed, list.end());
+    auto const bytes = Library::Read(renamed->path);
+    EXPECT_EQ(bytes.back(), 3); // the race itself is untouched
+    library.Remove(*renamed);
+    std::ofstream(folder / "junk.onfsreplay") << "not a replay";
+    EXPECT_EQ(library.List().size(), 2u);
+    std::filesystem::remove_all(folder);
+}
+
+TEST(Replay, NewSkidMarkTouchesOnlyItsOwnBlock) {
+    std::vector<OpenNFS::SkidMarkSystem::Mark> marks;
+    for (unsigned i = 0; i < 6000; ++i) {
+        OpenNFS::SkidMarkSystem::Mark mark;
+        mark.block = i / 100 % 10;
+        mark.quad.startOpacity = std::uint8_t(i % 251);
+        mark.quad.start.left.x = float(i % 50);
+        marks.push_back(mark);
+    }
+    OpenNFS::SkidMarkSystem shown, fresh;
+    shown.Show(marks, 5000, 10);
+    auto const revisions = [&] { std::vector<std::uint64_t> r; for (auto const &b : shown.OriginalBlocks()) r.push_back(b.revision); return r; };
+    auto const before = revisions();
+    shown.Show(marks, 5001, 10);
+    auto const after = revisions();
+    for (std::size_t b = 0; b < 10; ++b) EXPECT_EQ(before[b] != after[b], b == marks[5000].block);
+    // However it gets there, the picture at a time is the same: the same marks, oldest to newest.
+    auto const picture = [](OpenNFS::SkidMarkSystem const &system, std::size_t b) {
+        std::vector<int> out;
+        auto const &block = system.OriginalBlocks()[b];
+        for (std::size_t k = 0; k < block.count; ++k) {
+            auto const &m = block.marks[(block.next + block.marks.size() - block.count + k) % block.marks.size()];
+            out.push_back(m.startOpacity << 16 | (m.textureAndRepeats & 15) << 12 | m.positions[0][0] / 256);
+        }
+        return out;
+    };
+    for (std::size_t to : {5900, 5850, 300, 4000, 3999, 0, 1}) {
+        shown.Show(marks, to, 10);
+        OpenNFS::SkidMarkSystem once;
+        once.Show(marks, to, 10);
+        for (std::size_t b = 0; b < 10; ++b) EXPECT_EQ(picture(shown, b), picture(once, b)) << to << " block " << b;
+    }
 }

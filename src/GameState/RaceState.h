@@ -26,6 +26,7 @@ namespace OpenNFS {
         std::shared_ptr<Car> m_currentCar;
         GameState m_nextState{GameState::Race};
         bool m_raceActive{false};
+        bool m_fromFile{false};
         bool m_watching{false}; // the replay of a finished race
     };
 } // namespace OpenNFS

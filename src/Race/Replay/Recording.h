@@ -1,6 +1,8 @@
 #pragma once
+#include "Archive.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 #include <glm/glm.hpp>
@@ -29,6 +31,33 @@ namespace OpenNFS::Replay {
         std::array<unsigned, 12> words{}; // radio clips in order
         unsigned wordCount{};
     };
+
+    // Wheels go as offsets from the body and rotations in 16 bits a number: a tenth of a millimetre and a few thousandths
+    // of a degree, at little over half the size.
+    inline void Exchange(Archive &file, CarMoment &car) {
+        auto const turn = [&](glm::quat &q) {
+            for (float *c : {&q.w, &q.x, &q.y, &q.z}) {
+                auto small = std::int16_t(std::lround(std::clamp(*c, -1.f, 1.f) * 32767.f));
+                file(small);
+                if (file.Reading()) *c = float(small) / 32767.f;
+            }
+            if (file.Reading()) { float const length = glm::length(q); q = length > .5f ? q * (1.f / length) : glm::quat(1, 0, 0, 0); }
+        };
+        Vector(file, car.position[0]);
+        turn(car.rotation[0]);
+        for (std::size_t wheel = 1; wheel < car.position.size(); ++wheel) {
+            for (int axis = 0; axis < 3; ++axis) {
+                auto small = std::int16_t(std::lround(std::clamp(car.position[wheel][axis] - car.position[0][axis], -7.9f, 7.9f) * 4096.f));
+                file(small);
+                if (file.Reading()) car.position[wheel][axis] = car.position[0][axis] + float(small) / 4096.f;
+            }
+            turn(car.rotation[wheel]);
+        }
+        file(car.kmh, car.skid, car.throttle, car.rpm, car.redline, car.airborne, car.gear);
+        std::uint8_t flags = car.brakeLights | car.headlights << 1 | car.emergency << 2 | car.horn << 3;
+        file(flags);
+        car.brakeLights = flags & 1; car.headlights = flags & 2; car.emergency = flags & 4; car.horn = flags & 8;
+    }
 
     inline CarMoment Between(CarMoment const &a, CarMoment const &b, float f) {
         // Put back on the road: a cut, not a flight across the map.
@@ -104,6 +133,30 @@ namespace OpenNFS::Replay {
             for (; at != m_sounds.end() && at->time <= to; ++at) heard(*at);
         }
 
+        void Exchange(Archive &file) {
+            file(m_now);
+            file.Items(m_moments, 12, [&](Moment &moment) {
+                file(moment.time);
+                file.Items(moment.cars, 80, [&](CarMoment &car) { Replay::Exchange(file, car); });
+            });
+            file.Items(m_sounds, 24, [&](Sound &sound) {
+                file(sound.time, sound.kind, sound.slot, sound.car, sound.strength, sound.wordCount);
+                sound.wordCount = std::min(sound.wordCount, unsigned(sound.words.size()));
+                for (unsigned i = 0; i < sound.wordCount; ++i) file(sound.words[i]);
+            });
+            if (!file.Reading()) return;
+            m_bytes = 0;
+            for (auto const &moment : m_moments) m_bytes += moment.cars.size() * sizeof(CarMoment);
+            if (!std::ranges::is_sorted(m_moments, {}, &Moment::time) || !std::ranges::is_sorted(m_sounds, {}, &Sound::time))
+                throw std::runtime_error("The replay file is damaged");
+        }
+        // How many cars every moment has, or nothing if they differ.
+        std::optional<std::size_t> Cars() const {
+            if (m_moments.empty()) return {};
+            for (auto const &moment : m_moments) if (moment.cars.size() != m_moments.front().cars.size()) return {};
+            return m_moments.front().cars.size();
+        }
+
       private:
         struct Moment {
             double time{};
@@ -124,6 +177,9 @@ namespace OpenNFS::Replay {
         T const *At(double time) const {
             auto const next = std::upper_bound(m_states.begin(), m_states.end(), time, [](double t, auto const &s) { return t < s.first; });
             return next == m_states.begin() ? nullptr : &std::prev(next)->second;
+        }
+        template <class Each> void Exchange(Archive &file, Each &&each) {
+            file.Items(m_states, 8, [&](auto &state) { file(state.first); each(state.second); });
         }
       private:
         std::vector<std::pair<double, T>> m_states;
@@ -152,6 +208,7 @@ namespace OpenNFS::Replay {
             double const speed = Speeds[m_speed];
             return m_motion == Motion::Play ? speed : m_motion == Motion::Forward ? Scan * speed : -Scan * speed;
         }
+        void Pause() { m_paused = true; m_motion = Motion::Play; }
         void TogglePlay() {
             // Out of fast forward or rewind, the button goes back to playing.
             if (!m_paused && m_motion != Motion::Play) { m_motion = Motion::Play; return; }

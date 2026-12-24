@@ -5,6 +5,7 @@
 #include "../Race/Agents/PlayerAgent.h"
 #include "../Race/Agents/RacerAgent.h"
 #include "../Scene/Track.h"
+#include "Replay/Library.h"
 #include "NFS4/AIRaceSimulation.h"
 #include "NFS4/RaceRules.h"
 
@@ -15,7 +16,7 @@ namespace OpenNFS {
     class RacerManager {
       public:
         explicit RacerManager(std::shared_ptr<PlayerAgent> const &playerAgent, PhysicsManager &physicsManager,
-                              std::shared_ptr<Track> const &track);
+                              std::shared_ptr<Track> const &track, Replay::Header const *replay = nullptr);
         ~RacerManager();
         RacerManager(RacerManager const &) = delete;
         RacerManager &operator=(RacerManager const &) = delete;
@@ -50,6 +51,7 @@ namespace OpenNFS {
       private:
         void _InitialisePlayerVehicle(std::shared_ptr<PlayerAgent> const &playerAgent, PhysicsManager &physicsManager);
         void _SpawnRacers(PhysicsManager &physicsManager);
+        void _SpawnCast(PhysicsManager &physicsManager, Replay::Header const &replay);
         void _PlaceStartingGrid();
         void _PlaceOnDuty();
         void _SpawnPolice(PhysicsManager &physicsManager);

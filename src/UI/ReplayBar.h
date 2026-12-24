@@ -1,6 +1,7 @@
 #pragma once
 #include "../Input/MenuPad.h"
 #include "../Race/Replay/Recording.h"
+#include "NameBox.h"
 #include <cstdio>
 #include <imgui.h>
 #include <optional>
@@ -15,14 +16,24 @@ namespace OpenNFS {
             bool play{}, forward{}, rewind{}, camera{}, leave{};
             int speed{}, car{};
             std::optional<double> seek;
+            std::optional<std::string> save; // under this name
+            bool pause{}, typing{};
         };
-        struct Pad { MenuActions menu; bool camera{}; int car{}; };
+        struct Pad { MenuActions menu; bool camera{}; int car{}; bool escape{}; };
 
-        Orders Draw(Replay::Playhead const &tape, std::string const &car, char const *view, int viewNumber, Pad const &pad, float seconds) {
+        Orders Draw(Replay::Playhead const &tape, std::string const &car, char const *view, int viewNumber, std::string const &nameToOffer,
+                    Pad const &pad, float seconds) {
             Orders orders;
             auto &io = ImGui::GetIO();
             float const scale = std::min(io.DisplaySize.x / 1280.f, io.DisplaySize.y / 720.f);
             if (scale <= 0) return orders;
+            m_said = std::max(0.f, m_said - seconds);
+            if (m_said > 0) Message(scale);
+            if (m_name.IsOpen()) { // typing: no other key means anything
+                orders.typing = true;
+                orders.save = m_name.Draw("Save replay", "Save", pad.menu, pad.escape);
+                return orders;
+            }
             auto const key = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
             orders.play = key(ImGuiKey_Space) || key(ImGuiKey_Enter) || pad.menu.accept;
             orders.rewind = key(ImGuiKey_LeftArrow) || pad.menu.left;
@@ -31,12 +42,15 @@ namespace OpenNFS {
             orders.camera = key(ImGuiKey_C) || pad.camera;
             orders.car = pad.car;
             orders.leave = pad.menu.back;
+            bool const offers = !nameToOffer.empty();
+            bool save = offers && key(ImGuiKey_S);
             bool const touched = orders.play || orders.rewind || orders.forward || orders.speed || orders.camera || orders.car ||
                                  io.MouseDelta.x != 0 || io.MouseDelta.y != 0 || ImGui::IsMouseDown(ImGuiMouseButton_Left);
             m_quiet = touched || tape.Paused() ? 0.f : m_quiet + seconds;
             float const shown = m_dragging ? 1.f : std::clamp((3.5f - m_quiet) * 2.f, 0.f, 1.f);
             if (shown < 1.f) Strip(tape, viewNumber, scale, 1.f - shown);
-            if (shown <= 0) return orders;
+            if (save) Ask(orders, nameToOffer);
+            if (shown <= 0 || save) return orders;
 
             auto &draw = *ImGui::GetForegroundDrawList();
             auto *font = ImGui::GetFont();
@@ -101,18 +115,41 @@ namespace OpenNFS {
                 if (button(at, 48, chosen)) orders.speed = i - SpeedIndex(tape);
                 text(at + 24, 48, 17, symbol(chosen), names[i], .5f);
             }
-            orders.camera |= button(384, 206, false);
-            text(487, 48, 17, gold, std::string("Camera: ") + view, .5f);
-            if (button(598, 176, false)) orders.car = 1;
-            text(686, 48, 17, ink(255, 255, 255), "Car: " + car, .5f);
+            orders.camera |= button(378, 178, false);
+            text(467, 49, 15, gold, std::string("Camera: ") + view, .5f);
+            if (button(564, 146, false)) orders.car = 1;
+            text(637, 49, 15, ink(255, 255, 255), "Car: " + car, .5f);
+            if (offers) {
+                save = button(718, 56, false);
+                text(746, 48, 17, gold, "Save", .5f);
+            }
             orders.leave |= button(782, 56, false);
             text(810, 48, 17, ink(255, 255, 255), "Exit", .5f);
-            text(width * .5f, 80, 11, pale,
-                 "Space/A Play, pause   Left/Right Rewind, forward   Up/Down Speed   C/Y Camera   [ ]/bumpers Car   Esc/B Exit", .5f);
+            text(width * .5f, 80, 11, pale, !offers ?
+                 "Space/A Play, pause   Left/Right Rewind, forward   Up/Down Speed   C/Y Camera   [ ]/bumpers Car   Esc/B Exit" :
+                 "Space/A Play, pause   Left/Right Rewind, forward   Up/Down Speed   C/Y Camera   [ ]/bumpers Car   S Save   Esc/B Exit", .5f);
+            if (save) Ask(orders, nameToOffer);
             return orders;
         }
 
+        void Tell(std::string message) { m_message = std::move(message); m_said = 4.f; }
+
       private:
+        void Ask(Orders &orders, std::string const &name) {
+            orders.pause = orders.typing = true;
+            m_dragging = false;
+            m_quiet = 0;
+            m_name.Open(name);
+        }
+        void Message(float scale) const {
+            auto const &size = ImGui::GetIO().DisplaySize;
+            auto &draw = *ImGui::GetForegroundDrawList();
+            auto *font = ImGui::GetFont();
+            float const alpha = std::min(1.f, m_said * 2.f), wide = font->CalcTextSizeA(20 * scale, 1e6f, 0, m_message.c_str()).x;
+            ImVec2 const at((size.x - wide) * .5f, size.y * .22f);
+            draw.AddRectFilled({at.x - 16 * scale, at.y - 10 * scale}, {at.x + wide + 16 * scale, at.y + 32 * scale}, IM_COL32(6, 6, 10, int(215 * alpha)), 6 * scale);
+            draw.AddText(font, 20 * scale, at, IM_COL32(255, 255, 255, int(255 * alpha)), m_message.c_str());
+        }
         static void Strip(Replay::Playhead const &tape, int number, float scale, float alpha) {
             auto const &size = ImGui::GetIO().DisplaySize;
             auto &draw = *ImGui::GetForegroundDrawList();
@@ -150,6 +187,9 @@ namespace OpenNFS {
                 if (tape.Speed() == Replay::Playhead::Speeds[std::size_t(i)]) return i;
             return 1;
         }
+        NameBox m_name;
+        std::string m_message;
+        float m_said{};
         float m_quiet{};
         bool m_dragging{};
     };

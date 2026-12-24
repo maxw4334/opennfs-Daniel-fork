@@ -160,6 +160,24 @@
       "textScale": 0.65
     },
     {
+      "type": "button",
+      "id": "navReplays",
+      "position": {
+        "x": 660,
+        "y": -78
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "REPLAYS",
+      "onClick": "onReplays",
+      "tabOrder": 93,
+      "width": 110,
+      "textScale": 0.65
+    },
+    {
       "type": "shape",
       "id": "activeTab",
       "position": {

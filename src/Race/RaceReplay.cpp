@@ -1,5 +1,7 @@
 #include "RaceSession.h"
+#include "../Menu/MenuCatalog.h"
 #include "../Physics/CollisionMasks.h"
+#include "../Preferences.h"
 #include <algorithm>
 #include <cmath>
 
@@ -22,6 +24,7 @@ namespace OpenNFS {
 
     void RaceSession::_BeginRecording() {
         m_audio->SetRecording(&m_recording);
+        m_recordedMarks.reserve(60000); // growing it mid-race would copy megabytes in one frame
         m_skidMarkSystem.onMark = [this](SkidMarkSystem::Mark const &mark) {
             m_recordedMarks.push_back(mark);
             m_recordedMarks.back().time = m_recording.Now();
@@ -88,6 +91,71 @@ namespace OpenNFS {
         if (!same) m_recordedStrips.Set(now, m_strip);
     }
 
+    // Everything recorded, after the header.
+    void RaceSession::_ExchangeReplay(Replay::Archive &file) {
+        m_recording.Exchange(file);
+        file.Items(m_recordedMarks, 76, [&](SkidMarkSystem::Mark &mark) {
+            file(mark.time, mark.block, mark.quad.startOpacity, mark.quad.endOpacity, mark.quad.repeats, mark.quad.material);
+            Vector(file, mark.origin);
+            for (auto *edge : {&mark.quad.start, &mark.quad.end}) { Vector(file, edge->left); Vector(file, edge->right); }
+        });
+        file.Items(m_recordedPuffs, 60, [&](VehicleParticles::Puff &puff) {
+            auto &w = puff.wheel;
+            file(puff.time, puff.tick, puff.type, w.wheel, w.surface, w.weather, w.speed, w.slip, w.touching, w.wheelspin);
+            Vector(file, w.position); Vector(file, w.velocity); Vector(file, w.right);
+        });
+        m_recordedStrips.Exchange(file, [&](std::optional<SpikeStrip> &strip) {
+            bool there = strip.has_value();
+            file(there);
+            if (file.Reading()) strip = there ? std::optional{SpikeStrip{}} : std::nullopt;
+            if (!there) return;
+            for (auto *v : {&strip->centre, &strip->right, &strip->forward, &strip->up}) Vector(file, *v);
+            file(strip->from, strip->to, strip->opening, strip->row);
+        });
+        m_recordedStandings.Exchange(file, [&](RaceStanding &s) {
+            file(s.lap, s.lapCount, s.position, s.fieldSize, s.elapsedTicks, s.currentLapTicks, s.lastLapTicks, s.bestLapTicks, s.finished);
+        });
+        auto props = std::uint32_t(m_props.size());
+        file(props);
+        if (props != m_props.size()) throw std::runtime_error("The track has changed since this replay was saved");
+        for (auto &prop : m_props)
+            prop.poses.Exchange(file, [&](PropPose &pose) { Vector(file, pose.position); file(pose.rotation.w, pose.rotation.x, pose.rotation.y, pose.rotation.z); });
+    }
+
+    std::string RaceSession::SaveReplay(std::string const &name) {
+        auto const &assets = m_track->Assets();
+        Replay::Header header;
+        header.name = name;
+        header.saved = Replay::Library::Now();
+        header.seconds = float(m_recording.End() - m_recording.Begin());
+        header.trackGame = int(m_loadedAssets.trackTag);
+        header.track = m_loadedAssets.track;
+        header.night = assets.conditions.night;
+        header.weather = assets.conditions.weather;
+        header.pursuit = m_pursuit || m_duty;
+        header.duty = m_duty != nullptr;
+        header.physics = int(m_playerAgent->vehicle->Model());
+        for (auto const &racer : m_racerManager.racers) {
+            auto const &car = *racer->vehicle;
+            auto const &c = car.vehicleState.colour, &s = car.vehicleState.colourSecondary;
+            header.cast.push_back({int(car.assetData.tag), car.assetPath.empty() ? car.assetData.id : car.assetPath, racer->name, {c.x, c.y, c.z, c.w}, {s.x, s.y, s.z, s.w}});
+        }
+        header.competitors = std::uint32_t(m_racerManager.competitors);
+        header.traffic = std::uint32_t(m_racerManager.trafficCars);
+        Replay::Archive file;
+        _ExchangeReplay(file);
+        auto const saved = Replay::Library(Preferences::Replays()).Save(std::move(header), file.Bytes());
+        LOG(INFO) << "Replay saved as " << saved << ": " << file.Bytes().size() / 1024 << " KB";
+        return saved;
+    }
+
+    void RaceSession::LoadReplay(Replay::Archive &file) {
+        // Siren, radar and radio are otherwise loaded with the first pursuit.
+        if (m_racerManager.competitors < m_racerManager.PoliceEnd()) _LoadPoliceAudio();
+        _ExchangeReplay(file);
+        if (m_recording.Empty() || m_recording.Cars() != m_racerManager.racers.size()) throw std::runtime_error("The replay file is damaged");
+    }
+
     float RaceSession::_Sight(glm::vec3 from, glm::vec3 to) const {
         btVector3 const a(from.x, from.y, from.z), b(to.x, to.y, to.z);
         btCollisionWorld::ClosestRayResultCallback ray(a, b);
@@ -143,6 +211,7 @@ namespace OpenNFS {
             car.ShowPose(kept.pose);
         }
         for (auto &prop : m_props) {
+            prop.shown = nullptr;
             prop.entity->Update(0);
             m_track->cullTree.updateObject(prop.entity);
         }
@@ -194,7 +263,8 @@ namespace OpenNFS {
             if (glm::length(step) < 16.f) velocities[i] = step * float((pace < 0 ? -1. : 1.) / (2 * span));
         }
         for (auto &prop : m_props)
-            if (auto const *pose = prop.poses.At(now)) {
+            if (auto const *pose = prop.poses.At(now); pose && pose != prop.shown) { // most never move
+                prop.shown = pose;
                 prop.entity->ShowPose(pose->position, pose->rotation);
                 m_track->cullTree.updateObject(prop.entity);
             }
@@ -205,7 +275,7 @@ namespace OpenNFS {
         };
         std::size_t const marks = madeBy(m_recordedMarks, now);
         if (marks != show.marksShown) {
-            show.marks.Show({m_recordedMarks.data(), marks}, m_track->Assets().trackBlocks.size());
+            show.marks.Show(m_recordedMarks, marks, m_track->Assets().trackBlocks.size());
             show.marksShown = marks;
         }
         if (moved > 0 && moved < 1.) {
@@ -272,7 +342,17 @@ namespace OpenNFS {
 
         auto const orders = show.bar.Draw(show.tape, show.car ? racers[show.car]->name : "You", Replay::Director::Name(show.director.Selected()),
             int(show.director.Selected()) + 1,
-            {m_inputManager.menuActions, m_inputManager.cycleCamera, int(m_inputManager.shiftUp) - int(m_inputManager.shiftDown)}, deltaTime);
+            m_fromFile ? std::string() : TrackMenuValue(m_loadedAssets.trackTag, m_loadedAssets.track, "name", m_loadedAssets.track) + " " + Replay::Library::Now(),
+            {m_inputManager.menuActions, m_inputManager.cycleCamera, int(m_inputManager.shiftUp) - int(m_inputManager.shiftDown), escape}, deltaTime);
+        if (orders.save) {
+            try {
+                show.bar.Tell("Saved as \"" + SaveReplay(*orders.save) + "\"");
+            } catch (std::exception const &error) {
+                LOG(WARNING) << "Replay not saved: " << error.what();
+                show.bar.Tell(std::string("Not saved: ") + error.what());
+            }
+        }
+        if (orders.pause) show.tape.Pause();
         if (orders.play) show.tape.TogglePlay();
         if (orders.forward) show.tape.Run(Replay::Playhead::Motion::Forward);
         if (orders.rewind) show.tape.Run(Replay::Playhead::Motion::Rewind);
@@ -292,6 +372,6 @@ namespace OpenNFS {
             }
             show.tape.Seek(*orders.seek);
         }
-        if (escape || orders.leave) _EndReplay();
+        if ((escape && !orders.typing) || orders.leave) _EndReplay();
     }
 }

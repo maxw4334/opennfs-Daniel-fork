@@ -80,6 +80,7 @@ namespace OpenNFS {
                 m_context.watchReplay = true;
                 m_nextState = GameState::Race;
             }},
+            {"onReplays", [this] { m_replays.Open(); }},
             {"onRaceMode", [this] {
                 m_context.hotPursuit = m_uiManager->GetSelection("raceMode") >= 1;
                 Config::get().race.policePlayer = m_uiManager->GetSelection("raceMode") == 2;
@@ -161,6 +162,7 @@ namespace OpenNFS {
         };
         m_uiManager = std::make_unique<UIManager>(m_context.MenuLayoutPath(m_context.menuPage), m_callbacks);
         RefreshSummary();
+        if (std::exchange(m_context.replayList, false)) m_replays.Open(std::exchange(m_context.replayNotice, {}));
         glfwSetInputMode(m_context.window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
     }
 
@@ -368,9 +370,14 @@ namespace OpenNFS {
         m_inputManager.Scan(false);
         glfwSetInputMode(m_context.window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         // The calibration page covers the menu and takes all input until it closes.
-        bool const calibrating = m_calibration.IsOpen();
+        bool const calibrating = m_calibration.IsOpen() || m_replays.IsOpen();
         if (calibrating) {
-            m_calibration.Draw(m_inputManager.menuActions);
+            if (m_replays.IsOpen()) {
+                if (auto const chosen = m_replays.Draw(m_inputManager.menuActions)) {
+                    m_context.savedReplay = *chosen;
+                    m_nextState = GameState::RaceLoad;
+                }
+            } else m_calibration.Draw(m_inputManager.menuActions);
             m_uiManager->RequireRelease();
         } else m_uiManager->HandleInput(m_inputManager);
         if (!calibrating && m_uiManager->BackRequested())

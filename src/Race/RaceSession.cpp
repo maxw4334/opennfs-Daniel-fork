@@ -16,12 +16,13 @@
 namespace OpenNFS {
     RaceSession::RaceSession(std::shared_ptr<GLFWwindow> const &window, std::shared_ptr<Logger> const &onfsLogger,
                              std::vector<NfsAssetList> const &installedNFS, std::shared_ptr<Track> const &currentTrack,
-                             std::shared_ptr<Car> const &currentCar, AssetData &assetData)
+                             std::shared_ptr<Car> const &currentCar, AssetData &assetData, Replay::Header const *replay)
         : m_loadedAssets(assetData), m_inputManager(window), m_track(currentTrack),
           m_playerAgent(std::make_shared<PlayerAgent>(m_inputManager, currentCar, currentTrack)),
           m_cameras(m_inputManager, *m_track), m_physicsManager(m_track),
           m_renderer(window, onfsLogger, installedNFS, m_track, m_physicsManager.debugDrawer),
-          m_racerManager(m_playerAgent, m_physicsManager, m_track) {
+          m_racerManager(m_playerAgent, m_physicsManager, m_track, replay) {
+        m_fromFile = replay != nullptr;
         m_orbitalManager.Configure(m_track->Assets().sky.get(), m_track->Assets().conditions.night, m_track->Assets().conditions.weather);
         bool const pcStart = m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4;
         m_originalStart = pcStart || m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1;

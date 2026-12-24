@@ -22,6 +22,10 @@ namespace OpenNFS {
         GameState m_nextState{GameState::RaceLoad};
         std::unique_ptr<RaceLoadingScreen> m_screen;
         std::shared_ptr<Track> m_track;
+        void LoadReplayStage();
+        void Refuse(std::string const &why);
+        std::optional<Replay::Archive> m_replayFile;
+        Replay::Header m_replay;
         std::shared_ptr<Car> m_car;
         unsigned m_stage{};
         bool m_presented{};

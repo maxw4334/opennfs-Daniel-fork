@@ -1,4 +1,5 @@
 #include "SkidMarkSystem.h"
+#include <algorithm>
 #include "../Physics/Car.h"
 #include "Agents/CarAgent.h"
 #include "NFS4/SkidMarkSimulation.h"
@@ -112,16 +113,47 @@ namespace OpenNFS {
         }
     }
 
-    void SkidMarkSystem::Show(std::span<Mark const> marks, std::size_t blocks) {
-        m_originalBlocks.resize(blocks);
-        for (auto &block : m_originalBlocks) {
-            if (block.count) ++block.revision; // tells the renderer
-            block.next = block.count = 0;
+    // Shows the first `count` of the marks. Only the blocks that gain or lose one change: the renderer uploads a changed
+    // block anew, and touching all of them for every new mark made replays stutter wherever tyres slid.
+    void SkidMarkSystem::Show(std::span<Mark const> marks, std::size_t count, std::size_t blocks) {
+        if (m_originalBlocks.size() != blocks || m_marksOf.size() != blocks || m_marksKnown != marks.size()) {
+            m_originalBlocks.assign(blocks, {});
+            // Never a revision the renderer has seen, from the race itself or an earlier replay.
+            static std::uint64_t shows = 0;
+            ++shows;
+            for (auto &block : m_originalBlocks) block.revision = shows << 40;
+            m_marksOf.assign(blocks, {});
+            for (std::size_t i = 0; i < marks.size(); ++i)
+                if (marks[i].block < blocks) m_marksOf[marks[i].block].push_back(std::uint32_t(i));
+            m_marksKnown = marks.size();
+            m_marksShown = 0;
         }
         // The same picture for the same mark every time, or they would flicker while rewinding.
         struct { unsigned at{}; unsigned Next() const { return at * 2654435761u >> 16; } } pick;
-        for (; pick.at < marks.size(); ++pick.at)
-            if (auto const &mark = marks[pick.at]; mark.block < blocks) m_originalBlocks[mark.block].Add(mark.quad, mark.origin, pick);
+        auto const add = [&](std::size_t i) {
+            pick.at = unsigned(i);
+            m_originalBlocks[marks[i].block].Add(marks[i].quad, marks[i].origin, pick);
+        };
+        count = std::min(count, marks.size());
+        if (count > m_marksShown && count - m_marksShown < 2 * NFS4::SkidMarks::MarksPerBlock) {
+            for (; m_marksShown < count; ++m_marksShown)
+                if (marks[m_marksShown].block < blocks) add(m_marksShown);
+            return;
+        }
+        // Backwards, or a long jump: the blocks concerned get the newest marks they had by then.
+        std::vector<bool> changed(blocks);
+        for (std::size_t i = std::min(count, m_marksShown); i < std::max(count, m_marksShown); ++i)
+            if (marks[i].block < blocks) changed[marks[i].block] = true;
+        for (std::size_t b = 0; b < blocks; ++b) {
+            if (!changed[b]) continue;
+            auto &block = m_originalBlocks[b];
+            block.next = block.count = 0;
+            ++block.revision;
+            auto const &own = m_marksOf[b];
+            auto const end = std::size_t(std::ranges::lower_bound(own, std::uint32_t(count)) - own.begin());
+            for (std::size_t k = end - std::min(end, NFS4::SkidMarks::MarksPerBlock); k < end; ++k) add(own[k]);
+        }
+        m_marksShown = count;
     }
 
     // Legacy Bullet surface categories; original simulations use their surface tables above.

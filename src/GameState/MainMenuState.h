@@ -12,7 +12,9 @@
 #include "GameState.h"
 #include "../Audio/MenuMusic.h"
 #include "../Race/OpponentRoster.h"
+#include "../Menu/ReplayLibraryPage.h"
 #include "../Race/RaceResults.h"
+#include <filesystem>
 
 namespace OpenNFS {
     class Car;
@@ -40,6 +42,10 @@ namespace OpenNFS {
         // The race just finished, kept while its results are up so that it can be watched.
         std::shared_ptr<RaceSession> finishedRace;
         bool watchReplay{false};
+        std::filesystem::path savedReplay; // chosen from the list: to be loaded, then watched
+        AssetData replayAssets{};
+        bool replayList{false};            // back to the list, with this to say if it went wrong
+        std::string replayNotice;
         std::shared_ptr<Car> LoadMenuCar();
         std::string MenuLayoutPath(std::string const &page) const {
             // Modern Play is the race setup page; keep one source for its controls.
@@ -68,6 +74,7 @@ namespace OpenNFS {
         std::string m_pendingPage;
         std::shared_ptr<VehicleSelection> m_showroom;
         HdrCalibration m_calibration;
+        ReplayLibraryPage m_replays;
         float m_sirenTime{0};
         int m_musicSelection{};
         NFSVersion m_opponentCatalogVersion{NFSVersion::UNKNOWN};

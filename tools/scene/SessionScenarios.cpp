@@ -1,3 +1,7 @@
+#include "../../src/Preferences.h"
+#include "../../src/GameState/RaceState.h"
+#include "../../src/GameState/RaceLoadState.h"
+#include "../../src/GameState/MainMenuState.h"
 #include <sstream>
 #include "../../src/Loaders/CarLoader.h"
 #include <map>
@@ -439,6 +443,29 @@ namespace OpenNFS::Tools {
                 if (nearest > allowed) throw std::runtime_error(std::string("Shown away from where it was driven, ") + what + ": " + std::to_string(nearest) + " m at " + std::to_string(tape.Time()));
             };
             int frames = 0;
+            // What a display at 240 Hz would get: every frame's own time, and how evenly the car moves.
+            std::vector<float> took;
+            auto timed = [&](float dt) {
+                Renderer::NewFrame();
+                auto const began = std::chrono::steady_clock::now();
+                session.Update(dt);
+                took.push_back(std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - began).count());
+                Renderer::EndFrame();
+            };
+            auto report = [&](char const *what) {
+                std::ranges::sort(took);
+                std::cout << "Replay frames " << what << ": median " << took[took.size() / 2] << " ms, 1% worst " << took[took.size() * 99 / 100] << ", worst " << took.back() << std::endl;
+                took.clear();
+            };
+            tape.Seek(std::max(tape.Begin(), tape.End() - 20.));
+            for (int i = 0; !tape.Paused() && i < 240 * 20; ++i) timed(1.f / 240);
+            report("playing");
+            tape.Run(Replay::Playhead::Motion::Rewind);
+            for (int i = 0; !tape.Paused() && i < 240 * 4; ++i) timed(1.f / 240);
+            report("rewinding");
+            tape.Seek(std::max(tape.Begin(), tape.End() - 40.));
+            if (tape.Paused()) tape.TogglePlay();
+            if (tape.Moving() != Replay::Playhead::Motion::Play) tape.TogglePlay();
             for (; !tape.Paused() && frames < 60 * 400; ++frames) { frame(1.f / 60); check(1.2f, "playing"); }
             tape.Run(Replay::Playhead::Motion::Rewind);
             for (; !tape.Paused() && frames < 60 * 800; ++frames) { frame(1.f / 60); check(1.2f, "rewinding"); }
@@ -453,6 +480,141 @@ namespace OpenNFS::Tools {
             std::cout << "In the last 2 s before the replay it had moved " << glm::distance(path.back(), path[path.size() - 120]) << " m, over the drive "
                       << glm::distance(path.back(), path.front()) << " m" << std::endl;
             std::cout << "Replay checked over " << frames << " frames; the race went on for " << jumped << " m in 2 s" << std::endl;
+            return true;
+        }
+        if (!options.mode.empty() && options.mode == "saved-replay") {
+            // Drive, save the replay, open it from its file as the menu does, and compare the two. Files go wherever
+            // XDG_CONFIG_HOME says.
+            config.race.hotPursuit = std::getenv("ONFS_RACE") == nullptr;
+            config.race.nRacers = 3;
+            config.race.automaticTransmission = true;
+            auto shoot = [&](std::string const &suffix) {
+                std::vector<unsigned char> pixels(width * height * 3);
+                glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+                std::ofstream out(options.output + suffix + ".ppm", std::ios::binary);
+                out << "P6\n" << width << ' ' << height << "\n255\n";
+                for (int y = height - 1; y >= 0; --y) out.write(reinterpret_cast<char const *>(pixels.data() + y * width * 3), width * 3);
+            };
+            auto const seconds = std::getenv("ONFS_SESSION_SECONDS") ? std::atoi(std::getenv("ONFS_SESSION_SECONDS")) : 20;
+            struct Seen { std::vector<glm::vec3> places; std::vector<glm::vec4> paints; std::vector<std::string> cars; std::size_t marks{}; double length{}; };
+            // Every third of a second of a replay, all the cars.
+            auto look = [&](RaceSession &session, auto &&step, std::string const &suffix) {
+                Seen seen;
+                auto &tape = *session.ReplayTape();
+                tape.Pause();
+                seen.length = tape.End() - tape.Begin();
+                for (auto const &racer : session.Racers()) {
+                    seen.paints.push_back(racer->vehicle->vehicleState.colour);
+                    seen.cars.push_back(racer->vehicle->assetData.id + " " + racer->name + (racer->civilian ? " civilian" : ""));
+                }
+                for (double at = 0; at < seen.length; at += .33) {
+                    tape.Seek(tape.Begin() + at);
+                    step();
+                    for (auto const &racer : session.Racers()) seen.places.push_back(racer->vehicle->carBodyModel.position);
+                }
+                session.ReplayDirector()->Select(Replay::Director::View::Quarter);
+                tape.Seek(tape.Begin() + seen.length * .8);
+                for (int i = 0; i < 3; ++i) step();
+                shoot(suffix);
+                return seen;
+            };
+            Seen live;
+            AssetData assets{carVersion, options.carName.c_str(), version, options.trackName.c_str()};
+            {
+                auto car = CarLoader::LoadCar(carVersion, options.carName.c_str());
+                RaceSession session(window, logger, {}, track, car, assets);
+                RacerAgent driver(RacerData{"Driver", options.carName}, car, track, 6);
+                driver.vehicle = car;
+                session.Player().autopilot = [&] { driver.Simulate(1.f / 60); };
+                auto step = [&](float dt) { glfwPollEvents(); Renderer::NewFrame(); session.Update(dt); Renderer::EndFrame(); };
+                for (int i = 0; i < 60 * seconds; ++i) step(1.f / 60);
+                session.SetPaused(true);
+                if (!session.StartReplay()) throw std::runtime_error("Nothing recorded");
+                live = look(session, [&] { step(1.f / 60); }, "-live");
+                // Through the bar: S, the offered name, Enter.
+                auto press = [&](ImGuiKey key) {
+                    ImGui::GetIO().AddFocusEvent(true);
+                    ImGui::GetIO().AddKeyEvent(key, true);
+                    step(1.f / 60);
+                    ImGui::GetIO().AddKeyEvent(key, false);
+                    step(1.f / 60);
+                };
+                press(ImGuiKey_S);
+                step(1.f / 60);
+                shoot("-name");
+                for (char const c : std::string("Test run 1")) { ImGui::GetIO().AddInputCharacter(unsigned(c)); step(1.f / 60); }
+                if (!session.Replaying()) throw std::runtime_error("Typing a name left the replay");
+                press(ImGuiKey_Enter);
+                step(1.f / 60);
+                shoot("-saved");
+            }
+            Replay::Library const library(Preferences::Replays());
+            auto const list = library.List();
+            if (list.empty() || list.front().header.name != "Test run 1") throw std::runtime_error("The replay was not saved under its name");
+            std::cout << "Saved " << std::filesystem::file_size(list.front().path) / 1024 << " KB for " << list.front().header.seconds << " s, " << list.front().header.cast.size() << " cars" << std::endl;
+            auto const settings = config.race;
+            GameContext context{.window = window, .logger = logger, .loadedAssets = assets};
+            auto open = [&](std::filesystem::path const &path, auto &&then) {
+                context.savedReplay = path;
+                RaceLoadState load(context);
+                load.OnEnter();
+                for (int i = 0; i < 8 && load.GetNextState() == GameState::RaceLoad; ++i) {
+                    Renderer::NewFrame();
+                    load.OnUpdate(1.f / 60);
+                    Renderer::EndFrame();
+                    if (config.race.hotPursuit != settings.hotPursuit || config.race.traffic != settings.traffic) throw std::runtime_error("The player's settings were changed");
+                }
+                load.OnExit();
+                then(load.GetNextState());
+            };
+            open(list.front().path, [&](GameState next) {
+                if (next != GameState::Race) throw std::runtime_error("The replay did not open: " + context.replayNotice);
+                RaceState race(context);
+                race.OnEnter();
+                auto step = [&] { glfwPollEvents(); Renderer::NewFrame(); race.OnUpdate(1.f / 60); Renderer::EndFrame(); };
+                if (!race.Session() || !race.Session()->Replaying()) throw std::runtime_error("The saved replay does not play");
+                auto const again = look(*race.Session(), step, "-file");
+                if (again.cars != live.cars) throw std::runtime_error("Other cars than in the race");
+                if (again.places.size() != live.places.size()) throw std::runtime_error("Another length than the race");
+                float worst = 0, paint = 0;
+                for (std::size_t i = 0; i < live.places.size(); ++i) worst = std::max(worst, glm::distance(live.places[i], again.places[i]));
+                for (std::size_t i = 0; i < live.paints.size(); ++i) paint = std::max(paint, glm::distance(live.paints[i], again.paints[i]));
+                std::cout << "Saved replay: " << live.places.size() << " places compared, worst " << worst * 1000 << " mm apart, paint " << paint << std::endl;
+                if (worst > .01f || paint > .001f) throw std::runtime_error("The saved replay shows something else");
+                race.Session()->PutAside();
+                step();
+                race.OnExit();
+                if (race.GetNextState() != GameState::MainMenu || !context.replayList || context.finishedRace) throw std::runtime_error("The saved replay did not lead back to the list");
+            });
+            // Half a file is refused with a reason, and the game goes on.
+            {
+                auto bytes = Replay::Library::Read(list.front().path);
+                bytes.resize(bytes.size() / 2);
+                auto const broken = library.Folder() / "broken.onfsreplay";
+                std::ofstream(broken, std::ios::binary).write(reinterpret_cast<char const *>(bytes.data()), std::streamsize(bytes.size()));
+                open(broken, [&](GameState next) { if (next != GameState::MainMenu || context.replayNotice.empty()) throw std::runtime_error("A damaged replay was accepted"); });
+                std::cout << "Damaged file: " << context.replayNotice << std::endl;
+                std::filesystem::remove(broken);
+            }
+            for (bool classic : {false, true}) {
+                context.classicMenu = classic;
+                context.menuPage = "mainMenu";
+                context.replayList = false;
+                MainMenuState menu(context);
+                menu.OnEnter();
+                auto step = [&] { glfwPollEvents(); Renderer::NewFrame(); menu.OnUpdate(1.f / 60); Renderer::EndFrame(); };
+                step(); step();
+                shoot(classic ? "-menu-classic" : "-menu");
+                menu.OnExit();
+                if (classic) continue;
+                context.replayList = true;
+                MainMenuState page(context);
+                page.OnEnter();
+                for (int i = 0; i < 3; ++i) { Renderer::NewFrame(); page.OnUpdate(1.f / 60); Renderer::EndFrame(); }
+                shoot("-list");
+                page.OnExit();
+            }
+            std::cout << "Saved replays checked" << std::endl;
             return true;
         }
         if (!options.mode.empty() && options.mode == "chase-session") {
