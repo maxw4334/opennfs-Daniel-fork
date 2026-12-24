@@ -71,7 +71,7 @@ namespace OpenNFS {
         // One stretch of rubber or dirt as it is laid down, and the marks there had been at some moment of a replay.
         struct Mark { double time{}; unsigned block{}; glm::vec3 origin{}; NFS4::SkidMarks::Quad quad{}; };
         std::function<void(Mark const &)> onMark;
-        void Show(std::span<Mark const> marks, std::size_t blocks);
+        void Show(std::span<Mark const> marks, std::size_t blocks, std::size_t previous = 0);
         [[nodiscard]] std::vector<NFS4::SkidMarks::BlockMarks> const &OriginalBlocks() const { return m_originalBlocks; }
 
         // Get all trails for rendering

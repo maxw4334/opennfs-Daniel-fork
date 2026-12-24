@@ -49,6 +49,7 @@ namespace OpenNFS::Replay {
     // Everything of a race needed to show it again. Moments are taken Rate times a second, sounds when they happen.
     // When a race outgrows Budget the oldest seconds go, so memory stays bounded.
     class Recording {
+        friend class Archive;
       public:
         static constexpr double Rate = 32.;
         static constexpr std::size_t Budget = 192u << 20;
@@ -117,6 +118,7 @@ namespace OpenNFS::Replay {
 
     // Something that changes now and then (a spike strip, a knocked-over sign): its last state at or before a time.
     template <class T> class Changes {
+        friend class Archive;
       public:
         void Set(double time, T value) { m_states.push_back({time, std::move(value)}); }
         bool Empty() const { return m_states.empty(); }

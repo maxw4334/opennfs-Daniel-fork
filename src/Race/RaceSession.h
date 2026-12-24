@@ -109,6 +109,20 @@ namespace OpenNFS {
             // To put back afterwards.
             struct Kept { VehicleRenderPose::Transforms pose; bool brakes{}, headlights{}, emergency{}; };
             std::vector<Kept> cars;
+            struct Take {
+                Replay::Recording recording;
+                decltype(m_recordedMarks) marks;
+                decltype(m_recordedPuffs) puffs;
+                decltype(m_recordedStrips) strips;
+                decltype(m_props) props;
+                decltype(m_recordedStandings) standings;
+            };
+            std::unique_ptr<Take> loaded;
+            std::vector<PropPose const *> shown;
+            bool files{};
+            char title[65]{};
+            std::string message;
+            std::vector<std::string> names;
         };
         std::unique_ptr<Show> m_show;
 

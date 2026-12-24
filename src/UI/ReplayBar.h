@@ -108,7 +108,7 @@ namespace OpenNFS {
             orders.leave |= button(782, 56, false);
             text(810, 48, 17, ink(255, 255, 255), "Exit", .5f);
             text(width * .5f, 80, 11, pale,
-                 "Space/A Play, pause   Left/Right Rewind, forward   Up/Down Speed   C/Y Camera   [ ]/bumpers Car   Esc/B Exit", .5f);
+                 "F6 Save/Load   Space/A Play, pause   Left/Right Rewind, forward   Up/Down Speed   C/Y Camera   [ ]/bumpers Car   Esc/B Exit", .5f);
             return orders;
         }
 

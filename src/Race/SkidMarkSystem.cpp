@@ -112,15 +112,15 @@ namespace OpenNFS {
         }
     }
 
-    void SkidMarkSystem::Show(std::span<Mark const> marks, std::size_t blocks) {
+    void SkidMarkSystem::Show(std::span<Mark const> marks, std::size_t blocks, std::size_t previous) {
         m_originalBlocks.resize(blocks);
-        for (auto &block : m_originalBlocks) {
+        if (previous > marks.size() || !previous) for (auto &block : m_originalBlocks) {
             if (block.count) ++block.revision; // tells the renderer
             block.next = block.count = 0;
         }
         // The same picture for the same mark every time, or they would flicker while rewinding.
         struct { unsigned at{}; unsigned Next() const { return at * 2654435761u >> 16; } } pick;
-        for (; pick.at < marks.size(); ++pick.at)
+        for (pick.at = previous <= marks.size() ? unsigned(previous) : 0; pick.at < marks.size(); ++pick.at)
             if (auto const &mark = marks[pick.at]; mark.block < blocks) m_originalBlocks[mark.block].Add(mark.quad, mark.origin, pick);
     }
 

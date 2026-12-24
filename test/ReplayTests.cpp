@@ -130,3 +130,31 @@ TEST(Replay, CameraAnglesAlternateAndNeverLoseTheCar) {
     (void)director.Film(car, .1f, open);
     for (int i = 0; i < 100; ++i) EXPECT_FALSE(director.Film(car, i % 2 ? 1.f : 0.f, open).cut);
 }
+
+#include "../src/Race/Replay/Archive.h"
+TEST(ReplayArchive, NamesAndRoundTrip) {
+    EXPECT_FALSE(Archive::Valid("../outside"));
+    EXPECT_FALSE(Archive::Valid("   "));
+    EXPECT_TRUE(Archive::Valid("Hometown lap 2"));
+    auto path = std::filesystem::temp_directory_path() / "opennfs-test-roundtrip.rpl";
+    Recording source, restored;
+    source.Take(At(1));
+    source.Advance(.1);
+    source.Note({.kind=Sound::Kind::Radio,.words={42},.wordCount=1});
+    source.Take(At(3));
+    Archive out(path,false,"pc");
+    out.Tape(source,1);
+    out.Finish();
+    EXPECT_THROW(Archive(path,true,"ps"),std::runtime_error);
+    Archive in(path,true,"pc");
+    in.Tape(restored,1);
+    in.Finish();
+    EXPECT_FLOAT_EQ(restored.At(.05)[0].position[0].x,2);
+    int word=0;
+    restored.Sounds(0,.1,[&](auto &s){ word=s.words[0]; });
+    EXPECT_EQ(word,42);
+    std::filesystem::resize_file(path,20);
+    Recording bad;
+    EXPECT_THROW(Archive(path,true,"pc").Tape(bad,1),std::exception);
+    std::filesystem::remove(path);
+}

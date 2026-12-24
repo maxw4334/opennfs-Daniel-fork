@@ -597,3 +597,10 @@ Handoff notes for GPT on the rival AI as it stands:
 - **Police:** `PoliceStrength` .77. Nearly every ticket came 3.4 s after a single hit, so the stop meter now takes 4.7 s and only fills under 13 mph; PIT rest doubled, softer ramming, chases limited to 28 s / 800 m, lost at 260 m for 3.5 s, 18 s of peace after a ticket. 28 long chases: arrests 26 -> 19, stops per minute 1.35 -> 0.99. More rollovers in the same runs (16 -> 31, over 24% more chase time).
 - **Tools:** `RaceSceneProbe ... replay-session` (checks playback against the driven path; `ONFS_SHOTS` for pictures); `chase-session` prints HIT and STOP lines.
 - `Car::GetSpeedKmHour` read 0 for High Stakes rivals; fixed.
+
+### Replay follow-up after build 57
+
+- F6 in the viewer pauses playback and opens Save/Load. Enter a name and save, or click an entry to play it. Files live under Replays/<name>/race.rpl relative to the working directory. No overwrites. Returning to the race leaves its live recording intact.
+- Local format v1 stores poses, effects, prop changes, standings and sound events. It reuses the current scene and paint. To reopen after restarting, enter replay from a matching track, mode and ordered car lineup. Randomized rosters can prevent a match. Standalone loading from the launcher remains open.
+- Forward replay now appends marks and skips unchanged prop poses. Rewind rebuilds marks. Check Hitch logs for replay poses, effects, camera, sound and draw, especially around PC Hometown 1:48–1:50 and 2:04 in the Dec 24 capture. The recording alone cannot isolate capture stalls from game stalls.
+- Seven focused replay tests passed plus a separate scene serialization check. Still needs a full build, Windows F6 input and save/load check, and PS1 playback testing.
