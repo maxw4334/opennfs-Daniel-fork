@@ -47,12 +47,30 @@ namespace OpenNFS {
         return at == v.size() ? std::optional(script) : std::nullopt;
     }
 
-    // Nothing without the PS1 disc, on other tracks, or on the alternate Empire City, which has no script.
+    // The released Empire City's script, for the parts of the road the alternate one shares.
+    inline void MoveToAlternateEmpire(PoliceScript &script) {
+        auto move = [](auto &spots) {
+            std::erase_if(spots, [](auto &spot) {
+                // Clear of the two junctions, where the road ahead is another one.
+                if (spot.row < 335) return false;
+                if (spot.row < 1161 - 281) return true;
+                spot.row += 281;
+                return false;
+            });
+        };
+        move(script.patrols);
+        move(script.roadblocks);
+        move(script.traps);
+    }
+
+    // Nothing without the PS1 disc or on other tracks.
     inline std::optional<PoliceScript> LoadPoliceScript(std::filesystem::path const &ps1, std::string_view track, int pcTrack, bool expert) {
         constexpr char const *files[]{"00", "01", "03", "04", "16", "17", "19", "20", "02"}; // by PC track
-        if (pcTrack < 0 || pcTrack > 8 || track == "zzztr02b") return std::nullopt;
+        if (pcTrack < 0 || pcTrack > 8) return std::nullopt;
         std::ifstream file(ps1 / (std::string("ztr") + files[pcTrack] + (expert ? "exp.cop" : "beg.cop")), std::ios::binary);
         if (!file) return std::nullopt;
-        return ParsePoliceScript({std::istreambuf_iterator<char>(file), {}});
+        auto script = ParsePoliceScript({std::istreambuf_iterator<char>(file), {}});
+        if (script && track == "zzztr02b") MoveToAlternateEmpire(*script);
+        return script;
     }
 }

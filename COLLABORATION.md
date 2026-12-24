@@ -565,3 +565,13 @@ Handoff notes for GPT on the rival AI as it stands:
 - **Patrol starts** are moved to the next clear place if something stands in front of them (Empire City row 1086: nose against a pillar, every race).
 - Same 57 sessions: into walls while chasing 133 -> 32, rolled cars 18 -> 10, stops per minute 1.22 -> 1.20. The chase probe prints `Wall:` lines now.
 - Open: PS1 04b row 1588, one patrol still hits a wall every race.
+
+## Build 54 (Claude): the alternate Empire City finished; police give up sooner
+
+- `Loaders/AlternateEmpire.h` repairs PS1 `zzztr02b` while loading, nothing on disc changes. Rows 350-1149 are its own road, the rest is the released track (row - 281 at the end).
+  Default material (texture 0, 402 triangles) painted as grass, stone or statue; two holes filled; open ground edges closed with stone down to a lake (invented: the original has nothing
+  there); road limits of 160 rows pulled in to where the drawn ground and the collision floor agree (they were up to 12 m apart). Rows up to 350 and from 1161 are left as they were.
+- `NFS3::ReleasedEmpireRow` maps its rows to the released track. Dispatch place names, original roadblock spots and speed traps now work on the shared road; its own stretch has none.
+- **Police give up** (`PursuitDirector.h`): chase 90 -> 40 s, distance 1500 -> 1000 m, out of sight 450 m / 8 s -> 330 m / 5 s, never while closer than 110 -> 75 m. Tickets need 10% more
+  time at 10% less speed. Power, closing speed and cornering are unchanged. 57 sessions of 80 s: stops per minute 1.20 -> 1.08, wall hits 32 -> 34. 28 long chases: 1.49 -> 1.35.
+- Probes: `mesh-dump` (track geometry as text) and `tour` with `ONFS_TOUR="row,sideways,up,yaw,pitch;..."` (pictures from anywhere on a track).

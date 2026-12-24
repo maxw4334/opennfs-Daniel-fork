@@ -138,7 +138,7 @@ int main(int argc, char **argv) {
             auto &radio=player.radio;
             radio.Load(argv[1],"NFS_3_PS1","zdiab","rd",id);
             radio.Update(12.f,0,55,160,0,false,1,false,false,1,200);
-            if (radio.PlaceReports()!=unsigned(std::string_view(id)!="zzztr02b") || render(player,1100)<.02f) {
+            if (radio.PlaceReports()!=1 || render(player,1100)<.02f) {
                 std::cerr<<id<<" PS1 dispatch failed\n";
                 return 55;
             }

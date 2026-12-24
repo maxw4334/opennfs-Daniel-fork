@@ -1,4 +1,6 @@
 #include "../../src/Menu/MenuCatalog.h"
+#include "../../src/Loaders/CarLoader.h"
+#include "../../src/Physics/NFS3/NFS3Simulation.h"
 #include "Scenarios.h"
 #include <algorithm>
 #include <chrono>
@@ -42,6 +44,52 @@ namespace OpenNFS::Tools {
             return true;
         }
 
+        if (options.mode == "mesh-dump") {
+            // For looking at a track's geometry outside the game: road rows, collision rows and every drawn triangle.
+            std::ofstream out(options.output);
+            PhysicsManager physics(track);
+            Config::get().race.physicsModel = PhysicsModel::NFS3_PC;
+            auto car = CarLoader::LoadCar(carVersion, options.carName);
+            car->physicsModel = PhysicsModel::NFS3_PC;
+            physics.RegisterVehicle(car);
+            for (std::size_t i = 0; i < track->Assets().virtualRoad.size(); ++i) {
+                auto const &r = track->Assets().virtualRoad[i];
+                out << "R " << r.position.x << ' ' << r.position.y << ' ' << r.position.z << ' ' << r.right.x << ' ' << r.right.y << ' ' << r.right.z << ' '
+                    << r.forward.x << ' ' << r.forward.y << ' ' << r.forward.z << ' ' << glm::length(r.leftWall) << ' ' << glm::length(r.rightWall) << ' ' << r.unknown << '\n';
+            }
+            if (auto const *simulation = car->GetNFS3Simulation())
+                for (auto const &row : simulation->Roads()) {
+                    out << "C " << -row.center[0] / 65536.f << ' ' << row.center[1] / 65536.f << ' ' << row.center[2] / 65536.f << ' ' << row.leftLimit << ' ' << row.rightLimit << ' '
+                        << row.polygons.size() << ' ' << row.ceilingHeight.value_or(0) << ' ' << int(row.wallFlags) << '\n';
+                    for (auto const &polygon : row.polygons) {
+                        out << "P";
+                        for (auto const &v : polygon.vertices) out << ' ' << -v.x << ' ' << v.y << ' ' << v.z;
+                        out << ' ' << int(polygon.flags) << ' ' << (&row - simulation->Roads().data()) << '\n';
+                    }
+                }
+            if (std::getenv("ONFS_DUMP_TEXTURES"))
+                for (auto const &[id, texture] : track->Assets().trackTextureAssets) {
+                    std::ofstream image(options.output + "-tex" + std::to_string(id) + ".pam", std::ios::binary);
+                    image << "P7\nWIDTH " << texture.width << "\nHEIGHT " << texture.height << "\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n";
+                    image.write(reinterpret_cast<char const *>(texture.data.data()), std::streamsize(texture.data.size()));
+                }
+            for (auto const &block : track->Assets().trackBlocks) {
+                out << "B " << block.id << ' ' << block.virtualRoadStartIndex << ' ' << block.nVirtualRoadPositions << " n";
+                for (auto n : block.neighbourIds) out << ' ' << n;
+                out << '\n';
+                auto dump = [&](char kind, auto const &entity) {
+                    auto const &g = entity.geometry;
+                    for (std::size_t i = 0; i + 2 < g.m_vertices.size(); i += 3) {
+                        out << kind;
+                        for (int k = 0; k < 3; ++k) { auto const v = g.m_vertices[i + k] + (kind == 'T' ? glm::vec3(0) : g.position); out << ' ' << v.x << ' ' << v.y << ' ' << v.z; }
+                        out << ' ' << (i < g.m_textureIndices.size() ? g.m_textureIndices[i] : 0) << ' ' << block.id << '\n';
+                    }
+                };
+                for (auto const &entity : block.track) dump('T', entity);
+                for (auto const &entity : block.objects) dump('O', entity);
+            }
+            return true;
+        }
         if (!options.mode.empty() && options.mode == "finish-session") {
             ValidateRaceFinish(window, logger, track, carVersion, options.carName.c_str(), options.output.c_str());
             return true;

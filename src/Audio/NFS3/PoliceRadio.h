@@ -44,7 +44,16 @@ namespace OpenNFS::NFS3 {
         std::atomic<unsigned> inView{};
         unsigned lastPlace{}, placeReports{};
         bool clocked{};
-        int locationIndex{-1};
+        bool alternateEmpire{}; // shares only some of its road with the released track
+        NearestPlace Place(unsigned row) const {
+            if (!alternateEmpire) return LocatePlace(trackIndex,row);
+            int const released=ReleasedEmpireRow(row);
+            if (released<0) return {};
+            // The next place along may be on the stretch this route leaves out.
+            auto const at=LocatePlace(trackIndex,unsigned(released));
+            bool const onRoute=at && (released<350 ? at.place->end<=350 : at.place->start>=868);
+            return at.inside || onRoute ? at : NearestPlace{};
+        }
         Call active{};
         unsigned cursor{}, gap{};
         SampleVoice speech;
@@ -118,8 +127,7 @@ namespace OpenNFS::NFS3 {
             auto dir = root/"speech"/"english";
             Read(dir/"copspch.bnk",0);
             trackIndex=ResolvePcTrack(track, name);
-            // The alternate Empire route only partly matches PC road rows.
-            locationIndex=(track=="zzztr02b" || name=="zzztr02b") ? -1 : trackIndex;
+            alternateEmpire=track=="zzztr02b" || name=="zzztr02b";
             std::string family = std::to_string(RegionOrDefault(trackIndex).radio);
             // Slot 63 says 180 mph in the Hometown family and 160 elsewhere.
             highestMph = family=="0" ? 180.f : 160.f;
@@ -206,7 +214,7 @@ namespace OpenNFS::NFS3 {
             if (delay>0) return; // impacts during other calls expire immediately
             // Place updates start a little before short stretches (the Aquatica Arch is two rows long).
             constexpr unsigned UpdateRows = 20;
-            auto const at=LocatePlace(locationIndex,row);
+            auto const at=Place(row);
             unsigned const location=at ? at.place->id : 0;
             float mph=kmh/1.609344f;
             unsigned speed=clocked ? 0 : mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
@@ -291,7 +299,7 @@ namespace OpenNFS::NFS3 {
             if (quiet<1.5f || delay>0 || !HasRival(index)) return false;
             unsigned const id=unsigned(std::max(cop,0))%8, voice=Officer+128*(id%3), description=Rivals+128*index;
             unsigned const token=description+16*(1+id%3);
-            auto const at=LocatePlace(locationIndex,row);
+            auto const at=Place(row);
             auto const spoken=Worded(at,voice), echoed=Worded(at,Dispatch);
             if (r.caught) Say({voice+16+id,clips[token+2] ? token+2 : token,voice+46,Dispatch+32+id%2});
             else {

@@ -313,7 +313,8 @@ namespace OpenNFS {
                 else if (m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1 && !m_track->Assets().virtualRoad.empty())
                     // The PS1 loader lifts its virtual road 0.2 m; undo that for the physics.
                 {
-                    auto strips = NFS3::RoadsFromVirtualRoad(m_track->Assets().virtualRoad, 0.2f, &m_track->Assets().trackBlocks);
+                    auto strips = NFS3::RoadsFromVirtualRoad(m_track->Assets().virtualRoad, 0.2f, &m_track->Assets().trackBlocks,
+                                                               m_track->Assets().name == "zzztr02b" ? .6f : 1.5f); // grass hills start at its road's edge
                     if (auto pc = NFS3::PCRoadsForPS1(m_track->Assets().name, strips)) {
                         LOG(INFO) << "PS1 track " << m_track->Assets().name << " uses the matching PC NFS III road collision";
                         m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(std::move(*pc));

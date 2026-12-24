@@ -27,6 +27,12 @@ namespace OpenNFS::NFS3 {
         return routes[id[6]-'0'][id[7]-'a'];
     }
 
+    // The alternate Empire City (zzztr02b) leaves the released route after row 350 and joins it again at 1149, 281 rows
+    // further on. The released track's row there, or -1 in between.
+    constexpr int ReleasedEmpireRow(unsigned alternate) {
+        return alternate < 350 ? int(alternate) : alternate >= 1149 && alternate < 1511 ? int(alternate) - 281 : -1;
+    }
+
     constexpr int PcTrackIndex(std::string_view track) {
         char key[32]{};
         unsigned count = 0;

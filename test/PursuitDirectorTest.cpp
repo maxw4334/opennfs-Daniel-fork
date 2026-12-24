@@ -41,7 +41,7 @@ int main() {
         o=chase.Update(8.5f,car,{{0,0,500},{0,0,500}});
         if (chase.Chased() || o.message!="You lost the police") return 11;
     }
-    // Break-off: a cop chasing a racer it cannot catch gives up after 90 s and rests.
+    // Break-off: a cop chasing a racer it cannot catch gives up after 40 s and rests.
     {
         PursuitDirector chase(1, 1);
         std::vector<glm::vec3> cop{{0, 0, 0}};
@@ -83,7 +83,7 @@ int main() {
         std::vector<PursuitDirector::Car> cars{{{0, 0, 30}, 150}, {{0, 0, 5000}, 150}};
         chase.Update(.1f, cars, {{0, 0, 0}});
         cars[0].position.z = 200;
-        for (int i = 0; i < 910; ++i) chase.Update(.1f, cars, {{0, 0, 0}});
+        for (int i = 0; i < 410; ++i) chase.Update(.1f, cars, {{0, 0, 0}}); // just past the 40 s limit, still resting
         cars[0].position.z = 130;
         cars[1].position.z = 90;
         if (chase.Update(.1f, cars, {{0, 0, 0}}).target[0] != 1) return 20;

@@ -6,6 +6,7 @@
 #include "../../src/Race/RacerManager.h"
 #include "../../src/Renderer/Renderer.h"
 #include "Scenarios.h"
+#include <sstream>
 #include <Shared/ParticleAssets.h>
 #include <algorithm>
 #include <chrono>
@@ -284,8 +285,9 @@ namespace OpenNFS::Tools {
             std::cout << "Spike strip " << (strip ? strip->Length() : 0.f) << " m, " << (strip ? strip->opening : 0.f) << " m open on the " << (rows < 0 ? "left" : "right") << "\n";
         }
         ParamData parameters;
-        parameters.drawMinimap = !options.mode.empty();
-        if (!options.mode.empty() && !cameraProbe && !gridProbe && !grazingProbe && !textureProbe && !particleProbe)
+        bool const tour = options.mode == "tour";
+        parameters.drawMinimap = !options.mode.empty() && !tour;
+        if (!tour && !options.mode.empty() && !cameraProbe && !gridProbe && !grazingProbe && !textureProbe && !particleProbe)
             for (int mode = 0; mode < std::stoi(options.mode.c_str()); ++mode)
                 renderer.CycleMap();
         std::array<RaceFieldEntry, 8> field{{{"Wild One", 1, false, -2.50, {1, 1, .85f}},
@@ -298,6 +300,38 @@ namespace OpenNFS::Tools {
                                              {"Mulligan", 8, false, 62.34, {1, 0, 0}}}};
         AssetData assets{version, options.carName.c_str(), version, options.trackName.c_str()};
         RaceStanding standing{1, 2, 1, 2, 100, 100, {}, {}, false};
+        if (tour) {
+            // ONFS_TOUR="row,sideways,up,yaw,pitch;...": one picture from each of those places, OUT-0.ppm and on.
+            std::istringstream places(std::getenv("ONFS_TOUR") ? std::getenv("ONFS_TOUR") : "0,0,2,0,0");
+            std::string place;
+            auto const &road = track->Assets().virtualRoad;
+            config.display.rearViewMirror = false;
+            for (int index = 0; std::getline(places, place, ';'); ++index) {
+                float at{}, sideways{}, up{2.f}, yaw{}, pitch{};
+                std::sscanf(place.c_str(), "%f,%f,%f,%f,%f", &at, &sideways, &up, &yaw, &pitch);
+                auto const &point = road[std::size_t(at) % road.size()];
+                racers.front()->ResetToVroad(unsigned((std::size_t(at) + road.size() - 4) % road.size()), 0);
+                racers.front()->vehicle->UpdateMeshesToTransform(racers.front()->vehicle->GetVehicleRigidBody()->getWorldTransform());
+                glm::vec3 const along = glm::normalize(glm::vec3(point.forward.x, 0, point.forward.z)), across = glm::normalize(glm::vec3(point.right.x, 0, point.right.z));
+                float const y = glm::radians(yaw), p = glm::radians(pitch);
+                camera.position = point.position + across * sideways + glm::vec3(0, up, 0);
+                camera.viewMatrix = glm::lookAt(camera.position, camera.position + (along * std::cos(y) + across * std::sin(y)) * std::cos(p) + glm::vec3(0, std::sin(p), 0), glm::vec3(0, 1, 0));
+                camera.UpdateFrustum();
+                for (int frame = 0; frame < 3; ++frame) {
+                    glfwPollEvents();
+                    Renderer::NewFrame();
+                    renderer.Render(0, 1.f / 60, camera, hermite, orbital.GetActiveGlobalLight(), parameters, assets, racers, {}, nullptr, standing, nullptr, {}, field, nullptr);
+                    Renderer::EndFrame();
+                    glFinish();
+                }
+                std::vector<unsigned char> pixels(width * height * 3);
+                glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+                std::ofstream out(options.output + "-" + std::to_string(index) + ".ppm", std::ios::binary);
+                out << "P6\n" << width << ' ' << height << "\n255\n";
+                for (int line = height - 1; line >= 0; --line) out.write(reinterpret_cast<char const *>(pixels.data() + line * width * 3), width * 3);
+            }
+            return;
+        }
         std::vector<unsigned char> without;
         for (bool mirror : {false, true}) {
             config.display.rearViewMirror = mirror && !textureProbe;

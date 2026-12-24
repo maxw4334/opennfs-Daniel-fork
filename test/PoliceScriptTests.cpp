@@ -36,7 +36,18 @@ TEST(PoliceScript, RejectsDamagedFiles) {
     EXPECT_FALSE(ParsePoliceScript(Bytes({1, 1, 50, 1, 1, 1, 7}))); // something left over
 }
 
-TEST(PoliceScript, AlternateEmpireHasNone) {
+TEST(PoliceScript, AlternateEmpireKeepsSharedRoad) {
+    PoliceScript script;
+    script.roadblocks = {{100, 1}, {349, 1}, {500, 1}, {879, 1}, {900, -1}};
+    MoveToAlternateEmpire(script);
+    ASSERT_EQ(script.roadblocks.size(), 2u);
+    EXPECT_EQ(script.roadblocks[0].row, 100u);
+    EXPECT_EQ(script.roadblocks[1].row, 1181u);
+    EXPECT_EQ(NFS3::ReleasedEmpireRow(700), -1);
+    EXPECT_EQ(NFS3::ReleasedEmpireRow(1510), 1229);
+}
+
+TEST(PoliceScript, NothingWithoutTheDisc) {
     EXPECT_FALSE(LoadPoliceScript("nowhere", "zzztr02b", 8, false));
     EXPECT_FALSE(LoadPoliceScript("nowhere", "trk000", -1, false));
 }

@@ -27,6 +27,9 @@ namespace OpenNFS::Tools {
     struct IdlePolice {
         float idle{}, stuck{}, chasing{}, longest{};
         std::vector<float> still, since;
+        float watched{}, chased{};
+        unsigned escapes{};
+        bool chasedBefore{};
         std::vector<char> waited;
         std::vector<float> sprung, pace;
         void Watch(RaceSession const &session) {
@@ -34,6 +37,7 @@ namespace OpenNFS::Tools {
             std::size_t const first = session.Competitors();
             auto const *duty = session.Duty();
             still.resize(targets.size());
+            bool playerChased{};
             since.resize(targets.size());
             for (std::size_t c = 0; c < targets.size() && first + c < session.Racers().size(); ++c) {
                 auto const &cop = *session.Racers()[first + c]->vehicle;
@@ -60,6 +64,7 @@ namespace OpenNFS::Tools {
                 for (std::size_t r = duty ? 1 : 0; r < first; ++r)
                     if (duty ? duty->Wanted(int(r) - 1) && !duty->LetGo(r - 1) : !session.Spared(r)) nearest = std::min(nearest, gap(r));
                 if (targets[c] >= 0) {
+                    if (targets[c] == 0) playerChased = true;
                     chasing += 1.f / 60;
                     bool const slow = std::abs(cop.GetSpeedKmHour()) < 5.f;
                     still[c] = slow && gap(std::size_t(targets[c]) + (duty ? 1 : 0)) > 30.f ? still[c] + 1.f / 60 : 0.f;
@@ -70,6 +75,10 @@ namespace OpenNFS::Tools {
                 longest = std::max(longest, since[c]);
                 idle += nothing / 60.f;
             }
+            watched += 1.f / 60;
+            chased += playerChased / 60.f;
+            if (chasedBefore && !playerChased && !session.Spared(0)) ++escapes;
+            chasedBefore = playerChased;
         }
         // Cars that end up past 80 degrees, and where.
         std::vector<char> over;
@@ -107,6 +116,7 @@ namespace OpenNFS::Tools {
         }
         void Print() const {
             if (driving + halted > 0) std::printf("\nTraffic: driving %.0f%% of %.0f s, hard knocks %d\n", 100 * driving / (driving + halted), driving + halted, hits);
+            std::printf("\nPlayer: chased %.0f of %.0f s, got away %u times\n", chased, watched, escapes);
             std::printf("\nPolice: chasing %.0f s, idle near a racer %.1f s (longest %.1f), stuck %.1f s\n", chasing, idle, longest, stuck);
             std::fflush(stdout);
         }

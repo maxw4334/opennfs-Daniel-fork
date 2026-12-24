@@ -99,7 +99,8 @@ namespace OpenNFS::NFS3 {
     // a 30 m plaza), leaving invisible walls. Sample the rendered track mesh outward from the
     // row: flat, upward-facing surface near road height counts; facades and drops end it.
     inline std::vector<std::array<float, 2>> DrivableExtents(std::vector<LibOpenNFS::TrackVRoad> const &road,
-                                                             std::vector<LibOpenNFS::TrackBlock> const &blocks, float heightOffset) {
+                                                             std::vector<LibOpenNFS::TrackBlock> const &blocks, float heightOffset,
+                                                             float heightTolerance = 1.5f) {
         struct Tri { glm::vec3 a, b, c; };
         std::vector<Tri> tris;
         for (auto const &block : blocks)
@@ -151,7 +152,7 @@ namespace OpenNFS::NFS3 {
             }
             return best;
         };
-        constexpr float kStep = .5f, kMax = 60.f, kHeightTolerance = 1.5f, kMaxGap = 1.f;
+        constexpr float kStep = .5f, kMax = 60.f, kMaxGap = 1.f;
         std::vector<std::array<float, 2>> extents(road.size(), {0.f, 0.f});
         for (std::size_t i = 0; i < road.size(); ++i) {
             glm::vec3 const center = road[i].position - glm::vec3(0, heightOffset, 0);
@@ -164,7 +165,7 @@ namespace OpenNFS::NFS3 {
                 for (float s = kStep; s <= kMax; s += kStep) {
                     glm::vec3 const p = center + right * (sign * s);
                     auto const h = surfaceHeight(p);
-                    if (h && std::abs(*h - p.y) < kHeightTolerance) {
+                    if (h && std::abs(*h - p.y) < heightTolerance) {
                         reach = s;
                         gap = 0;
                     } else if ((gap += kStep) > kMaxGap) {
@@ -254,13 +255,13 @@ namespace OpenNFS::NFS3 {
     }
 
     inline std::vector<RoadRow> RoadsFromVirtualRoad(std::vector<LibOpenNFS::TrackVRoad> const &road, float heightOffset,
-                                                     std::vector<LibOpenNFS::TrackBlock> const *blocks = nullptr) {
+                                                     std::vector<LibOpenNFS::TrackBlock> const *blocks = nullptr, float heightTolerance = 1.5f) {
         std::vector<RoadRow> rows(road.size());
         if (rows.empty()) return rows;
         // OpenNFS stores the road reflected on X (and the PS1 loader lifts it by heightOffset).
         auto original = [](glm::vec3 v) { return Vector3{-v.x, v.y, v.z}; };
         std::vector<Vector3> left(rows.size()), right(rows.size());
-        auto const extents = blocks ? DrivableExtents(road, *blocks, heightOffset) : std::vector<std::array<float, 2>>{};
+        auto const extents = blocks ? DrivableExtents(road, *blocks, heightOffset, heightTolerance) : std::vector<std::array<float, 2>>{};
 
         for (std::size_t i = 0; i < rows.size(); ++i) {
             auto const &source = road[i];

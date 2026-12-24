@@ -13,11 +13,11 @@ namespace OpenNFS {
     class PursuitDirector {
       public:
         static constexpr float kWakeRange = 160.f;
-        static constexpr float kLoseRange = 450.f;
-        static constexpr float kLoseSeconds = 8.f;
+        static constexpr float kLoseRange = 330.f;
+        static constexpr float kLoseSeconds = 5.f;
         static constexpr float kBustRange = 14.f;
-        static constexpr float kBustSpeed = 34.f * PoliceStrength; // km/h: under ~18 mph beside a cop counts as pulled over
-        static constexpr float kBustSeconds = 2.f / PoliceStrength;
+        static constexpr float kBustSpeed = 34.f * PoliceStrength * .9f; // km/h: under ~16 mph beside a cop counts as pulled over
+        static constexpr float kBustSeconds = 2.2f / PoliceStrength;
         static constexpr float kRivalBustSeconds = 4.f;  // rivals are worth less of the police's time
         static constexpr float kRivalWakeRange = 120.f;
         // The ticketed racer is left alone this long. The units that stopped it stand there writing the ticket for
@@ -27,9 +27,9 @@ namespace OpenNFS {
         // A cop breaks off after chasing this long or this far from its post, once the racer has a gap. It then leaves
         // that racer alone for a while but takes any other: a cop that cruises past a racer in reach and does nothing
         // is a bug (owner).
-        static constexpr float kMaxChaseSeconds = 90.f;
-        static constexpr float kMaxChaseDistance = 1500.f;
-        static constexpr float kPressRange = 110.f;
+        static constexpr float kMaxChaseSeconds = 40.f;
+        static constexpr float kMaxChaseDistance = 1000.f;
+        static constexpr float kPressRange = 75.f;
         static constexpr float kRestSeconds = 15.f;
 
         struct Car { glm::vec3 position{}; float kmh{}; };
