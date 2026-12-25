@@ -8,6 +8,7 @@
 #include "CollisionMasks.h"
 #include "../Loaders/AlternateEmpire.h"
 #include "NFS3/NFS3TrackAdapter.h"
+#include "NFS3/NFS3HighStakesRoads.h"
 #include "NFS3/NFS3PS1Collision.h"
 #include "NFS3/NFS3Simulation.h"
 #include "NFS4/NFS4TrackAdapter.h"
@@ -311,6 +312,8 @@ namespace OpenNFS {
             if (!m_nfs3Roads) {
                 if (m_track->Assets().nfs3Collision)
                     m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromTrack(*m_track->Assets().nfs3Collision));
+                else if (m_track->Assets().nfs4Collision)
+                    m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromHighStakes(*m_track->Assets().nfs4Collision));
                 else if (m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1 && !m_track->Assets().virtualRoad.empty())
                     // The PS1 loader lifts its virtual road 0.2 m; undo that for the physics.
                 {
@@ -342,7 +345,7 @@ namespace OpenNFS {
                     }
                 }
                 else
-                    throw std::invalid_argument("NFS3 physics requires an NFS3 PC or PS1 track");
+                    throw std::invalid_argument("NFS3 physics requires an NFS3 or High Stakes track");
             }
             car->SetNFS3Roads(m_nfs3Roads, !m_activeVehicles.empty() || Config::get().race.automaticTransmission);
             if (m_track->Assets().sky && m_track->Assets().conditions.weather) {

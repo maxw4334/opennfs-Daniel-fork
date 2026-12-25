@@ -747,7 +747,7 @@ namespace OpenNFS::Tools {
                                 side = other.civilian;
                                 going = glm::dot(other.vehicle->GetWorldVelocity(), glm::normalize(v + glm::vec3(1e-4f)));
                             }
-                        std::printf("\ncrash: rival %zu row %u %.0f -> %.0f km/h, nearest %s %.1f m going %.0f\n", r, session.Racers()[r]->RoadRow(), was[r], kmh, side ? "civilian" : "racer", near, going * 3.6f);
+                        std::printf("\ncrash: rival %zu row %u %.0f -> %.0f km/h, nearest %s %.1f m going %.0f, %.1f m across\n", r, session.Racers()[r]->RoadRow(), was[r], kmh, side ? "civilian" : "racer", near, going * 3.6f, glm::dot(session.Racers()[r]->vehicle->carBodyModel.position - glm::vec3(track->Assets().virtualRoad[session.Racers()[r]->RoadRow()].position), glm::normalize(glm::vec3(track->Assets().virtualRoad[session.Racers()[r]->RoadRow()].right))));
                     }
                     was[r] = kmh;
                 }

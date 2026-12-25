@@ -1,3 +1,4 @@
+#include "HighStakesPolice.h"
 #include "RacerManager.h"
 #include "PcTrackId.h"
 
@@ -219,6 +220,7 @@ namespace OpenNFS {
         // Patrol paths below always refer to the PC carmodel tree, even
         // when the player and opponents use PS1 GEO models.
         auto const catalog = LoadOpponentCatalog(NFSVersion::NFS_3);
+        bool const highStakes = m_currentTrack->Assets().nfsVersion == NFSVersion::NFS_4;
         // Regional patrol cars of the original game: Crown Victoria (Hometown / Country Woods / Empire),
         // Eagle Talon (Redrock / Lost Canyons), Falcon EL (Atlantica / Aquatica), Land Rover Discovery
         // (Rocky Pass / Summit); the black-and-white Diablo and Corvette back them up. They are the
@@ -244,7 +246,7 @@ namespace OpenNFS {
                          << ", checking installed slot " << suffix;
             return "traffic/pursuit/" + suffix;
         };
-        auto const regional = model(region.patrol);
+        auto const regional = highStakes ? HighStakes::PatrolCars(track.name)[0] : model(region.patrol);
         LOG(INFO) << "Hot Pursuit: " << track.tag << " (" << track.name << ") -> "
                   << (index < 0 ? "unknown, default " : "") << std::string(region.tag)
                   << " -> " << regional << " -> disp0" << region.radio << ".bnk";
@@ -257,6 +259,13 @@ namespace OpenNFS {
             std::string const own = std::array{"zcrow", "", "ztaln", index == 2 ? "zchev" : "zlam", "zlrov"}[std::min(region.patrol, 4u)];
             discModels = {own, own, own, "zcop2", own, own, own, "zcop1"};
         }
+        // So do High Stakes' tracks: its own four patrol cars and pursuit models.
+        if (highStakes) discModels = HighStakes::PatrolCars(track.name);
+        auto const ownVersion = highStakes ? NFSVersion::NFS_4 : NFSVersion::NFS_3_PS1;
+        auto const ownFile = [&](std::string const &id) {
+            return highStakes ? fs::path(RESOURCE_PATH) / "NFS_4/data/cars" / id.substr(0, id.find('@')) / "car.viv" : disc / (id + ".geo");
+        };
+        if (highStakes) models.assign(8, model(region.patrol)); // NFS III's, should one of them not load
         bool const expert = Config::get().race.aiSkill >= .825f;
         policeScript = LoadPoliceScript(disc, track.name, index, expert);
         for (auto const &car : catalog)
@@ -276,16 +285,16 @@ namespace OpenNFS {
             bool const roadblock = i >= kPatrols;
             std::shared_ptr<Car> car;
             for (std::size_t attempt = 0; attempt < models.size() && !car; ++attempt) {
-                bool const own = attempt == 0 && !discModels.empty() && fs::is_regular_file(disc / (discModels[i % 8] + ".geo"), ec);
+                bool const own = attempt == 0 && !discModels.empty() && fs::is_regular_file(ownFile(discModels[i % 8]), ec);
                 auto const &id = own ? discModels[i % 8] : attempt == 0 ? models[i % 8] : models[(8 + attempt - 1) % models.size()];
                 try {
                     auto &loaded = patterns[id];
-                    if (!loaded) loaded = CarLoader::LoadCar(own ? NFSVersion::NFS_3_PS1 : NFSVersion::NFS_3, id);
+                    if (!loaded) loaded = CarLoader::LoadCar(own ? ownVersion : NFSVersion::NFS_3, id);
                     auto candidate = loaded;
                     auto const &size = candidate->assetData.metadata.nfs3ModelHalfSize;
                     auto const body = NFS3::PrepareBody(candidate->assetData.physicsData.mass, {size.x, size.y, size.z});
                     (void)NFS3::ParametersFromCarp(candidate->assetData.physicsData, NFS3::Transmission::Automatic, body.inverseYawInertia);
-                    LOG(INFO) << "Patrol requested " << models[i%8] << ", loaded " << id;
+                    LOG(INFO) << "Patrol requested " << (discModels.empty() ? models[i % 8] : discModels[i % 8]) << ", loaded " << id;
                     car = candidate;
                 } catch (std::exception const &error) {
                     LOG(WARNING) << "Police car " << id << " unusable: " << error.what();
@@ -376,13 +385,18 @@ namespace OpenNFS {
         static constexpr std::string_view discHills[]{"zjeep", "zarmy", "zpkup", "zland", "zcuda", "zcomc", "zvolw", "zton2", "zquat", "zsate", "zvan", "zford", "zsbus", "zbmw5"};
         bool const ps1 = track.nfsVersion == NFSVersion::NFS_3_PS1 && std::filesystem::is_regular_file(std::filesystem::path(RESOURCE_PATH) / "NFS_3_PS1/ztaxi.geo");
         std::span<std::string_view const> const discKinds = kinds.data() == town ? std::span<std::string_view const>(discTown) : std::span<std::string_view const>(discHills);
-        std::size_t const choices = ps1 ? discKinds.size() : kinds.size();
+        // High Stakes tracks too.
+        bool const highStakes = track.nfsVersion == NFSVersion::NFS_4;
+        auto const stakesKinds = HighStakes::TrafficCars(track.name);
+        std::size_t const choices = highStakes ? stakesKinds.size() : ps1 ? discKinds.size() : kinds.size();
+        auto const version = highStakes ? NFSVersion::NFS_4 : ps1 ? NFSVersion::NFS_3_PS1 : NFSVersion::NFS_3;
         std::map<std::string, std::shared_ptr<Car>> models; // each kept as a pattern for the agents' own copies
         for (unsigned i = 0; i < count; ++i) {
             std::shared_ptr<Car> car;
             for (std::size_t attempt = 0; attempt < choices && !car; ++attempt) {
                 std::string id;
-                if (ps1) id = discKinds[(offset + i + attempt) % choices];
+                if (highStakes) id = stakesKinds[(offset + i + attempt) % choices];
+                else if (ps1) id = discKinds[(offset + i + attempt) % choices];
                 else {
                     char number[16];
                     std::snprintf(number, sizeof number, "traffic/%04d", kinds[(offset + i + attempt) % choices]);
@@ -391,7 +405,7 @@ namespace OpenNFS {
                 auto &model = models[id];
                 try {
                     if (!model) {
-                        auto candidate = CarLoader::LoadCar(ps1 ? NFSVersion::NFS_3_PS1 : NFSVersion::NFS_3, id);
+                        auto candidate = CarLoader::LoadCar(version, id);
                         auto const &size = candidate->assetData.metadata.nfs3ModelHalfSize;
                         auto const body = NFS3::PrepareBody(candidate->assetData.physicsData.mass, {size.x, size.y, size.z});
                         (void)NFS3::ParametersFromCarp(candidate->assetData.physicsData, NFS3::Transmission::Automatic, body.inverseYawInertia);

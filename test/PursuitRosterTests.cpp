@@ -1,4 +1,5 @@
 #include "../src/Race/OpponentRoster.h"
+#include "../src/Race/HighStakesPolice.h"
 #include <gtest/gtest.h>
 #include <set>
 
@@ -68,4 +69,31 @@ TEST(PursuitRoster, RacersNeverDrivePoliceCars) {
                     EXPECT_EQ(car.find("traffic"), std::string::npos);
                 }
             }
+}
+
+TEST(PursuitRoster, HighStakesOfficersRaceNobodyInAPursuitCar) {
+    OpponentCatalog catalog;
+    auto add = [&](char const *id, int serial, std::uint32_t flags) {
+        auto car = std::make_shared<CarMenuData>(NFSVersion::NFS_4, id);
+        car->serial = decltype(car->serial)(serial);
+        car->vehicleFlags = flags;
+        car->police = flags & 0x10;
+        catalog.push_back(car);
+    };
+    add("mcf1", 1, 0); add("ldia", 2, 0); add("pcor", 3, 0x10); add("p911", 4, 0); add("pbmw", 5, 0x10); add("bmw5", 6, 0);
+    for (auto const *player : {"pcor", "traffic/pursuit/suv", "mcf1"})
+        for (std::uint32_t seed = 1; seed < 20; ++seed) {
+            auto const field = SelectPursuitRoster(catalog, player, {OpponentMode::SameClass, "", seed}, 3);
+            ASSERT_EQ(field.size(), 3u);
+            for (auto const &car : field) EXPECT_TRUE(car != "pcor" && car != "pbmw" && car != player) << car;
+            EXPECT_EQ(std::set<std::string>(field.begin(), field.end()).size(), 3u);
+        }
+}
+
+TEST(HighStakesPolice, TracksGetTheirOwnPatrols) {
+    EXPECT_EQ(HighStakes::PatrolCars("germany")[0], "pbmw@germ");
+    EXPECT_EQ(HighStakes::PatrolCars("france")[3], "pcor@fran");
+    EXPECT_EQ(HighStakes::PatrolCars("hometown")[0], "traffic/pursuit/caprice");
+    EXPECT_EQ(HighStakes::PatrolCars("rockypas")[0], "traffic/pursuit/suv");
+    EXPECT_EQ(HighStakes::PatrolCars("gt1")[0], "traffic/pursuit/caprice");
 }

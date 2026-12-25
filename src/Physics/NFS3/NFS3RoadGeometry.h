@@ -29,6 +29,7 @@ namespace OpenNFS::NFS3 {
         std::uint8_t wallFlags{};
         std::array<int, 2> extraNeighbours{-1, -1};
         std::vector<RoadPolygon> polygons;
+        bool loose{}; // polygons not in one tidy strip per row (High Stakes tracks): look at all of them nearby
     };
     struct RoadContact {
         std::size_t row{};

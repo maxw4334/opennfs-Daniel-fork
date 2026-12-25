@@ -1,12 +1,16 @@
 #include "../../src/Menu/MenuCatalog.h"
 #include "../../src/Loaders/CarLoader.h"
 #include "../../src/Physics/NFS3/NFS3Simulation.h"
+#include "../../src/Physics/NFS3/NFS3HighStakesRoads.h"
+#include "../../src/Physics/NFS4/NFS4TrackAdapter.h"
 #include "Scenarios.h"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <iostream>
 #include <set>
+#include <sstream>
+#include <map>
 
 namespace OpenNFS::Tools {
     bool RunTrackScenario(SceneContext const &context, std::shared_ptr<Track> const &track) {
@@ -41,6 +45,102 @@ namespace OpenNFS::Tools {
                 if (entity->RigidBody()->getWorldTransform().getOrigin() != position)
                     throw std::runtime_error("Solid prop moved during contact simulation");
             std::cout << "Registered " << solid << " solid and " << dynamic << " knockable props\n";
+            return true;
+        }
+
+        if (options.mode == "hs-roads") {
+            // The road High Stakes tracks have for NFS III physics against the one High Stakes itself drives on.
+            auto const &data = *track->Assets().nfs4Collision;
+            auto const rows = NFS3::RoadsFromHighStakes(data);
+            auto const scene = NFS4::RoadsFromTrack(data);
+            std::size_t empty = 0, polygons = 0, fewest = 99, most = 0;
+            for (auto const &row : rows) { empty += row.polygons.empty(); polygons += row.polygons.size(); fewest = std::min(fewest, row.polygons.size()); most = std::max(most, row.polygons.size()); }
+            std::size_t asked = 0, both = 0, neither = 0, lost = 0, extra = 0, high = 0, surface = 0, sideways = 0, across = 0, along = 0, joints = 0;
+            float worst = 0;
+            NFS3::RoadContact last;
+            for (std::size_t i = 0; i < rows.size(); ++i) {
+                auto const &v = data.virtualRoad[i];
+                last = {}; last.row = i;
+                for (float x = -v.leftWall * 1.1f; x <= v.rightWall * 1.1f; x += .7f) {
+                    auto const at = v.refPt + v.right * x + v.forward * .9f;
+                    NFS4::RoadContact original; original.row = unsigned(i);
+                    bool const was = NFS4::QueryRoad(scene, {at.x, at.y, at.z}, original);
+                    last = NFS3::QueryRoad({at.x, at.y, at.z}, rows, last);
+                    bool const now = last.onPolygon && !last.outsideEdges;
+                    ++asked;
+                    if (was && now) {
+                        ++both;
+                        auto const a = NFS4::ContactFrame(scene, original);
+                        auto height = [&](auto const &basis, auto const &p) { return p.y - (basis[3] * (at.x - p.x) + basis[5] * (at.z - p.z)) / basis[4]; };
+                        float const d = std::abs(height(a.basis, a.point) - height(last.frame, last.point));
+                        worst = std::max(worst, d); high += d > .05f;
+                        surface += (scene.blocks[original.block].polygons[original.polygon].flags & 15) != (last.surface & 15);
+                    } else if (was) ++lost;
+                    else if (now) ++extra;
+                    else ++neither;
+                }
+                for (int p = 0; p < int(rows[i].polygons.size()); ++p) {
+                    NFS3::RoadContact c; c.row = i; c.polygon = p; c.onPolygon = true;
+                    joints += 2; sideways += !NFS3::RoadNeighbour(c, 1, rows); sideways += !NFS3::RoadNeighbour(c, 2, rows);
+                    ++along; across += !NFS3::RoadNeighbour(c, 4, rows);
+                }
+            }
+            std::cout << "Roads " << track->Assets().name << ": " << rows.size() << " rows, " << polygons << " polygons (" << fewest << " to " << most << " a row, " << empty << " rows empty), " << asked
+                      << " points: " << both << " on both, " << neither << " on neither, " << lost << " lost, " << extra << " extra; height off " << high << " (worst " << worst << " m), surface off " << surface
+                      << "; joints open " << sideways << "/" << joints << ", no polygon ahead " << across << "/" << along << std::endl;
+            // Inside the road an edge with nothing beyond it is an invisible wall.
+            std::map<std::string, std::vector<std::size_t>> walls;
+            for (std::size_t i = 0; i < rows.size(); ++i)
+                for (int p = 0; p < int(rows[i].polygons.size()); ++p)
+                    for (int const edge : {1, 2, 4, 8}) {
+                        if ((rows[i].polygons[p].flags & 0xf) == 0xe) continue;
+                        NFS3::RoadContact c; c.row = i; c.polygon = p; c.onPolygon = true;
+                        if (NFS3::RoadNeighbour(c, edge, rows)) continue;
+                        auto const &v = rows[i].polygons[p].vertices;
+                        glm::vec3 centre(0), middle(0);
+                        for (auto const &corner : v) centre += glm::vec3(corner.x, corner.y, corner.z) * .25f;
+                        // just past the edge: is there road all the same?
+                        int const k = edge == 1 ? 1 : edge == 2 ? 3 : edge == 4 ? 0 : 2;
+                        auto const &m = v[k], &n = v[(k + 1) % 4];
+                        middle = glm::vec3(m.x + n.x, m.y + n.y, m.z + n.z) * .5f;
+                        glm::vec3 const at = middle + (middle - centre) * .15f;
+                        NFS4::RoadContact other; other.row = unsigned(i);
+                        if (!NFS4::QueryRoad(scene, {at.x, at.y, at.z}, other)) continue;
+                        auto const there = NFS4::ContactFrame(scene, other);
+                        float const height = there.point.y - (there.basis[3] * (at.x - there.point.x) + there.basis[5] * (at.z - there.point.z)) / there.basis[4];
+                        if (std::abs(height - at.y) < .3f) walls["edge " + std::to_string(edge)].push_back(i);
+                    }
+            for (auto const &[kind, list] : walls) {
+                std::cout << "Invisible walls, " << kind << " (" << list.size() << "):";
+                for (std::size_t k = 0; k < std::min<std::size_t>(list.size(), 40); ++k) std::cout << ' ' << list[k];
+                std::cout << std::endl;
+            }
+            if (auto const *wanted = std::getenv("ONFS_ROWS")) { // what lies across the road there
+                std::istringstream list(wanted);
+                for (std::string item; std::getline(list, item, ',');) {
+                    std::size_t const i = std::stoul(item) % rows.size();
+                    auto const &v = data.virtualRoad[i];
+                    std::cout << "Row " << i << " walls " << v.leftWall << ' ' << v.rightWall << " type " << std::hex << int(rows[i].wallFlags) << std::dec << " roof " << rows[i].ceilingHeight.value_or(-1) << " slope " << v.forward.y << ' ' << v.normal.y << " surface:";
+                    for (float x = -v.leftWall - 1; x <= v.rightWall + 1; x += 1.f) {
+                        auto const at = v.refPt + v.right * x + v.forward * .9f;
+                        NFS3::RoadContact c; c.row = i;
+                        c = NFS3::QueryRoad({at.x, at.y, at.z}, rows, c);
+                        if (!c.onPolygon || c.outsideEdges) std::cout << " ."; else {
+                            auto const &p = rows[c.row].polygons[c.polygon].vertices[0];
+                            std::cout << ' ' << std::hex << int(rows[c.row].polygons[c.polygon].flags) << std::dec << '/' << std::round((p.y - (c.frame[3] * (at.x - p.x) + c.frame[5] * (at.z - p.z)) / c.frame[4] - at.y) * 10) / 10;
+                        }
+                    }
+                    std::cout << " objects:";
+                    for (auto const &o : *rows[i].obstacles) {
+                        glm::vec3 const d = glm::vec3(o.position.x, o.position.y, o.position.z) - v.refPt;
+                        if (std::abs(glm::dot(d, v.forward)) < 12) std::cout << " [across " << glm::dot(d, v.right) << " along " << glm::dot(d, v.forward) << " up " << d.y << " r " << o.radius << " type " << int(o.type) << ']';
+                    }
+                    std::cout << std::endl;
+                }
+            }
+            std::map<int, int> kinds;
+            for (auto const &block : scene.blocks) for (auto const &p : block.polygons) ++kinds[p.flags];
+            std::cout << "  flags"; for (auto [k, n] : kinds) std::cout << ' ' << std::hex << k << std::dec << 'x' << n; std::cout << std::endl;
             return true;
         }
 

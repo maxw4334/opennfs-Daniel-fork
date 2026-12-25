@@ -574,11 +574,18 @@ namespace OpenNFS {
         }
         std::stringstream carTexturePath;
         int width, height;
-        carTexturePath << CAR_PATH << magic_enum::enum_name(assetData.tag) << "/" << assetPath;
+        carTexturePath << CAR_PATH << magic_enum::enum_name(assetData.tag) << "/" << Folder();
 
         if (assetData.tag == NFSVersion::NFS_3 || assetData.tag == NFSVersion::NFS_4) {
-            carTexturePath << "/car00.tga";
-            renderInfo.textureID = ImageLoader::LoadNFS3CarTexture(carTexturePath.str(), &width, &height);
+            auto const at = assetPath.find('@');
+            auto const livery = at == std::string::npos ? std::string() : carTexturePath.str() + "/" + assetPath.substr(at + 1) + ".tga";
+            std::error_code error;
+            if (!livery.empty() && std::filesystem::is_regular_file(livery, error)) carTexturePath.str(livery);
+            else carTexturePath << "/car00.tga";
+            // High Stakes does honour the file's row order: its Caprice, F550 and half its traffic are saved top-down.
+            renderInfo.textureID = assetData.tag == NFSVersion::NFS_4
+                ? ImageLoader::LoadImage(carTexturePath.str(), &width, &height, GL_CLAMP_TO_BORDER, GL_LINEAR_MIPMAP_LINEAR)
+                : ImageLoader::LoadNFS3CarTexture(carTexturePath.str(), &width, &height);
         } else if (assetData.tag == NFSVersion::MCO) {
             std::stringstream car_alpha_texture_path;
             carTexturePath << "/Textures/0000.BMP";
@@ -950,7 +957,7 @@ namespace OpenNFS {
     void Car::SetNFS3Roads(std::shared_ptr<std::vector<NFS3::RoadRow> const> roads, bool automatic) {
         // PS1 NFS3 cars qualify once CarLoader has given them PC carp handling (mass > 0).
         bool const borrowed = assetData.tag == NFSVersion::NFS_3_PS1 && assetData.physicsData.mass > 0;
-        if (assetData.tag != NFSVersion::NFS_3 && !borrowed) throw std::invalid_argument("NFS3 physics requires an NFS3 PC car");
+        if (assetData.tag != NFSVersion::NFS_3 && assetData.tag != NFSVersion::NFS_4 && !borrowed) throw std::invalid_argument("NFS3 physics requires an NFS3 or High Stakes car");
         auto const &size = assetData.metadata.nfs3ModelHalfSize;
         auto body = NFS3::PrepareBody(assetData.physicsData.mass, {size.x, size.y, size.z});
         body.suspensionStiffness = assetData.physicsData.originalSuspensionStiffness;

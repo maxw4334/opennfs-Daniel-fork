@@ -11,7 +11,11 @@ int main() {
             throw std::runtime_error("Driver/settings contract regression");
     };
     require(CheckPhysicsCompatibility(PhysicsModel::BULLET, NFSVersion::NFS_2, NFSVersion::NFS_4).supported);
-    require(!CheckPhysicsCompatibility(PhysicsModel::NFS3_PC, NFSVersion::NFS_3, NFSVersion::NFS_4).supported);
+    // NFS III physics takes cars and roads of both games; High Stakes' own only its own.
+    require(CheckPhysicsCompatibility(PhysicsModel::NFS3_PC, NFSVersion::NFS_3, NFSVersion::NFS_4).supported);
+    require(CheckPhysicsCompatibility(PhysicsModel::NFS3_PC, NFSVersion::NFS_4, NFSVersion::NFS_3_PS1).supported);
+    require(!CheckPhysicsCompatibility(PhysicsModel::NFS3_PC, NFSVersion::NFS_2, NFSVersion::NFS_4).supported);
+    require(!CheckPhysicsCompatibility(PhysicsModel::NFS4_PC, NFSVersion::NFS_3, NFSVersion::NFS_4).supported);
     require(CheckPhysicsCompatibility(PhysicsModel::NFS4_PC, NFSVersion::NFS_4, NFSVersion::NFS_4).supported);
     DisplaySettings settings;
     RaceSetup race;
@@ -20,7 +24,13 @@ int main() {
     race.ResolvePhysics(NFSVersion::NFS_4, NFSVersion::NFS_4);
     require(race.physicsModel == PhysicsModel::NFS4_PC);
     race.ResolvePhysics(NFSVersion::NFS_3, NFSVersion::NFS_4);
+    require(race.physicsModel == PhysicsModel::NFS3_PC);
+    race.ResolvePhysics(NFSVersion::NFS_2, NFSVersion::NFS_4);
     require(race.physicsModel == PhysicsModel::BULLET);
+    race.hotPursuit = true; // the police need it
+    race.ResolvePhysics(NFSVersion::NFS_4, NFSVersion::NFS_4);
+    require(race.physicsModel == PhysicsModel::NFS3_PC);
+    race.hotPursuit = false;
     race.ResolvePhysics(NFSVersion::NFS_3, NFSVersion::NFS_3);
     require(race.physicsModel == PhysicsModel::NFS3_PC);
     race.preferOriginalPhysics = false;

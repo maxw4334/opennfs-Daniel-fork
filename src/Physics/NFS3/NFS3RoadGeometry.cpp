@@ -154,6 +154,46 @@ namespace OpenNFS::NFS3 {
                 return std::nullopt;
             return Select(rows, row, index);
         };
+        if (rows[contact.row].loose && (edge == 1 || edge == 2 || edge == 4 || edge == 8)) {
+            // Whichever polygon nearby shares that edge.
+            auto const &own = rows[contact.row].polygons[contact.polygon].vertices;
+            unsigned const from = edge == 1 ? 1 : edge == 2 ? 3 : edge == 4 ? 0 : 2;
+            auto const &a = own[from], &b = own[(from + 1) % 4];
+            auto same = [](Vector3 const &p, Vector3 const &q) { return std::abs(p.x - q.x) < 0.2f && std::abs(p.y - q.y) < 0.2f && std::abs(p.z - q.z) < 0.2f; };
+            for (int offset : {0, 1, -1, 2, -2}) {
+                std::size_t const row = std::size_t((std::int64_t(contact.row) + offset + std::int64_t(rows.size())) % std::int64_t(rows.size()));
+                for (std::size_t i = 0; i < rows[row].polygons.size(); ++i) {
+                    if (offset == 0 && int(i) == contact.polygon) continue;
+                    auto const &v = rows[row].polygons[i].vertices;
+                    bool first = false, second = false;
+                    for (auto const &corner : v) { first |= same(corner, a); second |= same(corner, b); }
+                    if (first && second) return select(row, int(i));
+                }
+            }
+            // Or one long polygon beside two short ones: whatever lies just past the middle of the edge, level with it.
+            Vector3 const middle{(a.x + b.x) * .5f, (a.y + b.y) * .5f, (a.z + b.z) * .5f};
+            float x = 0, z = 0;
+            for (auto const &corner : own) { x += corner.x * .25f; z += corner.z * .25f; }
+            float const outX = middle.x - x, outZ = middle.z - z, length = std::hypot(outX, outZ);
+            if (length < .01f) return std::nullopt;
+            FixedVector3 const beyond = ToFixed({middle.x + outX / length * .1f, middle.y, middle.z + outZ / length * .1f});
+            for (int step = 0; step <= 24; ++step) { // shortcuts join rows further off
+                int const offset = step % 2 ? (step + 1) / 2 : -step / 2;
+                std::size_t const row = std::size_t((std::int64_t(contact.row) + offset + std::int64_t(rows.size())) % std::int64_t(rows.size()));
+                for (std::size_t i = 0; i < rows[row].polygons.size(); ++i) {
+                    if (offset == 0 && int(i) == contact.polygon) continue;
+                    auto const &candidate = rows[row].polygons[i];
+                    if (candidate.frame[4] == 0) continue;
+                    std::array<FixedVector3, 4> corners;
+                    for (unsigned k = 0; k < 4; ++k) corners[k] = ToFixed(candidate.vertices[k]);
+                    if (!ContainsRoadPoint(beyond, corners)) continue;
+                    auto const &q = candidate.vertices[0];
+                    float const height = q.y - (candidate.frame[3] * (middle.x - q.x) + candidate.frame[5] * (middle.z - q.z)) / candidate.frame[4];
+                    if (std::abs(height - middle.y) < .3f) return select(row, int(i));
+                }
+            }
+            return std::nullopt;
+        }
         if (edge == 1 || edge == 2)
             return select(contact.row, contact.polygon + (edge == 1 ? -1 : 1));
         if (edge != 4 && edge != 8)
@@ -222,6 +262,24 @@ namespace OpenNFS::NFS3 {
         auto const nearest = FindRoadRow(fixed, rows, previous.row);
         auto row = nearest;
         auto const point = FromFixed(fixed);
+        if (rows[nearest].loose) {
+            std::optional<RoadContact> best;
+            float apart = 0;
+            for (int offset : {0, 1, -1, 2, -2, 3, -3}) {
+                std::size_t const r = std::size_t((std::int64_t(nearest) + offset + std::int64_t(rows.size())) % std::int64_t(rows.size()));
+                for (std::size_t i = 0; i < rows[r].polygons.size(); ++i) {
+                    auto const &polygon = rows[r].polygons[i];
+                    if ((polygon.flags & 0xf) == 0xe || polygon.frame[4] == 0 || !ContainsFloat(point, polygon.vertices)) continue;
+                    // One road over another: the nearer in height.
+                    auto const &p = polygon.vertices[0];
+                    float const height = p.y - (polygon.frame[3] * (point.x - p.x) + polygon.frame[5] * (point.z - p.z)) / polygon.frame[4];
+                    if (best && std::abs(height - point.y) >= apart) continue;
+                    apart = std::abs(height - point.y);
+                    best = Select(rows, r, int(i));
+                }
+            }
+            if (best) return *best;
+        }
         unsigned outsideEdges = 0;
         auto primarySearch = [&](std::size_t seed, int previousPolygon) -> std::optional<RoadContact> {
             row = seed;

@@ -111,8 +111,7 @@ namespace OpenNFS {
                 auto &config = Config::get();
                 bool const original = m_uiManager->GetSelection("physics") == 1;
                 config.race.preferOriginalPhysics = original;
-                config.race.physicsModel = !original ? PhysicsModel::BULLET :
-                    m_context.loadedAssets.carTag == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC : PhysicsModel::NFS4_PC;
+                config.race.ResolvePhysics(m_context.loadedAssets.carTag, m_context.loadedAssets.trackTag);
                 RefreshSummary();
             }},
             {"onTransmission", [this] {
@@ -281,8 +280,8 @@ namespace OpenNFS {
         // Changing the car or track must not leave an incompatible simulation selected.
         config.race.ResolvePhysics(selection.carTag, selection.trackTag);
         std::vector<std::string> physicsOptions{"Physics: Bullet"};
-        if (nfs3Pair) physicsOptions.push_back("Physics: NFS3");
-        if (nfs4Pair) physicsOptions.push_back("Physics: High Stakes");
+        // The one that would be used: High Stakes' own for its cars on its tracks, except in Hot Pursuit.
+        if (nfs3Pair || nfs4Pair) physicsOptions.push_back(nfs4Pair && !config.race.hotPursuit ? "Physics: High Stakes" : "Physics: NFS3");
         m_uiManager->SetOptions("physics", std::move(physicsOptions), config.race.physicsModel != PhysicsModel::BULLET ? 1 : 0);
         m_uiManager->SetEnabled("physics", nfs3Pair || nfs4Pair);
 
@@ -347,13 +346,13 @@ namespace OpenNFS {
         setup.ResolvePhysics(selection.carTag, selection.trackTag);
         bool const policed = setup.physicsModel == PhysicsModel::NFS3_PC;
         bool const duty = m_context.hotPursuit && Config::get().race.policePlayer;
-        m_uiManager->SetText("modeHint", !m_context.hotPursuit ? "" : !policed ? "No police here: needs NFS III (PC) cars and physics."
+        m_uiManager->SetText("modeHint", !m_context.hotPursuit ? "" : !policed ? "No police here: needs the original physics."
             : !duty ? "Police on patrol. 3 busts = arrest."
             : IsPoliceCar(selection.carTag, selection.car) ? "Stop every racer. 3 stops = arrest." : "Stop every racer, in a pursuit car.");
         std::vector<std::string> opponents;
         for (int i = 0; i < 8; ++i) opponents.push_back("Opponents: " + std::to_string(i));
         m_uiManager->SetOptions("opponents", std::move(opponents), Config::get().race.nRacers);
-        m_uiManager->SetOptions("traffic", policed ? std::vector<std::string>{"Traffic: Off", "Traffic: Light", "Traffic: Heavy"} : std::vector<std::string>{"Traffic: NFS III only"},
+        m_uiManager->SetOptions("traffic", policed ? std::vector<std::string>{"Traffic: Off", "Traffic: Light", "Traffic: Heavy"} : std::vector<std::string>{selection.trackTag == NFSVersion::NFS_4 ? "Traffic: Hot Pursuit only" : "Traffic: Original physics only"},
                                 policed ? Config::get().race.traffic : 0);
         m_uiManager->SetText("theme", m_context.classicMenu ? "Style: Classic" : "Style: Modern");
         m_uiManager->SetText("carName", carFound ? carName : "Select a car");

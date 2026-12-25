@@ -1,3 +1,4 @@
+#include "../Physics/NFS4/NFS4TrackAdapter.h"
 #include "RaceAudio.h"
 #include "PS1Audio.h"
 #include "NFS3/RaceMusic.h"
@@ -74,13 +75,13 @@ namespace OpenNFS {
                 LOG(WARNING)<<"Rain impacts unavailable: "<<error.what();
             }
         }
-        if (Config::get().audio.effectsVolume > 0 && currentCar->GetNFS4Simulation() && m_track->Assets().nfsVersion==NFSVersion::NFS_4) {
+        if (Config::get().audio.effectsVolume > 0 && currentCar->assetData.tag==NFSVersion::NFS_4 && currentCar->physicsModel!=PhysicsModel::BULLET) {
             try {
-                auto const carDirectory=std::filesystem::path(CAR_PATH)/"NFS_4"/currentCar->assetPath;
-                auto const fallback=std::filesystem::path(m_track->Assets().basePath).parent_path().parent_path()/"audio"/"sfx";
+                auto const carDirectory=std::filesystem::path(CAR_PATH)/"NFS_4"/currentCar->Folder();
+                auto const fallback=std::filesystem::path(RESOURCE_PATH)/"NFS_4/data/audio/sfx";
                 std::vector<std::filesystem::path> racerDirectories;
                 for (auto const &racer : m_racerManager.racers)
-                    racerDirectories.push_back(std::filesystem::path(CAR_PATH)/"NFS_4"/racer->vehicle->assetPath);
+                    racerDirectories.push_back(std::filesystem::path(CAR_PATH)/"NFS_4"/racer->vehicle->Folder());
                 m_engineAudio=std::make_unique<NFS4::EnginePlayback>(carDirectory,fallback,racerDirectories);
                 m_nearbyAudioCandidates.reserve(m_racerManager.racers.size());
                 LOG(INFO)<<"Started car-specific engine audio from "<<carDirectory.string();
@@ -124,7 +125,9 @@ namespace OpenNFS {
                 m_nfs3EngineAudio = std::make_unique<NFS3::EnginePlayback>(bank);
                 for (auto const &racer : m_racerManager.racers) {
                     if (racer == m_playerAgent) continue;
-                    auto nearbyBank = std::filesystem::path(CAR_PATH) / "NFS_3" / racer->vehicle->assetPath / "ocar.bnk";
+                    auto nearbyBank = racer->vehicle->assetData.tag == NFSVersion::NFS_4
+                        ? std::filesystem::path(CAR_PATH) / "NFS_4" / racer->vehicle->Folder() / "ocareng.bnk"
+                        : std::filesystem::path(CAR_PATH) / "NFS_3" / racer->vehicle->assetPath / "ocar.bnk";
                     if (!std::filesystem::is_regular_file(nearbyBank))
                         nearbyBank = std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/genocar.bnk";
                     try { m_nfs3EngineAudio->AddNearby(nearbyBank); }
@@ -138,8 +141,9 @@ namespace OpenNFS {
                 LOG(WARNING) << "NFS3 engine audio unavailable: " << error.what();
             }
         }
-        if (Config::get().audio.effectsVolume > 0 && m_track->Assets().nfsVersion == NFSVersion::NFS_4 && m_physicsManager.GetNFS4RoadScene()) {
+        if (Config::get().audio.effectsVolume > 0 && m_track->Assets().nfsVersion == NFSVersion::NFS_4 && m_track->Assets().nfs4Collision) {
             try {
+                if (!m_physicsManager.GetNFS4RoadScene()) m_ambienceRoads = NFS4::RoadsFromTrack(*m_track->Assets().nfs4Collision);
                 auto scene = NFS4::TrackAudioFromAssets(m_track->Assets());
                 auto const directory = std::filesystem::path(m_track->Assets().basePath).parent_path().parent_path() / "audio" / "sfx";
                 auto const bank = directory / NFS4::TrackSoundBankName(scene.originalTrack, m_track->Assets().conditions.night, m_track->Assets().conditions.weather);
@@ -250,6 +254,16 @@ namespace OpenNFS {
         DriveEngines(m_engineSources, camera, listenerVelocity, std::bit_cast<std::int32_t>(context.tick), context.raceStartTick);
     }
 
+    RaceAudio::EngineSource RaceAudio::SourceOf(Car const &car, glm::vec3 position, glm::vec3 velocity, glm::vec3 forward, int rpm, float throttle) const {
+        int idle = int(car.assetData.physicsData.engineMinimumRpm), redline = int(car.assetData.physicsData.engineRedlineInRpm);
+        if (auto const *simulation = car.GetNFS4Simulation()) {
+            idle = simulation->parameters.handling.vehicle.powertrain.idleRPM;
+            redline = simulation->parameters.handling.vehicle.powertrain.gears.redlineRPM;
+        }
+        return {NFS4::OriginalAudioVector(position), NFS4::OriginalAudioVector(velocity), NFS4::OriginalAudioVector(forward),
+                std::max(rpm, idle), idle, redline, std::uint8_t(std::clamp(throttle, 0.f, 1.f) * 255.f), redline > idle};
+    }
+
     // The player's car is the first.
     void RaceAudio::DriveEngines(std::span<EngineSource const> cars, BaseCamera const &camera, NFS4::AudioVector listenerVelocity,
                                  int tick, int raceStartTick) {
@@ -340,12 +354,8 @@ namespace OpenNFS {
             m_engineSeconds = 0;
             m_engineSources.assign(cars.size(), {});
             for (std::size_t i = 0; i < cars.size() && i < m_racerManager.racers.size() && i < velocities.size(); ++i) {
-                auto const *simulation = m_racerManager.racers[i]->vehicle->GetNFS4Simulation();
-                if (!simulation) continue;
-                auto const &parameters = simulation->parameters.handling.vehicle.powertrain;
-                m_engineSources[i] = {NFS4::OriginalAudioVector(cars[i].position[0]), NFS4::OriginalAudioVector(velocities[i]),
-                                      NFS4::OriginalAudioVector(cars[i].rotation[0] * glm::vec3(0, 0, 1)), cars[i].rpm, parameters.idleRPM,
-                                      parameters.gears.redlineRPM, std::uint8_t(cars[i].throttle * 255.f), true};
+                m_engineSources[i] = SourceOf(*m_racerManager.racers[i]->vehicle, cars[i].position[0], velocities[i],
+                                              cars[i].rotation[0] * glm::vec3(0, 0, 1), cars[i].rpm, cars[i].throttle);
             }
             DriveEngines(m_engineSources, camera, NFS4::OriginalAudioVector(listenerVelocity), 1, 0);
         }
@@ -442,6 +452,19 @@ namespace OpenNFS {
                     distance > .001f ? glm::dot(offset, right) / distance : 0.f);
             }
         }
+        // High Stakes engines of cars on NFS III physics: nothing ticks UpdateEngineAudio then.
+        auto const *player = m_playerAgent->vehicle->GetNFS3Simulation();
+        if (m_engineAudio && player && player->TickCount() / 2 != m_engineTick) {
+            m_engineTick = player->TickCount() / 2;
+            m_engineSources.clear();
+            for (auto const &racer : m_racerManager.racers) {
+                auto const &car = *racer->vehicle;
+                auto const state = ReadRaceTelemetry(car);
+                m_engineSources.push_back(SourceOf(car, car.carBodyModel.position, car.GetWorldVelocity(),
+                                                   car.carBodyModel.orientation * glm::vec3(0, 0, 1), state.rpm, state.throttle));
+            }
+            DriveEngines(m_engineSources, activeCamera, NFS4::OriginalAudioVector(m_playerAgent->vehicle->GetWorldVelocity()), 1, 0);
+        }
         UpdateAmbience(activeCamera, ticks);
     }
     void RaceAudio::UpdateAmbience(BaseCamera const &activeCamera, std::uint64_t ticks) {
@@ -452,7 +475,7 @@ namespace OpenNFS {
             } else {
                 auto const listener = NFS4::ListenerFromView(activeCamera.position, activeCamera.viewMatrix);
                 auto const &position = listener.position;
-                (void)NFS4::QueryRoad(*m_physicsManager.GetNFS4RoadScene(), {position[0], position[1], position[2]}, m_audioRoadContact);
+                (void)NFS4::QueryRoad(m_ambienceRoads ? *m_ambienceRoads : *m_physicsManager.GetNFS4RoadScene(), {position[0], position[1], position[2]}, m_audioRoadContact);
                 NFS4::TrackAmbienceView view{listener.position, listener.right, listener.forward};
                 view.originalTrack = NFS4::OriginalTrackIndex(m_track->Assets().name);
                 m_trackAudio->Update(m_audioRoadContact.block, view, static_cast<std::uint32_t>(ticks));

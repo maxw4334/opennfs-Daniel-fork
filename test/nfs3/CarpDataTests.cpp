@@ -1,3 +1,4 @@
+#include <cmath>
 #include <Shared/CARP/PhysicsData.h>
 #include "NFS3CarpAdapter.h"
 
@@ -44,11 +45,19 @@ int main() {
         if (quirky.powertrain.velocityToRPM[7] != 0 || !(OpenNFS::NFS3::PreparePowertrain(quirky.powertrain).dragCoefficient > 0))
             throw std::runtime_error("Pursuit car gear data mishandled");
         auto incomplete = physics;
-        incomplete.torqueCurve.resize(21);
+        incomplete.torqueCurve.resize(30);
         bool rejected = false;
         try { (void)OpenNFS::NFS3::ParametersFromCarp(incomplete, OpenNFS::NFS3::Transmission::Manual, 0.0005f); }
         catch (std::invalid_argument const &) { rejected = true; }
         if (!rejected) throw std::runtime_error("Truncated torque curve was accepted");
+        // High Stakes files: torque every 500 rpm rather than 256, and half the turning circle.
+        auto stakes = physics;
+        stakes.torqueCurve.clear();
+        for (int i = 0; i < 21; ++i) stakes.torqueCurve.push_back(float(i) * 50.f);
+        auto const converted = OpenNFS::NFS3::ParametersFromCarp(stakes, OpenNFS::NFS3::Transmission::Manual, 0.0005f);
+        for (int i = 0; i < 39; ++i)
+            if (std::abs(converted.powertrain.torque[std::size_t(i)] - float(i) * 25.6f) > .01f) throw std::runtime_error("High Stakes torque curve misread");
+        if (converted.turningCircleRadius != manual.turningCircleRadius * 2.f) throw std::runtime_error("High Stakes turning circle misread");
         if (physics.torqueCurve.size() != 41 || physics.torqueCurve.back() != 140 ||
             physics.velocityToRpmRatioManual.at(2) != 244 || physics.velocityToRpmRatioAutomatic.at(2) != 245 ||
             physics.gearEfficiencyManual.at(6) != 1.1f || physics.brakeIncreasingCurve.at(2) != 16 ||

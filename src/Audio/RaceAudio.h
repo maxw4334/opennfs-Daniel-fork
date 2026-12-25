@@ -60,6 +60,7 @@ namespace OpenNFS {
             std::uint8_t throttle{};
             bool present{};
         };
+        [[nodiscard]] EngineSource SourceOf(Car const &car, glm::vec3 position, glm::vec3 velocity, glm::vec3 forward, int rpm, float throttle) const;
         void DriveEngines(std::span<EngineSource const> cars, BaseCamera const &camera, NFS4::AudioVector listenerVelocity,
                           int tick, int raceStartTick);
         void UpdateAmbience(BaseCamera const &camera, std::uint64_t ticks);
@@ -93,5 +94,7 @@ namespace OpenNFS {
         std::unique_ptr<NFS4::EnginePlayback> m_engineAudio;
         std::unique_ptr<NFS4::TrackPlayback> m_trackAudio;
         NFS4::RoadContact m_audioRoadContact;
+        std::optional<NFS4::RoadScene> m_ambienceRoads; // when the race itself drives on NFS III roads
+        std::uint64_t m_engineTick{};
     };
 }

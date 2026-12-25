@@ -35,7 +35,17 @@ namespace OpenNFS::NFS3 {
             std::copy(source.begin(), source.end(), destination.begin());
         };
         auto &p = result.powertrain;
-        copy(data.torqueCurve, p.torque);
+        // High Stakes writes the same fields with torque at every 500 rpm instead of 256, and the turning circle's radius
+        // where NFS III has its diameter (6.27 against 12.55 for the same Diablo).
+        bool const highStakes = data.torqueCurve.size() == 21;
+        if (highStakes) {
+            ++table;
+            for (std::size_t i = 0; i < p.torque.size(); ++i) {
+                float const at = float(i) * 256.f / 500.f;
+                auto const below = std::min(std::size_t(at), data.torqueCurve.size() - 1), above = std::min(below + 1, data.torqueCurve.size() - 1);
+                p.torque[i] = data.torqueCurve[below] + (data.torqueCurve[above] - data.torqueCurve[below]) * (at - float(below));
+            }
+        } else copy(data.torqueCurve, p.torque);
         bool const automatic = transmission == Transmission::Automatic;
         result.automatic = automatic;
         auto const gears = automatic ? data.numberOfGearsAutomatic : data.numberOfGearsManual;
@@ -64,7 +74,7 @@ namespace OpenNFS::NFS3 {
         result.minimumSteeringAcceleration = data.minimumSteeringAcceleration;
         result.downforceMultiplier = data.aerodynamicDownforceMultiplier;
         result.loadTransferFactor = data.gTransferFactor;
-        result.turningCircleRadius = data.turningCircleRadius;
+        result.turningCircleRadius = data.turningCircleRadius * (highStakes ? 2.f : 1.f);
         result.abs = data.usesAntilockBrakeSystem;
         if (!std::isfinite(inverseYawInertia) || inverseYawInertia <= 0 ||
             !std::isfinite(result.lateralGripMultiplier) || result.lateralGripMultiplier <= 0) {

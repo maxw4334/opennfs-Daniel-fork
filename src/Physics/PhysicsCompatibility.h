@@ -16,15 +16,16 @@ namespace OpenNFS {
     }
     inline PhysicsCompatibility CheckPhysicsCompatibility(PhysicsModel model, NFSVersion car, NFSVersion track) {
         if (model == PhysicsModel::BULLET) return {true, ""};
-        auto const expected = model == PhysicsModel::NFS3_PC ? NFSVersion::NFS_3 : NFSVersion::NFS_4;
-        bool const carMatches = car == expected ||
-            (model == PhysicsModel::NFS3_PC && car == NFSVersion::NFS_3_PS1 && NFS3HandlingInstalled());
+        // NFS III physics reads High Stakes cars (the same CARP fields) and High Stakes roads as well, so any car of either
+        // game drives on any of their tracks. High Stakes' own physics needs both from High Stakes.
+        bool const nfs3 = model == PhysicsModel::NFS3_PC;
+        bool const carMatches = car == NFSVersion::NFS_4 || (nfs3 && (car == NFSVersion::NFS_3 || (car == NFSVersion::NFS_3_PS1 && NFS3HandlingInstalled())));
         if (!carMatches)
             return {false, car == NFSVersion::NFS_3_PS1 ? "PS1 NFS3 cars need PC NFS3 installed for original handling"
-                                                        : "Original physics requires a car from the matching game"};
+                                                        : "Original physics requires an NFS III or High Stakes car"};
         // PS1 NFS3 tracks carry the same virtual road the NFS3 physics drives on.
-        bool const trackMatches = track == expected || (model == PhysicsModel::NFS3_PC && track == NFSVersion::NFS_3_PS1);
-        if (!trackMatches) return {false, "Original physics requires a track from the matching game"};
+        bool const trackMatches = track == NFSVersion::NFS_4 || (nfs3 && (track == NFSVersion::NFS_3 || track == NFSVersion::NFS_3_PS1));
+        if (!trackMatches) return {false, "Original physics requires an NFS III or High Stakes track"};
         return {true, ""};
     }
 }

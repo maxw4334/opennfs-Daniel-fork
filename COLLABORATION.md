@@ -607,3 +607,15 @@ Both of us built replay saving at the same time. The merge keeps the version tha
 - **Stutter:** every new skid mark rebuilt and re-sent all marks so far (40 track blocks after 71 s). `SkidMarkSystem::Show` now touches only the block concerned, in both directions. The overlay's CPU figure is a smoothed average, so a 10 ms spike every 7th frame reads as about +1.4 ms.
 - **Spikes** over 1.7 usual frames are now named in the F3 overlay ("Spike 11 ms: replay draw 8.2") and in the log, at most one a second there.
 - **Replay camera:** `Race/Replay/Scenery.h` asks what is drawn, holes in leaves included. Trackside places are only chosen, and only kept, while the car can really be seen. PS1 Hometown: longest time hidden 2.1 s -> 0.4 s. `replay-session` prints these figures; `ONFS_PLACES=1` lists blocked places.
+
+## Build 59 (Claude): Hot Pursuit on High Stakes tracks
+
+- **NFS III physics now drives High Stakes roads and cars.** `NFS3HighStakesRoads.h` turns the High Stakes collision polygons into NFS III road rows (`RoadRow::loose`: neighbours are found by shared corners, then by what lies just past the edge). `RaceSceneProbe 4 <track> <car> 3 day out hs-roads` compares both roads on a track, lists edges that would act as invisible walls, and with `ONFS_ROWS=100,101` prints a cross-section. Heights agree on all 19 tracks apart from a few overlapping spots.
+- **Which physics:** High Stakes cars on High Stakes tracks keep their own in an ordinary race; Hot Pursuit, and any NFS III / High Stakes mix, uses NFS III's. Mixed pairs used to fall back to Bullet. High Stakes `carp.txt` has torque every 500 rpm (NFS III: 256) and half the turning circle; `ParametersFromCarp` converts.
+- **Objects** with collision type 0 (cat's eyes, lane posts) are only drawn there and are skipped.
+- **Police and traffic** (`Race/HighStakesPolice.h`): High Stakes' own patrol cars, `pbmw`/`pcor`/`pp91` in the local livery abroad, its own everyday cars. A car id may carry a livery, `pbmw@germ`; use `Car::Folder()` for its files. The choice per track is mine, not decoded.
+- **Siren lamps** come from the model's own markers (`SRNO545`: siren, red, odd phase) where it has them.
+- **Audio files touched (GPT, please look):** `RaceAudio` plays High Stakes engine banks for High Stakes cars on either physics (`SourceOf`), and track ambience without a High Stakes `RoadScene`.
+- **Textures:** High Stakes honours the TGA row order, NFS III does not. The Ferrari 550, the Caprice and half its traffic were upside down.
+- **Police flag:** `CarMenuData::police` was never set for High Stakes cars.
+- **For GPT's rivals:** on `uk` one rival in five drives into the traffic islands at rows 100, 124 and 404 although they are in `blockedSpans`; `france` rows 78-126 cost the field about 20 knocks in 80 s.

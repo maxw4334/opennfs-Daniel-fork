@@ -132,7 +132,21 @@ namespace OpenNFS {
                 glm::mat4 const &model = car->carBodyModel.ModelMatrix;
                 float const pulse = std::fmod(clock * 8.f, 1.f) < .65f ? 1.f : .25f;
                 glm::vec3 const red{1.f, .08f, .05f}, blue{.1f, .25f, 1.f};
-                for (int side = -1; side <= 1; side += 2) {
+                // High Stakes marks every siren lamp in the model: S, colour, then E or O for the half it flashes in.
+                bool marked = false;
+                if (car->assetData.tag == NFSVersion::NFS_4)
+                    for (std::size_t i = 0; i < car->assetData.metadata.dummies.size(); ++i) {
+                        auto const &dummy = car->assetData.metadata.dummies[i];
+                        if (dummy.name.size() < 4 || dummy.name[0] != 'S' || std::string_view("RBWY").find(dummy.name[1]) == std::string_view::npos) continue;
+                        marked = true;
+                        bool const even = dummy.name[3] == 'E' || (dummy.name[3] == 'N' && dummy.position.x < 0);
+                        if (even != phase) continue;
+                        glm::vec3 const world = glm::vec3(model * glm::vec4(dummy.position + glm::vec3(0, .05f, 0), 1.f));
+                        auto const tint = dummy.name[1] == 'R' ? red : dummy.name[1] == 'B' ? blue : dummy.name[1] == 'Y' ? glm::vec3(1, .7f, .1f) : glm::vec3(1);
+                        m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, world, tint * pulse * .4f, .7f, fog);
+                        m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, world, tint * pulse * 1.6f, .24f, fog);
+                    }
+                for (int side = -1; side <= 1 && !marked; side += 2) {
                     glm::vec3 const world = glm::vec3(model * glm::vec4(spread * side, roof, back, 1.f));
                     bool const lit = (side < 0) == phase;
                     if (!lit) continue;

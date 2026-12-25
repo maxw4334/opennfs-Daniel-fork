@@ -18,7 +18,7 @@ namespace OpenNFS {
                 bool found = relative(member.car);
                 if (found) switch (NFSVersion(member.game)) {
                 case NFSVersion::NFS_3: found = there(root / "NFS_3/gamedata/carmodel" / member.car / "car.viv"); break;
-                case NFSVersion::NFS_4: found = there(root / "NFS_4/data/cars" / member.car / "car.viv"); break;
+                case NFSVersion::NFS_4: found = there(root / "NFS_4/data/cars" / member.car.substr(0, member.car.find('@')) / "car.viv"); break;
                 case NFSVersion::NFS_3_PS1: found = there(root / "NFS_3_PS1" / (member.car + ".geo")); break;
                 default: break;
                 }

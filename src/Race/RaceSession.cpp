@@ -160,7 +160,7 @@ namespace OpenNFS {
         }
         try {
             m_siren = std::make_unique<SirenPlayback>();
-            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1) {
+            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1 || m_track->Assets().nfsVersion == NFSVersion::NFS_4) {
                 auto const colour=m_playerAgent->vehicle->vehicleState.colour;
                 m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().tag,
                                     m_playerAgent->vehicle->assetPath, NFS3::PaintCode(colour.r,colour.g,colour.b),
@@ -280,7 +280,7 @@ namespace OpenNFS {
                 float const distance = glm::length(offset);
                 if (distance > .001f) pan = glm::dot(offset, right) / distance;
             }
-            if (racing && (m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1)) {
+            if (racing) {
                 int nearest = -1;
                 float range = std::numeric_limits<float>::max();
                 unsigned pursuing = 0, visible = 0;
@@ -890,7 +890,7 @@ namespace OpenNFS {
                 activeCamera.position = eye;
                 activeCamera.viewMatrix = glm::lookAt(eye, focus, glm::vec3(0, 1, 0));
             }
-            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
+            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4) {
                 // Against a bank or fence the view shortens, but never into the car itself: it climbs instead.
                 constexpr float Closest = 4.5f;
                 glm::vec3 best = eye;

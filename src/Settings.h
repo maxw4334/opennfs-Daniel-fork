@@ -44,6 +44,8 @@ namespace OpenNFS {
             if (!preferOriginalPhysics) return;
             for (auto model : {PhysicsModel::NFS3_PC, PhysicsModel::NFS4_PC})
                 if (CheckPhysicsCompatibility(model, car, track).supported) physicsModel = model;
+            // Police drive with NFS III physics, and everybody in a race has to share one.
+            if (hotPursuit && physicsModel == PhysicsModel::NFS4_PC) physicsModel = PhysicsModel::NFS3_PC;
         }
     };
     struct UserSettings {

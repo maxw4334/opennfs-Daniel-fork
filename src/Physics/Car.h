@@ -161,6 +161,8 @@ namespace OpenNFS {
 
         LibOpenNFS::Car assetData;
         std::string assetPath;
+        // Where its files are: "pbmw@germ" is pbmw in its German paint.
+        [[nodiscard]] std::string Folder() const { return assetPath.substr(0, assetPath.find('@')); }
 
         // Car configuration data
         VehicleState vehicleState{};

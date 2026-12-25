@@ -35,8 +35,14 @@ namespace OpenNFS {
             return car;
         }
         case NFSVersion::NFS_4:
-            carBasePath << NFS_4_CAR_PATH << carName;
-            return LibOpenNFS::NFS4::Loader::LoadCar(carBasePath.str(), carOutPath.str(), nfsVersion);
+            {
+                auto const folder = carName.substr(0, carName.find('@')); // after it: which paint
+                carBasePath << NFS_4_CAR_PATH << folder;
+                auto const out = std::string(CAR_PATH) + "NFS_4/" + folder;
+                auto car = LibOpenNFS::NFS4::Loader::LoadCar(carBasePath.str(), out, nfsVersion);
+                car.metadata.nfs3ModelHalfSize = car.metadata.nfs4ModelHalfSize; // for races with NFS III physics
+                return car;
+            }
         /*case NFS_4_PS1:
             carPath << "/" << carName << ".VIV";
             return NFS4PS1::LoadCar(carPath.str());
