@@ -37,6 +37,10 @@ static float pace(float skill, float radius) {
 }
 
 int main() {
+    // Projecting zero onto either inner edge (-1 or 1) still hits the island.
+    std::vector<glm::vec2> islands{{-1,4},{6,7},{-4,1},{7,8}};
+    MergeBlockedSpans(islands);
+    if (islands.size() != 2 || islands[0] != glm::vec2(-4,4) || islands[1] != glm::vec2(6,8)) return 1;
     for (float radius : {40.f, 80.f, 150.f}) {
         float easy = pace(.3f,radius), normal = pace(.65f,radius), hard = pace(1.f,radius);
         std::printf("%.0f m: %.1f %.1f %.1f km/h\n", radius, easy, normal, hard);

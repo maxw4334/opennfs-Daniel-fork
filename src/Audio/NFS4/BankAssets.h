@@ -32,7 +32,12 @@ namespace OpenNFS::NFS4 {
                                                      SoundBank bank, bool splitScreen = false) {
         auto const names = CarSoundBankNames(bank, splitScreen);
         auto const archived = carDirectory / names.archiveFile;
-        return std::filesystem::is_regular_file(archived) ? archived : sfxDirectory / names.fallbackFile;
+        if (std::filesystem::is_regular_file(archived)) return archived;
+        if (bank == SoundBank::OtherCars) {
+            auto const nfs3 = carDirectory / "ocar.bnk";
+            if (std::filesystem::is_regular_file(nfs3)) return nfs3;
+        }
+        return sfxDirectory / names.fallbackFile;
     }
 
     // 0x0042b920, track-number table at 0x005aed20. These are original game

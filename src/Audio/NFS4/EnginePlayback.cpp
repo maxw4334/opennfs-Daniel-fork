@@ -9,6 +9,7 @@
 #include "NearbyVoice.h"
 #include "VoiceDispatch.h"
 #include <atomic>
+#include <cstdio>
 
 namespace OpenNFS::NFS4 {
     struct EnginePlayback::Playback final : AudioSource {
@@ -53,8 +54,21 @@ namespace OpenNFS::NFS4 {
             // Nearby rank can change without file access on the audio thread.
             auto const directories = racers.empty() ? std::vector{car} : racers;
             for (auto const &directory : directories) {
-                LibOpenNFS::Shared::EaSoundBank opponents(ResolveCarSoundBank(directory, fallback, SoundBank::OtherCars));
-                opponentSamples.push_back(std::make_shared<BankSample const>(BankSample::Load(opponents, 0)));
+                // A missing or incompatible nearby bank must never silence the player
+                // or shift subsequent racers onto the wrong sample.
+                auto load = [](std::filesystem::path const &path) -> std::shared_ptr<BankSample const> {
+                    try {
+                        LibOpenNFS::Shared::EaSoundBank bank(path);
+                        return std::make_shared<BankSample const>(BankSample::Load(bank, 0));
+                    } catch (std::exception const &) {
+                        std::fprintf(stderr, "Cannot load nearby engine: %s\n", path.string().c_str());
+                        return {};
+                    }
+                };
+                auto const bankPath = ResolveCarSoundBank(directory, fallback, SoundBank::OtherCars);
+                auto sample = load(bankPath);
+                if (!sample && bankPath != fallback / "genocar.bnk") sample = load(fallback / "genocar.bnk");
+                opponentSamples.push_back(std::move(sample));
             }
             output = std::make_unique<AudioOutput>(*this, OutputRate);
         }
@@ -73,7 +87,7 @@ namespace OpenNFS::NFS4 {
                 if (frame[i].running && (!active[i].running || frame[i].carIndex != active[i].carIndex) && sample) {
                     voices[i].Start(*sample, frame[i]);
                 }
-                if (!frame[i].running)
+                if (!frame[i].running || !sample)
                     voices[i].Stop();
                 voices[i].SetControls(frame[i]);
             }

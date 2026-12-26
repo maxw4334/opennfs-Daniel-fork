@@ -14,6 +14,20 @@
 #include <vector>
 
 namespace OpenNFS {
+    // Adjacent road polygons overlap once widened for car clearance. Otherwise
+    // projecting out of one polygon can put the driver straight back into another.
+    inline void MergeBlockedSpans(std::vector<glm::vec2> &spans) {
+        if (spans.size() < 2) return;
+        std::sort(spans.begin(), spans.end(), [](auto a, auto b) { return a.x < b.x; });
+        std::size_t last = 0;
+        for (std::size_t i = 1; i < spans.size(); ++i) {
+            if (spans[i].x <= spans[last].y)
+                spans[last].y = std::max(spans[last].y, spans[i].y);
+            else spans[++last] = spans[i];
+        }
+        spans.resize(last + 1);
+    }
+
     enum class RacerState {
         TRACK_FOLLOWING,
         STUCK_REVERSING,
@@ -702,14 +716,15 @@ namespace OpenNFS {
                     blocked[i].emplace_back(lateral - clear, lateral + clear);
                 }
             }
+            for (auto &spans : blocked) MergeBlockedSpans(spans);
             auto avoid = [&](std::size_t i, float value) {
-                for (int pass = 0; pass < 3; ++pass) // merged hazards can push into each other
-                    for (auto const &span : blocked[i]) {
-                        if (value <= span.x || value >= span.y) continue;
-                        bool const leftFits = span.x >= low[i], rightFits = span.y <= high[i];
-                        if (leftFits && (!rightFits || value - span.x < span.y - value)) value = span.x;
-                        else if (rightFits) value = span.y;
-                    }
+                for (auto const &span : blocked[i]) {
+                    if (value <= span.x || value >= span.y) continue;
+                    bool const leftFits = span.x >= low[i], rightFits = span.y <= high[i];
+                    if (leftFits && (!rightFits || value - span.x < span.y - value)) return span.x;
+                    if (rightFits) return span.y;
+                    break; // no free route inside this row's safe limits
+                }
                 return value;
             };
             // A point-to-point road must not be smoothed across its two ends.

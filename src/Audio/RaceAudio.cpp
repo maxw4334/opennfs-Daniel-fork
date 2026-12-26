@@ -80,8 +80,11 @@ namespace OpenNFS {
                 auto const carDirectory=std::filesystem::path(CAR_PATH)/"NFS_4"/currentCar->Folder();
                 auto const fallback=std::filesystem::path(RESOURCE_PATH)/"NFS_4/data/audio/sfx";
                 std::vector<std::filesystem::path> racerDirectories;
-                for (auto const &racer : m_racerManager.racers)
-                    racerDirectories.push_back(std::filesystem::path(CAR_PATH)/"NFS_4"/racer->vehicle->Folder());
+                for (auto const &racer : m_racerManager.racers) {
+                    auto const &car = *racer->vehicle;
+                    auto const root = car.assetData.tag == NFSVersion::NFS_3 ? "NFS_3" : "NFS_4";
+                    racerDirectories.push_back(std::filesystem::path(CAR_PATH) / root / car.Folder());
+                }
                 m_engineAudio=std::make_unique<NFS4::EnginePlayback>(carDirectory,fallback,racerDirectories);
                 m_nearbyAudioCandidates.reserve(m_racerManager.racers.size());
                 LOG(INFO)<<"Started car-specific engine audio from "<<carDirectory.string();
