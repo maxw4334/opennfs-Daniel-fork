@@ -242,7 +242,7 @@ namespace OpenNFS {
             for (std::size_t j = first; j < patrolEnd; ++j)
                 if (j != i && orders.target[j - first] == target &&
                     glm::distance(cops[j - first], cars[std::size_t(target)].position) < mine) ++rank;
-            role[i - first] = target == 0 ? rank : -1;
+            role[i - first] = rank;
         }
         m_policeTargets = orders.target;
         m_nearestChaser = -1;
@@ -891,27 +891,14 @@ namespace OpenNFS {
                 activeCamera.viewMatrix = glm::lookAt(eye, focus, glm::vec3(0, 1, 0));
             }
             if (m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4) {
-                // Against a bank or fence the view shortens, but never into the car itself: it climbs instead.
-                constexpr float Closest = 4.5f;
-                glm::vec3 best = eye;
-                float longest = -1.f;
-                for (float const lift : {0.f, 1.5f, 3.f, 5.f, 8.f}) {
-                    glm::vec3 const wanted = eye + glm::vec3(0, lift, 0);
-                    btVector3 const from(focus.x, focus.y, focus.z), to(wanted.x, wanted.y, wanted.z);
-                    btCollisionWorld::ClosestRayResultCallback wall(from, to);
-                    wall.m_collisionFilterGroup = COL_RAY;
-                    wall.m_collisionFilterMask = COL_TRACK;
-                    m_physicsManager.GetDynamicsWorld()->rayTest(from, to, wall);
-                    glm::vec3 const seen = wall.hasHit() ? ClearChaseView(focus, wanted, float(wall.m_closestHitFraction)) : wanted;
-                    if (float const range = glm::distance(seen, focus); range > longest) { longest = range; best = seen; }
-                    if (longest >= std::min(Closest, glm::distance(eye, focus))) break;
-                }
+                auto const best = m_clearance.Follow(focus, eye, deltaTime, m_inputManager.lookBehind,
+                    [this](glm::vec3 a, glm::vec3 b) { return _Sight(a,b); });
                 if (best != eye) {
                     activeCamera.position = best;
                     activeCamera.viewMatrix = glm::lookAt(best, focus, glm::vec3(0, 1, 0));
                 }
             }
-        }
+        } else if (!m_paused) m_clearance = {};
         if (!m_paused) _Record(deltaTime);
         if (m_cameras.FinishComplete()) m_finished = true;
 

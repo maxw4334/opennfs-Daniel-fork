@@ -537,7 +537,7 @@ namespace OpenNFS {
                         // the car in; both lead the target by a fraction of a second.
                         // Coordinated roles from the race director: the nearest cop (0) goes for a rear
                         // corner (PIT), the second (1) runs past to block the nose, others (2+) take the
-                        // opposite flank; police only tail rivals (-1).
+                        // opposite flank. A negative role requests tailing only.
                         glm::vec3 const lead = *view.chaseTarget + targetVelocity * .25f;
                         float const sideSign = view.driverId % 2 ? 1.f : -1.f;
                         glm::vec3 aim = lead;

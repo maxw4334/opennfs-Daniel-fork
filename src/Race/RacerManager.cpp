@@ -1,3 +1,4 @@
+#include "PatrolGrid.h"
 #include "HighStakesPolice.h"
 #include "RacerManager.h"
 #include "PcTrackId.h"
@@ -274,8 +275,8 @@ namespace OpenNFS {
         if (road.size() < 50) return;
         // Patrols about every 900 m of lap (at least 4), alternating direction of travel. The original game's own
         // placement data is not decoded yet; this approximates its density.
-        double length = 0;
-        for (std::size_t r = 0; r < road.size(); ++r) length += glm::distance(road[r].position, road[(r + 1) % road.size()].position);
+        PatrolGrid placement(road);
+        double const length = placement.distance.back();
         unsigned const kPatrols = std::clamp(unsigned(length / 900.0), 4u, 12u);
         // Plus three that dispatch prefers for roadblocks; in between they patrol like the rest.
         constexpr unsigned kRoadblockUnits = 3; // the plan uses only as many as fit the road without touching
@@ -304,8 +305,9 @@ namespace OpenNFS {
             auto cop = std::make_shared<RacerAgent>(RacerData{"Police", car->assetData.id}, car, m_currentTrack, uint32_t(racers.size()));
             bool const reverse = !roadblock && i % 2 == 1; // every other patrol drives against the race
             physicsManager.RegisterVehicle(cop->vehicle);
-            unsigned const row = roadblock ? unsigned(road.size() * (2 * (i - kPatrols) + 1) / (2 * kRoadblockUnits) + road.size() / 20) % road.size()
-                                           : unsigned((road.size() * (2 * i + 1)) / (2 * kPatrols) + road.size() / 20) % road.size();
+            // Interleave reserve units with patrols, as they also cruise between roadblocks.
+            unsigned const slot = roadblock ? 2 * (i - kPatrols) + 1 : i + std::min(i, kRoadblockUnits);
+            unsigned const row = placement.Pick(road, slot, kPatrols + kRoadblockUnits);
             auto const &point = road[row];
             glm::vec3 right{point.right.x, 0, point.right.z};
             right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
@@ -322,7 +324,8 @@ namespace OpenNFS {
             // Empire City: one started with its nose against a pillar, every race. Move such a car along to an open place.
             if (auto const *simulation = cop->vehicle->GetNFS3Simulation(); simulation && simulation->Roads().size() == road.size() &&
                 !ClearForCar(simulation->Roads(), row, position, heading, 20.f))
-                if (auto const spot = FindRespawn(road, simulation->Roads(), row, 0.f, {}, !reverse)) {
+                if (auto const spot = FindRespawn(road, simulation->Roads(), row, 0.f, {}, !reverse);
+                    spot && placement.Clear(spot->row, spot->position)) {
                     auto const &there = road[spot->row];
                     glm::vec3 const way = reverse ? -there.forward : there.forward;
                     cop->PlaceOnRoad(spot->position, glm::quat{glm::conjugate(glm::toQuat(glm::lookAt(spot->position, spot->position - way, there.normal)))}, spot->row);
@@ -339,7 +342,7 @@ namespace OpenNFS {
                 PoliceScript::Trap const *best{};
                 unsigned nearest = unsigned(road.size()) / (kPatrols + 1);
                 for (auto const &trap : policeScript->traps) {
-                    if (trap.row >= road.size() || !trap.direction || trap.row < 40) continue; // side-on ones cannot pull out here yet
+                    if (trap.row >= road.size() || !trap.direction || !placement.Clear(trap.row, trap.position)) continue; // side-on ones cannot pull out here yet
                     unsigned const apart = trap.row > row ? trap.row - row : row - trap.row;
                     if (apart >= nearest || glm::distance(trap.position, glm::vec3(road[trap.row].position)) > 26.f) continue;
                     if (std::ranges::any_of(trapRows, [&](unsigned other) { return std::max(other, trap.row) - std::min(other, trap.row) < 30; })) continue;

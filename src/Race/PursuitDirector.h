@@ -19,7 +19,6 @@ namespace OpenNFS {
         static constexpr float kBustSpeed = 34.f * PoliceStrength * .8f; // km/h: under ~13 mph beside a cop counts as pulled over
         static constexpr float kBustSeconds = 3.6f / PoliceStrength; // time to recover from one hit: at 2.6 s each hit was a ticket
         static constexpr float kRivalBustSeconds = 4.f;  // rivals are worth less of the police's time
-        static constexpr float kRivalWakeRange = 120.f;
         // The ticketed racer is left alone this long. The units that stopped it stand there writing the ticket for
         // exactly as long, so none of them ever cruises past a driver who counts again.
         static constexpr float kCooldownSeconds = 18.f, kRivalCooldownSeconds = 8.f;
@@ -61,10 +60,6 @@ namespace OpenNFS {
                 if (c < busy.size() && busy[c]) { cop.target = -1; cop.writing = 0.f; continue; }
                 if (cop.target >= 0 && !available(std::size_t(cop.target))) cop.target = -1;
                 auto willing = [&](std::size_t r) { return available(r) && !(cop.rest > 0 && cop.spared == int(r) && glm::distance(racers[r].position, cops[c]) > kPressRange); };
-                bool const playerNear = willing(0) && glm::distance(racers[0].position, cops[c]) < kWakeRange;
-                // Let the normal acquisition path reset the post and both timers
-                // before the old rival's pursuit budget can force a rest.
-                if (cop.target > 0 && playerNear) cop.target = -1;
                 if (cop.target >= 0) {
                     cop.chased += seconds;
                     // Right behind a racer it keeps going, however long it has been.
@@ -76,16 +71,28 @@ namespace OpenNFS {
                         cop.rest = kRestSeconds;
                     }
                 }
-                // The player comes first: a cop takes a rival only with the player out of range.
+                // Same detection and priority for every racer. Prefer fast, nearby
+                // suspects and spread a group of officers across a passing pack.
                 int nearest = -1;
-                if (playerNear) nearest = 0;
-                float best = kRivalWakeRange;
-                for (std::size_t r = 1; nearest < 0 && r < racers.size(); ++r) {
+                float best = 1e9f;
+                for (std::size_t r = 0; r < std::min(racers.size(), m_racers.size()); ++r) {
+                    if (!willing(r)) continue;
                     float const d = glm::distance(racers[r].position, cops[c]);
-                    if (willing(r) && d < best) { best = d; }
+                    if (d > kWakeRange) continue;
+                    unsigned assigned = 0;
+                    for (std::size_t k = 0; k < std::min(m_cops.size(), cops.size()); ++k)
+                        if (k != c && m_cops[k].target == int(r) && !(k < busy.size() && busy[k])) ++assigned;
+                    float const score = d + 55.f * assigned - .25f * std::clamp(racers[r].kmh, 0.f, 240.f);
+                    if (score < best) { best = score; nearest = int(r); }
                 }
-                for (std::size_t r = 1; nearest < 0 && r < racers.size(); ++r)
-                    if (willing(r) && glm::distance(racers[r].position, cops[c]) <= best) { nearest = int(r); break; }
+                // Don't abandon a close stop. A speeder passing a straggling
+                // chase can take its place without waiting for the loss timer.
+                if (cop.target >= 0 && nearest >= 0 && nearest != cop.target && cop.chased >= 1.f &&
+                    racers[nearest].kmh >= 65.f && glm::distance(racers[nearest].position, cops[c]) < 40.f &&
+                    glm::distance(racers[cop.target].position, cops[c]) > 100.f) {
+                    if (cop.target == 0) orders.message = "The police broke off the chase";
+                    cop.target = -1;
+                }
                 if (cop.target < 0 && nearest >= 0) {
                     // Each chase is measured from where it starts. Patrols cruise, so a post fixed at spawn was soon
                     // over 1.5 km away: those cops woke, broke off at once and rested, over and over, and looked

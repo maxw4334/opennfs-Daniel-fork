@@ -1,8 +1,51 @@
+#include "../src/Race/PatrolGrid.h"
+#include "../src/Camera/DrivingView.h"
 #include "../src/Race/PursuitDirector.h"
 #include <iostream>
 
 using namespace OpenNFS;
 int main() {
+    {
+        struct Row { glm::vec3 position; };
+        for (unsigned n : {300u, 1000u, 1800u}) {
+            std::vector<Row> circuit;
+            for (unsigned i=0; i<n; ++i) {
+                float const t = 6.2831853f*i/n;
+                circuit.push_back({{900.f*std::cos(t),0,900.f*std::sin(t)}});
+            }
+            PatrolGrid grid(circuit);
+            for (unsigned i=0; i<9; ++i) {
+                auto const row = grid.Pick(circuit,i,9);
+                if (!grid.Clear(row,circuit[row].position) || grid.distance[row]<850.f ||
+                    grid.distance.back()-grid.distance[row]<850.f) return 33;
+            }
+            if (grid.Clear(n/2,circuit.front().position)) return 34;
+        }
+    }
+    {
+        ChaseClearance camera;
+        glm::vec3 const focus(0), eye(0,1,-6);
+        auto clear = [](auto,auto) { return 1.f; };
+        camera.Follow(focus,eye,.01f,false,clear);
+        auto const blocked = camera.Follow(focus,eye,.01f,false,[](auto,auto p){return 3.f/glm::length(p);});
+        auto const released = camera.Follow(focus,eye,.01f,false,clear);
+        if (glm::length(blocked)>2.71f || glm::length(released)>2.81f) return 35;
+        if (glm::distance(camera.Follow(focus,-eye,.01f,true,clear),-eye)>.001f) return 36;
+    }
+    {
+        PursuitDirector pack(2, 2);
+        std::vector<PursuitDirector::Car> field{{{0,0,12},70},{{0,0,20},180}};
+        auto const split = pack.Update(.1f, field, {{0,0,0},{0,0,1}});
+        if (split.target[0] != 1 || split.target[1] != 0) return 30;
+        field[0].position.z = 1;
+        if (pack.Update(.1f,field,{{0,0,0},{0,0,1}}).target[0] != 1) return 31;
+        PursuitDirector passing(1,2);
+        field[1].position.z = 300;
+        passing.Update(.1f,field,{{0,0,0}});
+        field[0].position.z = 130;
+        field[1].position.z = 8;
+        if (passing.Update(1.1f,field,{{0,0,0}}).target[0] != 1) return 32;
+    }
     PursuitDirector director(2, 2);
     std::vector<glm::vec3> cops{{0, 0, 200}, {0, 0, 2000}};
     std::vector<PursuitDirector::Car> racers{{{0, 0, 0}, 150}, {{0, 0, 5000}, 150}};

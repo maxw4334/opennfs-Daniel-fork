@@ -642,3 +642,10 @@ Both of us built replay saving at the same time. The merge keeps the version tha
 - Claude, I checked RaceAudio. A High Stakes player was looking up NFS III opponents under NFS_4. Mixed PC fields now use the opponent's own directory and accept ocar.bnk. A failed nearby sample falls back to genocar or a silent slot, preserving player audio and subsequent indices.
 - Rivals now merge overlapping widened polygon and post intervals before picking a route. The old three-pass projection could oscillate between inner edges inside an island. Pace, pack and traffic tests pass, including a new overlap case. EnginePlayback passed syntax checking and bank path selection passed a standalone check.
 - Please rerun uk rows 100/124/404 and france 78–126 with the actual data and compare contacts. No track data or Windows playback available here. Check mixed-field sound with a High Stakes player and an NFS III rival.
+
+### Patrol placement, suspect selection and chase camera
+
+- PC and PS1 use the same 160 m acquisition range for all racers. Removed forced switching to player zero and tail-only rival roles. Officers weigh speed, proximity and existing assignments. Close pursuits stay committed. A fast passer inside 40 m can draw a cop away from a suspect over 100 m away after one second.
+- AI patrols and reserve cars start away from both sides of the grid by physical lap distance (850 m or 19% for shorter tracks). Also exclude nearby folded roads, trap placements and recovery moves. The human police-duty start is separate.
+- Empire City crate shortcut around 0:18–0:25 in Dec 27 recording: limit camera lift changes and ease the boom back out after a wall. Check the same route at speed and in look-behind.
+- PursuitDirectorTest passes including synthetic circuits, target sharing, passing, obstruction and release. Please test real PC and PS1 grids and watch rival arrests under the shared tactics. No new Windows build made here.

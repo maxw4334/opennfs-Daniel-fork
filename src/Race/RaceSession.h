@@ -127,6 +127,7 @@ namespace OpenNFS {
         std::shared_ptr<Track> m_track;
         std::shared_ptr<PlayerAgent> m_playerAgent;
         RaceCameras m_cameras;
+        ChaseClearance m_clearance;
 
         PhysicsManager m_physicsManager;
         Renderer m_renderer;
