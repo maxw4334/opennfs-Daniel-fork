@@ -368,11 +368,22 @@ namespace LibOpenNFS::NFS4 {
 
         Shared::FshArchive effects;
         auto const effectsPath = std::filesystem::path(track.texturePath).parent_path().parent_path().parent_path() / "gameart/sfx.fsh";
-        if (!effects.Load(effectsPath.string()))
-            throw std::runtime_error("Could not load High Stakes lane textures: " + effectsPath.string());
+        // Without the shared art (single track folders) use NFS III's, which has the same lines; failing that, plain ones.
+        auto const hotPursuit = effectsPath.parent_path().parent_path().parent_path().parent_path() / "NFS_3/gamedata/render/pc/sfx.fsh";
+        bool const painted = effects.Load(effectsPath.string()) || effects.Load(hotPursuit.string());
+        if (!painted) LogInfo("No lane textures, painting plain ones");
         for (uint32_t lane = 0; lane < LANE_TEXTURE_COUNT; ++lane) {
-            auto const *texture = effects.GetTexture("lin" + std::to_string(lane));
-            if (!texture) throw std::runtime_error("Missing High Stakes lane texture lin" + std::to_string(lane));
+            auto const *texture = painted ? effects.GetTexture("lin" + std::to_string(lane)) : nullptr;
+            if (!texture) {
+                constexpr uint32_t Side = 16;
+                std::vector<uint8_t> line(Side * Side * 4, 215);
+                for (uint32_t i = 0; i < Side * Side; ++i)
+                    if (auto const across = i % Side; across == 0 || across == Side - 1) line[i * 4 + 3] = 0;
+                textureAssetMap[texId + lane] = TrackTextureAsset(texId + lane, Side, Side, line);
+                max_width = std::max(max_width, size_t(Side));
+                max_height = std::max(max_height, size_t(Side));
+                continue;
+            }
             auto const id = texId + lane;
             textureAssetMap[id] = TrackTextureAsset(id, texture->Width(), texture->Height(), texture->ToRGBA());
             max_width = std::max(max_width, size_t(texture->Width()));
