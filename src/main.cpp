@@ -1,4 +1,5 @@
 #include <LibOpenNFS.h>
+#include <algorithm>
 #include <cstdlib>
 #include <thread>
 #include <chrono>
@@ -73,6 +74,7 @@ class OpenNFSEngine {
         for (auto const &result : OpenNFS::DiscImport::ImportFolder(std::filesystem::path(RESOURCE_PATH) / ".." / "discs", RESOURCE_PATH)) {
             if (result.ok) LOG(INFO) << result.message;
             else LOG(WARNING) << result.message;
+            importNotice.push_back(result.message);
         }
         {
             int const police = OpenNFS::DiscImport::RestoreOriginalPolice(RESOURCE_PATH, std::filesystem::path(RESOURCE_PATH) / ".." / "discs");
@@ -81,6 +83,15 @@ class OpenNFSEngine {
                               << "(it holds BACKUP/Original_cars/TRAFFIC/PURSUIT) in discs/ or resources/NFS_3 to get the regional cruisers";
         }
         installedNFS = OpenNFS::Utils::PopulateAssets();
+        auto const have = [&](NFSVersion tag) { return std::ranges::any_of(installedNFS, [&](auto const &game) { return game.tag == tag; }); };
+        // The PlayStation disc looks right and imports, yet gives nothing to drive.
+        if (have(NFSVersion::NFS_4_PS1) && !have(NFSVersion::NFS_4)) {
+            bool const news = !importNotice.empty(); // say it when files came in, not at every start
+            importNotice.push_back("The High Stakes disc here is the PlayStation one, which can't be played yet. High Stakes needs the PC game: its CD "
+                                   "image (it has NFSHS.EXE and a DATA folder on it) or the folder it is installed in, put in \"discs\".");
+            LOG(WARNING) << importNotice.back();
+            if (!news) importNotice.clear();
+        }
 
         run();
     }
@@ -102,6 +113,7 @@ class OpenNFSEngine {
                 .logger = logger,
                 .installedNFS = installedNFS,
                 .loadedAssets = {get_enum(Config::get().carTag), Config::get().car, get_enum(Config::get().trackTag), Config::get().track}};
+            context.importNotice = importNotice;
 
             CHECK_F(context.loadedAssets.trackTag != NFSVersion::UNKNOWN, "Unknown track type!");
             context.classicMenu = Config::get().classicMenu;
@@ -210,6 +222,7 @@ class OpenNFSEngine {
   private:
     std::shared_ptr<Logger> logger;
     std::vector<NfsAssetList> installedNFS{};
+    std::vector<std::string> importNotice;
 
     static void InitDirectories() {
         if (!(exists(OpenNFS::CAR_PATH))) {

@@ -114,6 +114,11 @@ namespace OpenNFS::Utils {
         bool hasMisc{false};
         bool hasUI{false};
 
+        // The folders of an incomplete install that are missing are simply empty.
+        auto const inside = [](std::string const &folder) {
+            std::error_code ec;
+            return directory_iterator(folder, ec);
+        };
         for (directory_iterator itr(basePath); itr != directory_iterator(); ++itr) {
             NfsAssetList currentNFS;
             currentNFS.tag = NFSVersion::UNKNOWN;
@@ -208,7 +213,7 @@ namespace OpenNFS::Utils {
                 }
 
                 carBasePathStream << "traffic/";
-                for (directory_iterator carItr(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
+                for (directory_iterator carItr = inside(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
                     // Only folders holding a car: "pursuit" and "origpursuit" are groups, listed below.
                     if (exists(carItr->path() / "car.viv"))
                         currentNFS.cars.emplace_back("traffic/" + carItr->path().filename().string());
@@ -220,7 +225,7 @@ namespace OpenNFS::Utils {
                             currentNFS.cars.emplace_back("traffic/origpursuit/" + carItr->path().filename().string());
 
                 carBasePathStream << "pursuit/";
-                for (directory_iterator carItr(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
+                for (directory_iterator carItr = inside(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
                     if (carItr->path().filename().string().find("pursuit") == std::string::npos) {
                         currentNFS.cars.emplace_back("traffic/pursuit/" + carItr->path().filename().string());
                     }
@@ -243,7 +248,10 @@ namespace OpenNFS::Utils {
                 std::stringstream trackBasePathStream;
                 trackBasePathStream << itr->path().string() << NFS_4_TRACK_PATH;
                 std::string trackBasePath(trackBasePathStream.str());
-                CHECK_F(exists(trackBasePath), "NFS 4 High Stakes track folder: %s is missing", trackBasePath.c_str());
+                if (!exists(trackBasePath) || !exists(itr->path().string() + NFS_4_CAR_PATH)) {
+                    LOG(WARNING) << "High Stakes (PC) is incomplete: " << itr->path().string() << " needs data/tracks and data/cars";
+                    continue;
+                }
 
                 for (directory_iterator trackItr(trackBasePath); trackItr != directory_iterator(); ++trackItr) {
                     if (!HasPCTrackFiles(trackItr->path(), PCTrackFormat::HighStakes)) continue;
@@ -256,13 +264,13 @@ namespace OpenNFS::Utils {
                 CHECK_F(exists(carBasePath), "NFS 4 High Stakes car folder: %s is missing", carBasePath.c_str());
 
                 for (directory_iterator carItr(carBasePath); carItr != directory_iterator(); ++carItr) {
-                    if (carItr->path().filename().string().find("traffic") == std::string::npos) {
+                    if (exists(carItr->path() / "car.viv")) {
                         currentNFS.cars.emplace_back(carItr->path().filename().string());
                     }
                 }
 
                 carBasePathStream << "traffic/";
-                for (directory_iterator carItr(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
+                for (directory_iterator carItr = inside(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
                     if ((carItr->path().filename().string().find("choppers") == std::string::npos) &&
                         (carItr->path().filename().string().find("pursuit") == std::string::npos)) {
                         currentNFS.cars.emplace_back("traffic/" + carItr->path().filename().string());
@@ -270,14 +278,14 @@ namespace OpenNFS::Utils {
                 }
 
                 carBasePathStream << "choppers/";
-                for (directory_iterator carItr(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
+                for (directory_iterator carItr = inside(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
                     currentNFS.cars.emplace_back("traffic/choppers/" + carItr->path().filename().string());
                 }
 
                 carBasePathStream.str(std::string());
                 carBasePathStream << itr->path().string() << NFS_4_CAR_PATH << "traffic/"
                                   << "pursuit/";
-                for (directory_iterator carItr(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
+                for (directory_iterator carItr = inside(carBasePathStream.str()); carItr != directory_iterator(); ++carItr) {
                     currentNFS.cars.emplace_back("traffic/pursuit/" + carItr->path().filename().string());
                 }
             } else if (itr->path().filename().string() == magic_enum::enum_name(NFSVersion::MCO)) {

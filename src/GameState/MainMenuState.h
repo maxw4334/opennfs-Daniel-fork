@@ -12,6 +12,7 @@
 #include "GameState.h"
 #include "../Audio/MenuMusic.h"
 #include "../Race/OpponentRoster.h"
+#include "../Menu/ImportNotice.h"
 #include "../Menu/ReplayLibraryPage.h"
 #include "../Race/RaceResults.h"
 #include <filesystem>
@@ -46,6 +47,7 @@ namespace OpenNFS {
         AssetData replayAssets{};
         bool replayList{false};            // back to the list, with this to say if it went wrong
         std::string replayNotice;
+        std::vector<std::string> importNotice; // games found or not at this start, until read
         std::shared_ptr<Car> LoadMenuCar();
         std::string MenuLayoutPath(std::string const &page) const {
             // Modern Play is the race setup page; keep one source for its controls.
@@ -75,6 +77,7 @@ namespace OpenNFS {
         std::shared_ptr<VehicleSelection> m_showroom;
         HdrCalibration m_calibration;
         ReplayLibraryPage m_replays;
+        ImportNotice m_importNotice;
         float m_sirenTime{0};
         int m_musicSelection{};
         NFSVersion m_opponentCatalogVersion{NFSVersion::UNKNOWN};

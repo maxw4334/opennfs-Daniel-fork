@@ -369,9 +369,10 @@ namespace OpenNFS {
         m_inputManager.Scan(false);
         glfwSetInputMode(m_context.window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         // The calibration page covers the menu and takes all input until it closes.
-        bool const calibrating = m_calibration.IsOpen() || m_replays.IsOpen();
+        bool const calibrating = m_calibration.IsOpen() || m_replays.IsOpen() || !m_context.importNotice.empty();
         if (calibrating) {
-            if (m_replays.IsOpen()) {
+            if (!m_context.importNotice.empty()) m_importNotice.Draw(m_context.importNotice, m_inputManager.menuActions);
+            else if (m_replays.IsOpen()) {
                 if (auto const chosen = m_replays.Draw(m_inputManager.menuActions)) {
                     m_context.savedReplay = *chosen;
                     m_nextState = GameState::RaceLoad;

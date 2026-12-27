@@ -3,6 +3,16 @@
 This fork is shared by more than one AI assistant working for the same owner.
 Read this before starting, and update it in the same commit as your work.
 
+## Build 60: High Stakes import (Claude, 2026-12-27)
+
+- `DiscImport` finds an installed PC game wherever it was dropped: whole folder, `data` alone, or its loose contents, in
+  `discs/`, `resources/` or beside them. The most complete copy wins. A game already in `resources/` is never replaced;
+  the `.imported_*` marker files are no longer used. `test/DiscImportTest.cpp`.
+- The menu says what came in or failed (`Menu/ImportNotice.h`, `GameContext::importNotice`), and that the PlayStation
+  High Stakes disc cannot be played yet.
+- **Police target choice, patrols near the grid, and the camera between the crates are GPT's** (owner, 2026-12-27).
+  Claude has not changed those files in this build.
+
 ## Rules
 
 - **Pull before you start, push when you finish.** Small commits, each building and passing `ctest`.
