@@ -235,14 +235,13 @@ namespace OpenNFS::DiscImport {
         std::vector<Installed> const &InstalledGames() {
             static std::vector<Installed> const games{
                 {"NFS_3", "Need for Speed III: Hot Pursuit (PC)", "", {"gamedata", "fedata"}, HotPursuitRoot},
-                {"NFS_4", "Need for Speed: High Stakes (PC)", "data",
-                 {"audio", "cars", "feart", "gameart", "menus", "movies", "plac.viv", "showcase", "text", "tracks"}, HighStakesData},
             };
             return games;
         }
 
         // Is the game there, complete enough to be left alone?
         bool Ready(fs::path const &resourceRoot, std::string const &game) {
+            if (game == "NFS_4") return HighStakesData(resourceRoot / game / "data") > 0;
             for (auto const &known : InstalledGames())
                 if (game == known.game) return known.score(resourceRoot / game / known.destination) > 0;
             return !Children(resourceRoot / game).empty();
@@ -260,6 +259,123 @@ namespace OpenNFS::DiscImport {
                     continue;
                 Search(child, depth - 1, game, best);
             }
+        }
+
+        // High Stakes cars have a model of the third FCE kind; NFS III's file of the same name has another.
+        bool IsHighStakesCar(fs::path const &viv) {
+            std::ifstream in(viv, std::ios::binary);
+            auto const be32 = [&] { std::uint8_t b[4]{}; in.read(reinterpret_cast<char *>(b), 4); return std::uint32_t(b[0]) << 24 | b[1] << 16 | b[2] << 8 | b[3]; };
+            char kind[4]{};
+            in.read(kind, 4);
+            if (std::string(kind, 3) != "BIG") return false;
+            be32();
+            auto const count = be32();
+            be32();
+            for (std::uint32_t i = 0; in && i < std::min(count, 4096u); ++i) {
+                auto const at = be32();
+                be32();
+                std::string name;
+                std::getline(in, name, '\0');
+                name = Lower(name);
+                if (name != "car.fce" && name != "hel.fce") continue;
+                in.seekg(at);
+                return be32() == 0x14101000u;
+            }
+            return false;
+        }
+
+        // High Stakes for the PC in pieces: single track and car folders, and the shared ones, wherever they were put.
+        struct Pieces {
+            std::map<std::string, fs::path> found; // where it goes below NFS_4/data -> where it is
+            std::map<std::string, std::string> lacking; // a track folder that is not whole: what it lacks
+        };
+        std::string CarPlace(fs::path const &folder) {
+            static std::map<std::string, std::string> const shared{ // where the game keeps those that are not raced
+                {"caprice", "traffic/pursuit/"}, {"sedan", "traffic/pursuit/"}, {"0000", "traffic/choppers/"}, {"bus", "traffic/"}, {"ebus", "traffic/"},
+                {"esedan", "traffic/"}, {"esemi", "traffic/"}, {"hatchbk", "traffic/"}, {"minivan", "traffic/"}, {"pickup", "traffic/"},
+                {"sedan2", "traffic/"}, {"sedan4", "traffic/"}, {"semi", "traffic/"}, {"snowplow", "traffic/"}, {"suv", "traffic/"},
+                {"truck50s", "traffic/"}, {"wagon", "traffic/"}, {"watertrk", "traffic/"}};
+            auto const name = Name(folder), above = Name(folder.parent_path());
+            if (above == "pursuit" || above == "choppers") return "cars/traffic/" + above + "/" + name;
+            auto const known = shared.find(name);
+            return "cars/" + (known == shared.end() ? above == "traffic" ? "traffic/" : "" : known->second) + name;
+        }
+        void Gather(fs::path const &dir, int depth, Pieces &pieces) {
+            std::error_code ec;
+            for (auto const &child : Children(dir)) {
+                auto const name = Name(child);
+                if (!fs::is_directory(child, ec)) {
+                    if (name == "plac.viv") pieces.found.try_emplace(name, child);
+                    continue;
+                }
+                // OpenNFS's own folders and other games.
+                if (name.empty() || name.starts_with('.') || name.ends_with(".importing") || name == "shaders" || name == "assets" || name == "gamedata" ||
+                    name == "fedata" || (name.starts_with("nfs_") && name != "nfs_4"))
+                    continue;
+                if (FindChild(child, "tr.frd")) {
+                    std::string lacks;
+                    for (auto const *file : {"tr0.qfs", "heights.sim", "spdfa.bin", "spdra.bin"})
+                        if (!FindChild(child, file)) lacks += (lacks.empty() ? "" : ", ") + std::string(file);
+                    if (lacks.empty()) pieces.found.try_emplace("tracks/" + name, child);
+                    else pieces.lacking.try_emplace(name, lacks);
+                    continue;
+                }
+                if (auto const viv = FindChild(child, "car.viv")) {
+                    if (IsHighStakesCar(*viv)) pieces.found.try_emplace(CarPlace(child), child);
+                    continue;
+                }
+                bool const shared = (name == "gameart" && FindChild(child, "hud98.qfs")) || (name == "audio" && FindChild(child, "sfx") && FindChild(child, "speech")) ||
+                                    ((name == "text" || name == "feart" || name == "menus" || name == "showcase" || name == "movies") &&
+                                     (FindChild(dir, "tracks") || FindChild(dir, "gameart") || FindChild(dir, "cars")));
+                if (shared) pieces.found.try_emplace(name, child);
+                else if (depth > 0) Gather(child, depth - 1, pieces);
+            }
+        }
+        // Brings in whatever is not there yet; what is there is left alone.
+        std::optional<Result> ImportPieces(std::vector<std::pair<fs::path, int>> const &places, fs::path const &resourceRoot) {
+            Pieces pieces;
+            for (auto const &[place, depth] : places) Gather(place, depth, pieces);
+            fs::path const data = resourceRoot / "NFS_4" / "data";
+            std::error_code ec;
+            Result result;
+            result.game = "NFS_4";
+            int tracks = 0, cars = 0, others = 0;
+            std::string failed;
+            for (auto const &[place, source] : pieces.found) {
+                fs::path const to = data / place;
+                if (fs::exists(to, ec)) continue;
+                // Under another name until it is whole.
+                fs::path const partial = data / (Name(to) + ".importing");
+                fs::remove_all(partial, ec);
+                fs::create_directories(to.parent_path(), ec);
+                if (!ec && CopyLowercase(source, partial, result.files, ec)) fs::rename(partial, to, ec);
+                if (ec) {
+                    failed = place + ": " + ec.message();
+                    fs::remove_all(partial, ec);
+                    break;
+                }
+                if (place.starts_with("tracks/")) ++tracks;
+                else if (!place.starts_with("cars/")) continue;
+                else if (place.starts_with("cars/traffic/")) ++others;
+                else ++cars;
+            }
+            // Say what is short once there is news, or as long as the game cannot be played for it.
+            bool const ready = HighStakesData(data) > 0;
+            if (!result.files && failed.empty() && (ready || (pieces.found.empty() && pieces.lacking.empty()))) return std::nullopt;
+            result.ok = result.files > 0 && failed.empty();
+            result.message = "High Stakes (PC): added " + std::to_string(tracks) + " tracks, " + std::to_string(cars) + " cars, " + std::to_string(others) +
+                             " traffic and police cars (" + std::to_string(result.files) + " files).";
+            if (!failed.empty()) result.message += " Copying stopped at " + failed + ".";
+            for (auto const &[track, lacks] : pieces.lacking)
+                if (!fs::exists(data / "tracks" / track, ec)) result.message += " " + track + " lacks " + lacks + ".";
+            if (!ready) result.message += Holding(data, "tracks", "tr.frd") ? " No car folders (with car.viv in them) were found." : " No whole track folders (with tr.frd in them) were found.";
+            else {
+                std::string without;
+                for (auto const &[folder, what] : {std::pair{"gameart", "its dashboard"}, {"audio", "its sounds"}})
+                    if (!fs::exists(data / folder, ec)) without += (without.empty() ? "" : " and ") + std::string(what) + " (the " + folder + " folder)";
+                if (!without.empty()) result.message += " Not found: " + without + ".";
+            }
+            return result;
         }
 
         Result ImportInstalled(fs::path const &folder, fs::path const &resourceRoot, Installed const &game) {
@@ -420,6 +536,9 @@ namespace OpenNFS::DiscImport {
 
         // Installed games first: they are found in discs/, resources/ or beside them, however deep or loose they were
         // dropped, and nothing already in place is replaced.
+        std::vector<std::pair<fs::path, int>> places{{discFolder, 5}, {resourceRoot, 3}, {resourceRoot / ".." / "bin", 3}};
+        if (!Ready(resourceRoot, "NFS_4")) places.push_back({resourceRoot / "..", 2});
+        if (auto pieces = ImportPieces(places, resourceRoot)) results.push_back(*pieces);
         for (auto const &game : InstalledGames()) {
             if (Ready(resourceRoot, game.game)) continue;
             std::pair<int, fs::path> best;

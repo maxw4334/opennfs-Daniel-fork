@@ -11,9 +11,13 @@ namespace {
         fs::create_directories(file.parent_path());
         std::ofstream(file) << text;
     }
+    std::string const Viv = std::string("BIGF\0\0\0\x30\0\0\0\1\0\0\0\x20\0\0\0\x20\0\0\0\x10" "car.fce\0\x14\x10\x10\0" "abcd", 40);
+    std::string const OldViv = std::string("BIGF\0\0\0\x30\0\0\0\1\0\0\0\x20\0\0\0\x20\0\0\0\x10" "car.fce\0\0\0\0\0" "abcd", 40);
+    void Track(fs::path const &to) { for (auto const *file : {"TR.FRD", "TR0.QFS", "HEIGHTS.SIM", "SPDFA.BIN", "SPDRA.BIN"}) Put(to / file); }
     void Data(fs::path const &to, int tracks) { // what "Data" of an installed game holds, in its mixed case
-        for (int i = 0; i < tracks; ++i) Put(to / "TRACKS" / ("TRACK" + std::to_string(i)) / "TR.FRD");
-        Put(to / "CARS/B911/CAR.VIV");
+        for (int i = 0; i < tracks; ++i) Track(to / "TRACKS" / ("TRACK" + std::to_string(i)));
+        Put(to / "CARS/B911/CAR.VIV", Viv);
+        Put(to / "AUDIO/SPEECH/B.BNK");
         Put(to / "AUDIO/SFX/A.BNK");
         Put(to / "PLAC.VIV");
     }
@@ -45,13 +49,31 @@ int main() {
     check("beside resources", [](auto const &d, auto const &) { Data(d / "../bin/data", 3); }, true);
     check("tracks without cars", [](auto const &d, auto const &) { Put(d / "TRACKS/A/TR.FRD"); }, false);
     check("nothing", [](auto const &, auto const &) {}, false);
+    // Single folders, loose, in several places (the owner's), with an NFS III car among them; one more track later on.
+    {
+        auto const game = root / "loose", data = game / "resources/NFS_4/data";
+        Track(game / "resources/ATLANTIC"); Track(game / "bin/GT2"); Track(game / "discs/some/PARK");
+        Put(game / "discs/HILLS/TR.FRD");
+        Put(game / "resources/B911/CAR.VIV", Viv); Put(game / "bin/CAPRICE/car.viv", Viv); Put(game / "discs/diab/car.viv", OldViv);
+        Put(game / "discs/TRAFFIC/PURSUIT/HATCHBK/car.viv", Viv);
+        auto const results = DiscImport::ImportFolder(game / "discs", game / "resources");
+        bool ok = results.size() == 1 && results[0].ok && results[0].message.find("3 tracks, 1 cars, 2 traffic") != std::string::npos &&
+                  results[0].message.find("hills lacks tr0.qfs") != std::string::npos;
+        for (auto const *f : {"tracks/atlantic/tr.frd", "tracks/gt2/heights.sim", "tracks/park/tr0.qfs", "cars/b911/car.viv", "cars/traffic/pursuit/caprice/car.viv",
+                              "cars/traffic/pursuit/hatchbk/car.viv"}) ok &= fs::exists(data / f);
+        ok &= !fs::exists(data / "cars/diab") && !fs::exists(data / "tracks/hills") && DiscImport::ImportFolder(game / "discs", game / "resources").empty();
+        Track(game / "discs/UK");
+        ok &= DiscImport::ImportFolder(game / "discs", game / "resources").size() == 1 && fs::exists(data / "tracks/uk/tr.frd");
+        if (!ok) { ++failed; std::cerr << "loose folders\n"; for (auto const &r : results) std::cerr << "  " << r.message << "\n"; }
+    }
     // What is in place stays.
     {
         auto const game = root / "kept";
         Data(game / "discs/data", 5);
-        Put(game / "resources/NFS_4/data/tracks/mine/tr.frd");
+        Put(game / "resources/NFS_4/data/tracks/track1/tr.frd", "mine");
         Put(game / "resources/NFS_4/data/cars/mine/car.viv");
-        if (!DiscImport::ImportFolder(game / "discs", game / "resources").empty() || !fs::exists(game / "resources/NFS_4/data/tracks/mine/tr.frd")) { ++failed; std::cerr << "replaced\n"; }
+        DiscImport::ImportFolder(game / "discs", game / "resources");
+        if (fs::file_size(game / "resources/NFS_4/data/tracks/track1/tr.frd") != 4 || !fs::exists(game / "resources/NFS_4/data/cars/mine/car.viv")) { ++failed; std::cerr << "replaced\n"; }
     }
     // A Hot Pursuit folder is not High Stakes.
     {

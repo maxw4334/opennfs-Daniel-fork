@@ -3,6 +3,13 @@
 This fork is shared by more than one AI assistant working for the same owner.
 Read this before starting, and update it in the same commit as your work.
 
+## Build 61: High Stakes from single folders (Claude, 2026-12-27)
+
+- The owner has PC High Stakes as separate track and car folders, no CD image. `DiscImport::ImportPieces` collects any
+  folder with `tr.frd` or a High Stakes `car.viv` (and `gameart`, `audio`, ...) from `discs/`, `resources/` and `bin/`, at
+  every start, and adds what `resources/NFS_4/data` does not have yet. Nothing there is replaced.
+- High Stakes tracks load without `gameart` (lane lines from NFS III's `sfx.fsh`, else plain ones).
+
 ## Build 60: High Stakes import (Claude, 2026-12-27)
 
 - `DiscImport` finds an installed PC game wherever it was dropped: whole folder, `data` alone, or its loose contents, in
