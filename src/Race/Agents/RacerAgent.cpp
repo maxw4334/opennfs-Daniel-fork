@@ -36,6 +36,7 @@ namespace OpenNFS {
         if (vehicle->physicsModel == PhysicsModel::NFS4_PC && !vehicle->ownDriver)
             return;
 
+        m_leftToRacingAI = false;
         // Countdown time must not count as a stuck car. Keep policy ownership
         // outside the physics model so the original AI can replace this follower.
         if (vehicle->OriginalPhysics() && !vehicle->RaceRunning()) {
@@ -45,6 +46,7 @@ namespace OpenNFS {
                 m_rehearsed = true;
                 _Drive(true);
             }
+            if (racingAI) { m_leftToRacingAI = true; return; }
             // The countdown holds the brake and neutral. Build revs before
             // first gear engages, just as a player holding the pedal can.
             if (vehicle->TicksToStart() <= 64) {
@@ -108,6 +110,10 @@ namespace OpenNFS {
         }
         if (previous != m_recovery.State())
             LOG(DEBUG) << "Racer " << m_racerID << " recovery: " << magic_enum::enum_name(m_recovery.State());
+        if (racingAI && !m_chase && m_recovery.State() == RacerState::TRACK_FOLLOWING && !vehicle->GetNFS4Simulation()->parameters.help.flatTyres) {
+            m_leftToRacingAI = true;
+            return;
+        }
         _Drive();
     }
 

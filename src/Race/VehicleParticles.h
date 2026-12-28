@@ -17,6 +17,8 @@ namespace OpenNFS {
         float speed{}, slip{}; // Slip normalized to 0..1.
         bool touching{}, wheelspin{};
     };
+    // Gravel, grass and mud (SP04, SP05, SP11) are solid bits, smoke and spray are clouds.
+    constexpr bool SolidClump(unsigned type) { return type == 4 || type == 5 || type == 11; }
     struct VehicleParticle {
         glm::vec3 position{}, velocity{};
         float size{}, initialSize{}, growth{}, turns{}, spin{};

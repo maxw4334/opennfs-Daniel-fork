@@ -48,12 +48,17 @@ namespace OpenNFS {
         vertices.reserve(sorted.size() * 6);
         for (auto const *p : sorted) {
             float const angle = p->turns * 2.f * std::numbers::pi_v<float>;
-            auto const x = (right * std::cos(angle) + up * std::sin(angle)) * p->size;
-            auto const y = (up * std::cos(angle) - right * std::sin(angle)) * p->size;
+            // Solid bits are as wide as their size says, not twice that, and thin out over their last half second.
+            bool const solid = SolidClump(p->type);
+            float const half = p->size * (solid ? .5f : 1.f);
+            auto const x = (right * std::cos(angle) + up * std::sin(angle)) * half;
+            auto const y = (up * std::cos(angle) - right * std::sin(angle)) * half;
+            auto tint = p->colour;
+            if (solid) tint.a *= std::min(1.f, float(p->remaining) / 16.f);
             glm::vec3 const corners[]{p->position - x + y, p->position - x - y, p->position + x - y, p->position + x + y};
             glm::vec2 const uv[]{{0,0},{0,1},{1,1},{1,0}};
             for (unsigned i : {0u,1u,2u,0u,2u,3u})
-                vertices.push_back({corners[i], {uv[i], float(p->type)}, p->colour, system.Assets().definitions[p->type].additive ? 1.f : 0.f});
+                vertices.push_back({corners[i], {uv[i], float(p->type)}, tint, system.Assets().definitions[p->type].additive ? 1.f : 0.f});
         }
         GLint program, vao, buffer, active, texture, srcRgb, dstRgb, srcAlpha, dstAlpha, equationRgb, equationAlpha;
         GLboolean depthMask;

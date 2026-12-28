@@ -21,6 +21,7 @@ namespace OpenNFS {
         boardTextureLocation = getUniformLocation("boardTextureSampler");
         lightColourLocation = getUniformLocation("lightColour");
         billboardPosLocation = getUniformLocation("billboardPos");
+        glowSizeLocation = getUniformLocation("glowSize");
     }
 
     void BillboardShader::loadBillboardTexture() const {
@@ -32,6 +33,7 @@ namespace OpenNFS {
     void BillboardShader::loadLight(LibOpenNFS::TrackLight const *light) const {
         loadVec4(lightColourLocation, light->colour);
         loadVec3(billboardPosLocation, light->position);
+        loadFloat(glowSizeLocation, light->unknown4);
         loadBillboardTexture();
     }
 

@@ -45,8 +45,8 @@ namespace OpenNFS {
         if (playerAgent->vehicle->OriginalPhysics()) {
             physicsManager.SetControlTick([this] {
                 if (!m_simulationEnabled) return;
-                for (auto const &racer : racers)
-                    if (racer->Type() == AgentType::AI && (racer->vehicle->GetNFS3Simulation() || racer->vehicle->ownDriver)) {
+                for (std::size_t index = 0; index < racers.size(); ++index)
+                    if (auto const &racer = racers[index]; racer->Type() == AgentType::AI && (racer->vehicle->GetNFS3Simulation() || racer->vehicle->ownDriver)) {
                         auto &driver = static_cast<RacerAgent &>(*racer);
                         driver.traffic.clear();
                         for (auto const &other : racers) {
@@ -57,6 +57,7 @@ namespace OpenNFS {
                                                       other->civilian ? std::max(.8f, car.assetData.metadata.nfs3ModelHalfSize.x) : 0.f});
                         }
                         driver.Simulate();
+                        if (m_nfs4Race && driver.racingAI) m_nfs4Race->StandAside(index, !driver.LeftToRacingAI());
                     }
             });
         }
@@ -83,8 +84,17 @@ namespace OpenNFS {
                 NFS4::AIRaceDecisionParameters policy;
                 policy.lane.track = trackIndex;
                 policy.fieldSize = policy.racerCount = int(racing ? std::min(competitors, racers.size()) : racers.size());
-                m_nfs4Race->Register(*simulation,player || car.ownDriver ? std::nullopt :
+                // The original's three grades of driver: 0.91, 0.95 and 1.05 of the track's own speed record.
+                float const grade = Config::get().race.aiSkill;
+                policy.speed.driver.skill = grade < .475f ? 0 : grade < .825f ? 1 : 2;
+                // Rivals in a pursuit race with the original's AI too, and with our driver when the police have them.
+                bool const rival = car.ownDriver && !replay && racing && !player;
+                m_nfs4Race->Register(*simulation,player || (car.ownDriver && !rival) ? std::nullopt :
                     std::optional{NFS4::AIControllerFromCarp(car.assetData.physicsData)},policy);
+                if (rival) {
+                    static_cast<RacerAgent &>(*racers[index]).racingAI = true;
+                    m_nfs4Race->StandAside(index, true);
+                }
             }
             auto callbacks = m_nfs4Race->Callbacks();
             callbacks.statistics = [this](auto const &road, auto const &context) { m_nfs4Rules->RecordStatistics(road, context); };

@@ -23,6 +23,17 @@ namespace OpenNFS::NFS4 {
         throw std::invalid_argument("Unregistered NFS4 race vehicle");
     }
 
+    void AIRaceSimulation::StandAside(std::size_t index, bool aside) {
+        auto &driver = m_drivers.at(index);
+        if (driver.standAside == aside) return;
+        driver.standAside = aside;
+        driver.vehicle->parameters.road.playerHandling = aside;
+        if (aside) return;
+        driver.controller = {};
+        float const here = driver.caches.physical.lateralOffset;
+        driver.controller.lateral.requested = driver.controller.lateral.applied = driver.controller.targeting.appliedOffset = here;
+    }
+
     SimulationCallbacks AIRaceSimulation::Callbacks() {
         SimulationCallbacks callbacks;
         callbacks.prepareDrivers = [this](auto vehicles, auto const &road, auto const &context) { Prepare(vehicles,road,context); };
@@ -69,7 +80,7 @@ namespace OpenNFS::NFS4 {
     DriverCommand AIRaceSimulation::Drive(SimulationVehicle const &vehicle, SimulationContext const &context) {
         auto const index = Index(vehicle);
         auto &driver = m_drivers[index];
-        if (!driver.handling || !vehicle.state.collisionStep.active) return vehicle.command;
+        if (!driver.handling || driver.standAside || !vehicle.state.collisionStep.active) return vehicle.command;
         if (!m_road) throw std::logic_error("NFS4 race decisions require a prepared world snapshot");
         auto &p = driver.decision;
         auto const &cache = driver.caches;
@@ -109,7 +120,7 @@ namespace OpenNFS::NFS4 {
                                   VehicleHandlingState &handling) {
         auto const index = Index(vehicle);
         auto &driver = m_drivers[index];
-        if (!driver.handling) return false;
+        if (!driver.handling || driver.standAside) return false;
         auto &parameters = *driver.handling;
         auto refresh = [&](AIControllerParameters &p) {
             RefreshAIPhysicalInputs(p,vehicle,context,driver.caches.physical);

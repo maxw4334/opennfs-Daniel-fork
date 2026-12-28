@@ -157,7 +157,7 @@ namespace OpenNFS::NFS3 {
                 };
                 using Map = std::vector<std::pair<unsigned,unsigned>>;
                 Map dispatch{{16,16},{32,89},{33,90},{52,53},{53,54},{58,72},{59,73},{60,89}};
-                Map officer{{32,34},{33,35},{34,37},{35,38},{36,40},{37,41},{38,42},{39,39},
+                Map officer{{26,107},{27,106},{57,82},{32,34},{33,35},{34,37},{35,38},{36,40},{37,41},{38,42},{39,39},
                             {44,65},{45,66},{46,67},{47,69},{49,86},{50,94},{51,88},{52,89},
                             {53,91},{54,92},{55,80},{56,81},{58,83},{59,84},
                             {60,99},{61,100},{62,102},{63,103}};
@@ -212,12 +212,21 @@ namespace OpenNFS::NFS3 {
                 try { return ReadDescription(file, paint, accept); }
                 catch (std::exception const &) { return false; }
             };
-            if (!extracted.empty()) {
-                auto installed = root.parent_path().parent_path().parent_path()/"NFS_4/data/cars"/extracted.filename();
-                if (british)
-                    for (auto const &dir : {extracted, installed})
-                        for (auto file : {"ipspchab.viv","IPSPCHAB.VIV"})
+            auto const stakes = root.parent_path().parent_path().parent_path()/"NFS_4/data";
+            if (british) {
+                // High Stakes recorded its British officers per car (by make in one file, by model in the other) and
+                // once for any "sports car". ipspchb.viv beside that one is the American file under a British name.
+                // Better no description than an American voice in the middle of a British call.
+                if (!extracted.empty())
+                    for (auto const &dir : {extracted, stakes/"cars"/extracted.filename()})
+                        for (auto file : {"ipspchab.viv","IPSPCHAB.VIV","ipspchnb.viv","IPSPCHNB.VIV"})
                             if (HighStakesSpeech(base,dir/file,paint)) return;
+                for (auto file : {"ipspchnb.viv","IPSPCHNB.VIV"})
+                    if (HighStakesSpeech(base,stakes/"audio/sfx"/file,paint)) return;
+                return;
+            }
+            if (!extracted.empty()) {
+                auto installed = stakes/"cars"/extracted.filename();
                 for (auto const &dir : {extracted, installed}) {
                     for (auto file : {"ipspche.viv","IPSPCHE.VIV"})
                         if (HighStakesSpeech(base,dir/file,paint) || archive(dir/file)) return;
@@ -421,7 +430,7 @@ namespace OpenNFS::NFS3 {
             if (hit && drop>=18.f) {
                 Say({voice+26+serial++%2,Dispatch+32});
                 horn=false;
-            } else if (metres<=HornRange && hornDelay<=0) {
+            } else if (metres<=HornRange && hornDelay<=0 && !british) { // no British loudhailer lines were recorded
                 ++hornGeneration;
                 hornUnit=cop;
                 Say({serial++%10},true);

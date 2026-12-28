@@ -42,7 +42,8 @@ namespace OpenNFS {
         for (int i = 0; i < MAX_CAR_CONTRIB_LIGHTS; ++i) {
             if (i < lights.size()) {
                 loadVec3(lightPositionLocation[i], lights[i]->position);
-                loadVec4(lightColourLocation[i], lights[i]->colour);
+                // A lamp's alpha is how bright it burns.
+                loadVec4(lightColourLocation[i], lights[i]->type == LibOpenNFS::TRACK_LIGHT ? glm::vec4(glm::vec3(lights[i]->colour) * lights[i]->colour.a, 1.f) : lights[i]->colour);
                 loadVec3(attenuationLocation[i], lights[i]->attenuation);
             } else {
                 loadVec3(lightPositionLocation[i], glm::vec3(0, 0, 0));

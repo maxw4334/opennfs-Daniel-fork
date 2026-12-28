@@ -283,6 +283,14 @@ int main(int argc, char **argv) {
         player.radio.Update(.1f,0,10,210,2,true,1);
         if (unsigned const clip=player.radio.WindowLine(); clip<32 || clip>34) return 46;
     }
+    // British tracks: every car, High Stakes' or not, has a British description, never the American one.
+    if (std::filesystem::path const stakes=std::filesystem::path(root).parent_path().parent_path().parent_path()/"NFS_4/data";
+        std::filesystem::exists(stakes/"audio/speech/british/dispa.bnk") && std::filesystem::exists(stakes/"audio/sfx/ipspchnb.viv"))
+        for (auto const car : {"bmw5","b911","jxkr","mcf1","elni","ff50","pp91",""}) {
+            SirenPlayback player;
+            player.radio.Load(root,"uk","diab","rd","uk",*car ? stakes/"cars"/car : std::filesystem::path{},stakes/"audio/speech");
+            if (!player.radio.UsesBritishRadio() || !player.radio.HasDescription()) { std::cerr << "no British description for " << car << '\n'; return 47; }
+        }
     for(int i=0;i<9;++i) {
         SirenPlayback player;
         player.radio.Load(root,"trk00"+std::to_string(i),i%2 ? "corv" : "diab","bk");

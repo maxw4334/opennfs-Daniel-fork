@@ -140,6 +140,22 @@ namespace OpenNFS::Tools {
             auto const right = body.orientation * glm::vec3(1, 0, 0);
             for (unsigned tick = 0; tick < 96; ++tick) {
                 particles.Advance(tick);
+                if (auto const *turf = std::getenv("ONFS_TURF")) { // the car itself on grass, its wheels slipping this much
+                    for (unsigned w = 0; w < 4; ++w) {
+                        WheelParticleInput wheel;
+                        wheel.velocity = forward * 14.f;
+                        wheel.speed = 14.f;
+                        wheel.position = body.position + right * (w == 0 || w == 3 ? -.8f : .8f) + forward * (w < 2 ? 1.3f : -1.3f) - forward * (14.f * float(95 - tick) / 64.f);
+                        wheel.position.y -= .4f;
+                        wheel.right = right;
+                        wheel.wheel = w;
+                        wheel.touching = true;
+                        wheel.surface = 3;
+                        wheel.slip = std::stof(turf);
+                        particles.Emit(tick, wheel);
+                    }
+                    continue;
+                }
                 for (unsigned effect = 0; effect < 3; ++effect) {
                     WheelParticleInput wheel;
                     wheel.position = body.position + right * (float(effect) - 1.f) * 3.f + forward * 3.f;

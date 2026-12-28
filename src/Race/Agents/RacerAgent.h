@@ -49,6 +49,10 @@ namespace OpenNFS {
 
         // Hot Pursuit: the police are after this racer.
         void Hunted(bool hunted) { m_hunted = hunted; }
+        // High Stakes' own racing AI can drive this car. It knows nothing of tickets, police boxes or flat tyres:
+        // those stay with this driver, which says each tick who has the wheel.
+        bool racingAI{};
+        [[nodiscard]] bool LeftToRacingAI() const { return m_leftToRacingAI; }
 
         std::vector<RaceContact> traffic;
         uint32_t m_futureVroadID = 0;
@@ -76,7 +80,7 @@ namespace OpenNFS {
         uint32_t m_racerID = 0;
         bool m_police{}, m_retired{}, m_patrolReverse{};
         std::optional<glm::vec3> m_chase, m_giveWay;
-        bool m_holdStop{}, m_hunted{};
+        bool m_holdStop{}, m_hunted{}, m_leftToRacingAI{};
         BoxEscape m_escape;
         bool _BreakOut(float seconds);
         float m_cruise{75.f / 3.6f};

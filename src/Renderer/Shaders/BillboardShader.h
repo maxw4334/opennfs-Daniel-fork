@@ -22,6 +22,7 @@ namespace OpenNFS {
         GLint boardTextureLocation;
         GLint lightColourLocation;
         GLint billboardPosLocation;
+        GLint glowSizeLocation;
 
         GLuint textureID;
 

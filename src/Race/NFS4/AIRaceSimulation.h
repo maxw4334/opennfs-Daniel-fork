@@ -22,6 +22,7 @@ namespace OpenNFS::NFS4 {
         AIDriverCaches caches;
         AIRecoveryConditions recovery;
         bool priority{}, typeTwo{};
+        bool standAside{}; // our own driver has the car for now: being stopped, boxed in, stuck, on flat tyres
     };
 
     // Race ownership and scheduling adapter for the recovered ordinary-race
@@ -34,6 +35,8 @@ namespace OpenNFS::NFS4 {
         std::size_t Register(SimulationVehicle &vehicle, std::optional<AIControllerParameters> handling = {},
                              AIRaceDecisionParameters decision = {});
         AIRaceDriver &Driver(std::size_t index) { return m_drivers.at(index); }
+        // Hands the car to our own driver, or takes it over again from where it now is on the road.
+        void StandAside(std::size_t index, bool aside);
         [[nodiscard]] SimulationCallbacks Callbacks(); // Captures this; must not outlive this object.
         DecisionPolicy decide = DecideAIRace;
         std::vector<AIPlacedHazard> placedHazards;

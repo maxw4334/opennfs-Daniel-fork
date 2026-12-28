@@ -90,6 +90,11 @@ namespace OpenNFS {
         if (wheel.wheel >= 2 && rule.rubber && slip > m_assets.smokeThreshold) Spawn(tick, m_assets.rubberParticle, wheel);
         if (rule.particle && (slip > rule.slipThreshold ||
             (rule.minimumSpeed != 0 && rule.speedRange != 0 && wheel.speed > rule.minimumSpeed)))
-            Spawn(tick, rule.particle, wheel);
+        {
+            // Clumps of turf come off a wheel that digs in. One merely rolling over grass, or barely slipping, throws up
+            // the odd one: at the full rate they stood behind the car like a hedge (owner report).
+            unsigned const every = !SolidClump(rule.particle) ? 1 : slip > .6f * m_assets.slipScale ? 2 : slip > .25f * m_assets.slipScale ? 3 : 8;
+            if ((tick / 2 + wheel.wheel) % every == 0) Spawn(tick, rule.particle, wheel);
+        }
     }
 }

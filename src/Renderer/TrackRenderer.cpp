@@ -127,7 +127,7 @@ namespace OpenNFS {
 
     void TrackRenderer::RenderLights(BaseCamera const &camera, std::vector<BaseLight const *> const &lights) {
         glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glBlendFunc(GL_ONE, GL_ONE);
         glDepthMask(GL_FALSE);
 
         m_billboardShader.use();
@@ -147,6 +147,7 @@ namespace OpenNFS {
         m_billboardShader.unbind();
         m_billboardShader.HotReload();
 
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_TRUE);
     }
 

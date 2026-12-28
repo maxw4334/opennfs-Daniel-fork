@@ -11,10 +11,6 @@ uniform vec4 lightColour;
 void main(){
     vec4 lightTexColour = texture( boardTextureSampler, UV ).rgba;
 
-    if (lightTexColour.a == 0.0)
-        discard;
-
-	// Output color = color of the texture at the specified UV
-	color = lightTexColour * lightColour;
-    color.rgb *= highlightBoost;
-} // note to self: needs more tho
+    // Light is added to what is behind it: the sprite's dark surround must not show as a grey disc.
+    color = vec4(lightTexColour.rgb * lightColour.rgb * (lightTexColour.a * lightColour.a * highlightBoost), 0.0);
+}
