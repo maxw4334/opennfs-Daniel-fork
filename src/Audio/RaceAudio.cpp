@@ -90,8 +90,8 @@ namespace OpenNFS {
                 m_nearbyAudioCandidates.reserve(m_racerManager.racers.size());
                 LOG(INFO) << "High Stakes engine bank: "
                           << NFS4::ResolveCarSoundBank(carDirectory, fallback, NFS4::SoundBank::Player).string()
-                          << " coast=" << (std::filesystem::is_regular_file(carDirectory/"careng.ctb") ? "careng.ctb" : "engine.ctb")
-                          << " load=" << (std::filesystem::is_regular_file(carDirectory/"careng.ltb") ? "careng.ltb" : "engine.ltb");
+                          << " coast=" << NFS4::EngineTable(carDirectory, fallback, "ctb").string()
+                          << " load=" << NFS4::EngineTable(carDirectory, fallback, "ltb").string();
             } catch (std::exception const &error) { LOG(WARNING)<<"Engine audio unavailable: "<<error.what(); }
         }
         if (Config::get().audio.effectsVolume > 0 && currentCar->assetData.tag == NFSVersion::NFS_3_PS1) {

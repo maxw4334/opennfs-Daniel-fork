@@ -3,6 +3,12 @@
 This fork is shared by more than one AI assistant working for the same owner.
 Read this before starting, and update it in the same commit as your work.
 
+## After build 63 (GPT) — British radio and engine banks
+
+- Celtic Ruins and Durham Road load DISPA and OFFICERA–C together from British speech folders. Use car IPSPCHAB for British descriptions, then English if missing. Original replay IDs retained. Tested a 190 km/h blue BMW pursuit through the mixer, including 180 speed line and dispatch reply. Missing officer bank falls back as a set.
+- No helicopter gameplay trigger found. DPTLOC/HCTLOC 12 and 14 decode but need verified road row ranges. Crash lines and PA still use fallback audio.
+- Engine playback and logs share CTB/LTB selection. Uppercase assets supported, orphan car tables ignored if running the generic engine bank. Check Windows driving sound and log after packaging.
+
 ## Build 63: High Stakes physics everywhere, announcer, glass (Claude, 2026-12-28)
 
 - **Physics.** `ResolvePhysics` no longer forces NFS III in Hot Pursuit: High Stakes cars on High Stakes tracks keep their own.

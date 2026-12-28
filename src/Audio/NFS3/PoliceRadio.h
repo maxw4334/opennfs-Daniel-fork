@@ -3,6 +3,7 @@
 #include <array>
 #include "PursuitSpeech.h"
 #include "../NFS4/CarSpeech.h"
+#include "../NFS4/RegionalSpeech.h"
 #include "PoliceLocations.h"
 #include "../../Race/PcTrackId.h"
 #include <cstdint>
@@ -115,6 +116,45 @@ namespace OpenNFS::NFS3 {
                 }
             } catch (std::exception const &) {}
         }
+        bool british{};
+        // Map verified HS lines onto existing replay IDs. Commit the regional
+        // set together so a missing officer cannot leave mismatched unit IDs.
+        bool BritishRadio(std::filesystem::path const &dir) {
+            try {
+                std::vector<std::pair<unsigned,PcmSample>> pending;
+                auto read = [&](std::string name, unsigned base, auto const &map) {
+                    if (!std::filesystem::is_regular_file(dir/name))
+                        for (auto &ch : name) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+                    LibOpenNFS::Shared::EaSoundBank bank(dir/name);
+                    for (auto [dest,src] : map)
+                        pending.emplace_back(base+dest,PcmSample::FromBank(bank,src));
+                };
+                using Map = std::vector<std::pair<unsigned,unsigned>>;
+                Map dispatch{{16,16},{32,89},{33,90},{52,53},{53,54},{58,72},{59,73},{60,89}};
+                Map officer{{32,34},{33,35},{34,37},{35,38},{36,40},{37,41},{38,42},{39,39},
+                            {44,65},{45,66},{46,67},{47,69},{49,86},{50,94},{51,88},{52,89},
+                            {53,91},{54,92},{55,80},{56,81},{58,83},{59,84},
+                            {60,99},{61,100},{62,102},{63,103}};
+                for (unsigned i=0;i<8;++i) {
+                    dispatch.emplace_back(20+i,i);
+                    officer.emplace_back(16+i,i);
+                }
+                for (unsigned i=0;i<4;++i) {
+                    dispatch.emplace_back(48+i,48+i);
+                    officer.emplace_back(40+i,48+i);
+                }
+                read("DISPA.BNK",Dispatch,dispatch);
+                for (unsigned i=0;i<3;++i)
+                    read(std::string("OFFICER")+char('A'+i)+".BNK",Officer+128*i,officer);
+                for (auto &[id,sample] : pending) clips[id].emplace(std::move(sample));
+                return true;
+            } catch (std::exception const &) { return false; }
+        }
+        unsigned SpeedReport(float kmh) const {
+            if (british) return kmh>240 ? 63 : kmh>220 ? 62 : kmh>180 ? 61 : kmh>160 ? 60 : 0;
+            float const mph=kmh/1.609344f;
+            return mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
+        }
         bool HighStakesSpeech(unsigned base, std::filesystem::path const &file, std::string const &paint) {
             try {
                 std::array<std::optional<PcmSample>,4> lines;
@@ -148,6 +188,10 @@ namespace OpenNFS::NFS3 {
             };
             if (!extracted.empty()) {
                 auto installed = root.parent_path().parent_path().parent_path()/"NFS_4/data/cars"/extracted.filename();
+                if (british)
+                    for (auto const &dir : {extracted, installed})
+                        for (auto file : {"ipspchab.viv","IPSPCHAB.VIV"})
+                            if (HighStakesSpeech(base,dir/file,paint)) return;
                 for (auto const &dir : {extracted, installed}) {
                     for (auto file : {"ipspche.viv","IPSPCHE.VIV"})
                         if (HighStakesSpeech(base,dir/file,paint) || archive(dir/file)) return;
@@ -166,8 +210,7 @@ namespace OpenNFS::NFS3 {
         std::optional<PcmSample> wail, yelp;
         void Load(std::filesystem::path const &root, std::string const &track,
                   std::string const &car={}, std::string const &paint="nc", std::string_view name={},
-                  std::filesystem::path const &extracted={}) {
-            VehicleSpeech(Description,root,car,paint,extracted);
+                  std::filesystem::path const &extracted={}, std::filesystem::path const &speech={}) {
             for (auto file : {"siren.bnk","siren3d.bnk"}) {
                 try {
                     LibOpenNFS::Shared::EaSoundBank bank(root/"sfx"/file);
@@ -188,6 +231,12 @@ namespace OpenNFS::NFS3 {
             Read(dir/("disp0"+family+".bnk"), Dispatch);
             for (unsigned i=0;i<3;++i)
                 Read(dir/("off0"+family+char('a'+i)+".bnk"),Officer+128*i);
+            british=false;
+            if (!speech.empty() && NFS4::BritishPolice(std::string(name))) {
+                for (auto folder : NFS4::BritishFolders)
+                    if (BritishRadio(speech/folder)) { british=true; break; }
+            }
+            VehicleSpeech(Description,root,car,paint,extracted);
         }
         // Keep the replay IDs stable. High Stakes stores warnings at 32..39,
         // the last warning at 40 and arrests at 48..54, separately from PA lines.
@@ -205,6 +254,7 @@ namespace OpenNFS::NFS3 {
                 return true;
             } catch (std::exception const &) { return false; }
         }
+        bool UsesBritishRadio() const { return british; }
         bool Ready() const { return wail && clips[0] && clips[Dispatch+36] && clips[Officer+16]; }
 
         bool HasDescription() const { return clips[Description] && clips[Description+16]; }
@@ -286,8 +336,7 @@ namespace OpenNFS::NFS3 {
             constexpr unsigned UpdateRows = 20;
             auto const at=Place(row);
             unsigned const location=at ? at.place->id : 0;
-            float mph=kmh/1.609344f;
-            unsigned speed=clocked ? 0 : mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
+            unsigned speed=clocked ? 0 : SpeedReport(kmh);
             if (fresh || regained || (location && at.rows<=UpdateRows && location!=lastPlace)) {
                 int caller=cop;
                 if (fresh && !(fresh&(1u<<cop))) {
@@ -367,8 +416,7 @@ namespace OpenNFS::NFS3 {
             auto const spoken=Worded(at,voice), echoed=Worded(at,Dispatch);
             if (r.caught) Say({voice+16+id,clips[token+2] ? token+2 : token,voice+46,Dispatch+32+id%2});
             else {
-                float const mph=kmh/1.609344f;
-                unsigned const speed=mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
+                unsigned const speed=SpeedReport(kmh);
                 Say({voice+16+id,token,spoken.distance,spoken.name,speed ? voice+speed : None,
                      Dispatch+16,Dispatch+20+id,description,echoed.distance,echoed.name});
                 r.rest=45.f;
