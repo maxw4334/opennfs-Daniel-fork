@@ -54,6 +54,7 @@ int main(int argc, char **argv) {
     static_assert(Radio::TrackIndex("tr00")==0 && Radio::TrackIndex("tr07")==7);
     static_assert(Radio::TrackIndex("custom")==-1);
     static_assert(NFS3::ResolvePcTrack("custom","TR05")==5);
+    static_assert(NFS3::InsideCave(5,1000) && !NFS3::InsideCave(5,1080) && !NFS3::InsideCave(5,900) && !NFS3::InsideCave(1,1000));
     static_assert(NFS3::ResolvePcTrack("TRK005","tr00")==5);
     static_assert(Radio::TrackIndex("Lost Canyons")==5 && Radio::TrackIndex("lostcany")==5);
     static_assert([] {

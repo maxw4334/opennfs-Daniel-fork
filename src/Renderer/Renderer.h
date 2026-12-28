@@ -133,6 +133,8 @@ namespace OpenNFS {
         FogParameters m_fog;
         FogParameters m_skyFog;
         int m_cameraRoadSlice{-1};
+        bool _InsideCave(glm::vec3 const &camera) const;
+        int m_trackIndex{-1};
         bool m_cameraPolygonCovered{};
 
         // Smoothed deltatime for stable FPS display

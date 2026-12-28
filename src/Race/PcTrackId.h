@@ -52,6 +52,9 @@ namespace OpenNFS::NFS3 {
         int const index = PcTrackIndex(tag);
         return index < 0 ? PcTrackIndex(name) : index;
     }
+    // Lost Canyons' ruins lie in one huge cave: no sky from a little way into the entrance until just before daylight
+    // shows ahead. The track's own fog goes black over the same rows.
+    constexpr bool InsideCave(int track, int row) { return track == 5 && row >= 915 && row < 1072; }
     constexpr PcRegion const &RegionOrDefault(int index) {
         return PcRegions[index >= 0 && index < 9 ? index : 0];
     }

@@ -8,6 +8,7 @@
 
 #include "../Race/Agents/RacerAgent.h"
 #include "../Race/OrbitalManager.h"
+#include "../Race/PcTrackId.h"
 #include "../Race/SkidMarkSystem.h"
 #include <backends/imgui_impl_opengl3.h>
 #include <implot.h>
@@ -26,6 +27,7 @@ namespace OpenNFS {
         : m_window(window), m_logger(onfsLogger), m_nfsAssetList(std::move(installedNFS)), m_track(currentTrack),
           m_skyRenderer(currentTrack->Assets().sky), m_debugRenderer(debugDrawer) {
         LOG(DEBUG) << "Renderer Initialised";
+        m_trackIndex = NFS3::ResolvePcTrack(currentTrack->Assets().tag, currentTrack->Assets().name);
         if (currentTrack->Assets().sky) m_carRenderer.SetEnvironmentMap(currentTrack->Assets().sky->reflection);
         if (currentTrack->Assets().nfsVersion == NFSVersion::NFS_4) {
             try {
@@ -122,6 +124,18 @@ namespace OpenNFS {
         m_weatherSounds=frame.sounds;
         m_rainIntensity=frame.rainIntensityPercent;
         m_weatherRenderer.Render(frame,m_weather->DropGeometry(0,projection),width,height);
+    }
+
+    bool Renderer::_InsideCave(glm::vec3 const &camera) const {
+        if (m_trackIndex != 5) return false;
+        auto const &road = m_track->Assets().virtualRoad;
+        int row = -1;
+        float nearest = std::numeric_limits<float>::max();
+        for (std::size_t i = 0; i < road.size(); ++i) {
+            auto const offset = camera - road[i].position;
+            if (float const distance = glm::dot(offset, offset); distance < nearest) { nearest = distance; row = int(i); }
+        }
+        return NFS3::InsideCave(m_trackIndex, row);
     }
 
     void Renderer::_UpdateFog(BaseCamera const &camera, bool renderSky, int highStakesFogMode,
@@ -379,7 +393,8 @@ namespace OpenNFS {
             });
         }
         m_shadowMapRenderer.Render(activeLight, activeCamera, m_track->textureArrayID, shadowCasters, racers);
-        if (userParams.drawSkydome) {
+        bool const sky = userParams.drawSkydome && !_InsideCave(activeCamera.position);
+        if (sky) {
             m_skyRenderer.Render(activeCamera, activeLight, totalTime, userParams.weatherMixFactor,m_skyFog);
         }
 
@@ -503,7 +518,7 @@ namespace OpenNFS {
             return glm::dot(da, da) < glm::dot(db, db);
         });
         m_rearView.Render(width, height, [&] {
-            if (userParams.drawSkydome)
+            if (userParams.drawSkydome && !_InsideCave(activeCamera.position))
                 m_skyRenderer.Render(mirror, activeLight, totalTime, userParams.weatherMixFactor, m_skyFog);
             m_trackRenderer.Render(racers, mirror, m_track->textureArrayID, rearVisible.entities, rearVisible.lights,
                                    userParams, m_shadowMapRenderer.GetTextureArrayID(), ambientFactor, m_fog);
