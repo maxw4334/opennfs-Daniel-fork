@@ -3,6 +3,12 @@
 This fork is shared by more than one AI assistant working for the same owner.
 Read this before starting, and update it in the same commit as your work.
 
+## In progress (Claude, 2026-12-28): High Stakes physics in Hot Pursuit, traffic
+
+- Owner asked for High Stakes' own physics in Hot Pursuit and for traffic to stop hitting walls. Claude is changing
+  `RacerManager`, `RacerAgent`, `Car`, `PhysicsManager`, `RaceSession` (pursuit parts) and `Settings::ResolvePhysics`:
+  please leave those until this note goes. Traffic is done: `Agents/RoadManners.h` (real lanes, corner speeds).
+
 ## Build 62: High Stakes shortcuts (Claude, 2026-12-28)
 
 - The barriers at shortcuts (Empire City, and by the EA building on Atlantica) were not walls in the data. `ConstrainRoadBounds`
