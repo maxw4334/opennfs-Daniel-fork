@@ -744,3 +744,4 @@ Both of us built replay saving at the same time. The merge keeps the version tha
 - **Sound:** `EaSoundBank` reads PlayStation ADPCM banks (platform 1). `EngineSoundFiles` unpacks `z<car>eng.viv`; slot 3 is the horn; `zgeneng.bnk` has the PC slots 40 to 47 for tyres.
 - **Still from the PC game:** handling, police voices, particles. Not used yet: `ZTRnn.COP`, `ztrNN0X.aud` ambience.
 - **Music:** `PS1StakesMusic.h` lists the songs in `zzzzymus.viv` (18 for races) and `zzzzamus.viv` (menus); `StreamingMusic` plays them from the archive.
+- **Build 66 crashed at the main menu on Windows.** `MenuMusic.h` was edited during the Windows build, so `MainMenuState` kept the old size of `MenuSong`. Release builds now go through `tools/release/build_windows.sh`: all our files afresh, and it stops if a source changes meanwhile. Do not edit while it runs.
