@@ -16,7 +16,7 @@
 namespace LibOpenNFS {
     namespace Shared { struct TrackSky; }
     namespace NFS3 { struct CollisionData; }
-    namespace NFS4 { struct CollisionData; }
+    namespace NFS4 { struct CollisionData; namespace PS1 { struct RoadData; } }
     class Track {
       public:
         Track(NFSVersion _nfsVersion, std::string const &_name, std::string const &_basePath, std::string const &_tag = "");
@@ -44,6 +44,7 @@ namespace LibOpenNFS {
         std::vector<TrackVRoad> virtualRoad;
         std::shared_ptr<NFS3::CollisionData const> nfs3Collision;
         std::shared_ptr<NFS4::CollisionData const> nfs4Collision;
+        std::shared_ptr<NFS4::PS1::RoadData const> ps1HighStakesRoad;
         std::shared_ptr<Shared::TrackSky const> sky;
         std::vector<TrackBlock> trackBlocks;
         std::vector<TrackEntity> globalObjects;

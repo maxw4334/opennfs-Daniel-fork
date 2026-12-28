@@ -61,6 +61,7 @@ set(LIBOPENNFS_SOURCES
         NFS4/PC/FRD/AnimBlock.cpp
         NFS4/PC/FRD/SpecialBlock.cpp
         NFS4/PC/TEXT/TextFile.cpp
+        NFS4/PS1/TrackLoader.cpp
         Shared/CAN/CanFile.cpp
         Shared/Audio/EaAudioStream.cpp
         Shared/Audio/EaAudioHeader.cpp

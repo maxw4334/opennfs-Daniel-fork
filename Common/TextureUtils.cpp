@@ -218,6 +218,9 @@ namespace LibOpenNFS {
         case NFSVersion::NFS_4:
             nfsTexArchivePath << trackPath << "/tr0.qfs";
             break;
+        case NFSVersion::NFS_4_PS1:
+            nfsTexArchivePath << trackPath << "0.psh";
+            break;
         case NFSVersion::UNKNOWN:
         default:
             ASSERT(false, "Trying to extract track textures from unknown NFS version");
