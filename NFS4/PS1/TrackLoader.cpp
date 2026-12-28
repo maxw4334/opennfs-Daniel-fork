@@ -7,6 +7,7 @@
 #include "../../Shared/HRZ/TrackSky.h"
 #include "../../Shared/TrackMaterials.h"
 #include "RoadData.h"
+#include "../../Shared/Compression/Huffman.h"
 #include "SerializedGroup.h"
 #include <algorithm>
 #include <cmath>
@@ -347,11 +348,27 @@ namespace LibOpenNFS::NFS4::PS1 {
             slice.normal = Direction(row, 12);
             slice.forward = Direction(row, 15);
             slice.right = Direction(row, 18);
-            slice.leftLimit = Read<std::uint16_t>(row, 22) / 256.f;
-            slice.rightLimit = Read<std::uint16_t>(row, 24) / 256.f;
+            slice.covered = row[21] == 'D';
+            slice.laneMask = Read<std::uint16_t>(row, 22);
+            slice.leftLimit = Read<std::uint16_t>(row, 24) / 256.f;
+            slice.rightLimit = Read<std::uint16_t>(row, 26) / 256.f;
             slice.leftLanes = std::max(1u, unsigned(row[29]) >> 4);
             slice.rightLanes = std::max(1u, unsigned(row[29]) & 15u);
+            constexpr float LaneWidthUnit = .46f; // fitted to the PC tracks, which are these 1.3 times smaller
+            slice.leftLaneWidth = row[30] * LaneWidthUnit;
+            slice.rightLaneWidth = row[31] * LaneWidthUnit;
             road->slices.push_back(std::move(slice));
+        }
+        try {
+            auto const offsets = Shared::UnpackHuffman(LoadFile(trackBasePath + ".qbe")), bends = Shared::UnpackHuffman(LoadFile(trackBasePath + ".qcr"));
+            for (std::size_t i = 0; i < road->slices.size(); ++i) {
+                road->lineOffset.push_back(static_cast<std::int8_t>(offsets.at(i)) / 4.f);
+                road->lineCurvature.push_back(bends.at(i) / 4096.f);
+            }
+        } catch (std::exception const &error) {
+            road->lineOffset.clear();
+            road->lineCurvature.clear();
+            LogWarning("High Stakes PS1 racing line unavailable: %s", error.what());
         }
 
         std::uint32_t entityId = 0;
@@ -541,7 +558,8 @@ namespace LibOpenNFS::NFS4::PS1 {
             position.y += .2f;
             auto const right = slice.right * Reflect;
             auto const leftWall = right * slice.leftLimit, rightWall = right * slice.rightLimit;
-            track.virtualRoad.emplace_back(position, (rightWall - leftWall) * .5f, slice.normal * Reflect, slice.forward * Reflect, right, leftWall, rightWall, 0);
+            // As on the PC the centre line is where cars start and come back: the middle between the walls can be a verge.
+            track.virtualRoad.emplace_back(position, glm::vec3(0), slice.normal * Reflect, slice.forward * Reflect, right, leftWall, rightWall, 0);
         }
         track.ps1HighStakesRoad = std::move(road);
         try {

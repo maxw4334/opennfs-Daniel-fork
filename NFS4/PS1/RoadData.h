@@ -14,6 +14,9 @@ namespace LibOpenNFS::NFS4::PS1 {
         glm::vec3 centre{}, right{}, normal{}, forward{};
         float leftLimit{}, rightLimit{};
         unsigned leftLanes{1}, rightLanes{1};
+        float leftLaneWidth{}, rightLaneWidth{};
+        std::uint16_t laneMask{}; // as in PC tracks: bit 14 is the leftmost of fourteen lanes, 7 and 6 those beside the centre
+        bool covered{};           // a tunnel, bridge or overhang
         std::vector<RoadQuad> quads; // side by side across the road
     };
     struct SolidObject {
@@ -26,5 +29,7 @@ namespace LibOpenNFS::NFS4::PS1 {
         std::vector<RoadSlice> slices;
         std::vector<std::vector<SolidObject>> objects; // per block of rows
         std::vector<unsigned> firstSlice;              // of each block
+        // The game's own racing line, a value for each row: metres right of the centre, and how sharply it bends (1 / radius).
+        std::vector<float> lineOffset, lineCurvature;
     };
 }
