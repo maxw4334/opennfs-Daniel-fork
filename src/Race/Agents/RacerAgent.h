@@ -73,6 +73,7 @@ namespace OpenNFS {
         float m_waiting{};        // seconds behind something that does not move
         int m_patrolRow{-1};      // row the patrol lane was last chosen for
         float m_patrolShift{};    // metres off the usual lane, to pass pillars and islands
+        bool m_patrolBlocked{};
         glm::vec3 m_chaseVelocity{};
         int m_chaseRole{};
         float m_chasePower{1.f}; // engine help while chasing

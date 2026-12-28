@@ -71,6 +71,7 @@ namespace OpenNFS {
         [[nodiscard]] int PursuitTickets() const { return m_pursuit ? m_pursuit->Tickets() : -1; }
         [[nodiscard]] PlayerAgent &Player() { return *m_playerAgent; }
         [[nodiscard]] std::vector<std::shared_ptr<CarAgent>> const &Racers() const { return m_racerManager.racers; }
+        [[nodiscard]] LibOpenNFS::Track const &TrackAssets() const { return m_track->Assets(); }
         [[nodiscard]] bool Arrested() const { return m_pursuit && m_pursuit->Arrested(); }
         [[nodiscard]] std::optional<RaceResults> Results() const {
             return m_finishing && m_finished ? std::optional{m_results} : std::nullopt;

@@ -24,6 +24,7 @@
 #include "../Physics/NFS3/NFS3CarpAdapter.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
 #include "../Physics/NFS4/NFS4TrackAdapter.h"
+#include "Agents/RoadManners.h"
 
 using json = nlohmann::json;
 
@@ -311,13 +312,10 @@ namespace OpenNFS {
             auto const &point = road[row];
             glm::vec3 right{point.right.x, 0, point.right.z};
             right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
-            float const side = reverse ? -1.f : 1.f; // in its own right-hand lane
             // The same lane _Patrol drives (driving line, at most 3.5 m across, 2.5 m off the wall), so a cruiser
             // starts parallel to the road and clear of walls and medians. (Parking up to 7 m off the reference
             // line put Hometown cruisers onto Main Street's rail.)
-            float const wall = glm::length(side > 0 ? point.rightWall : point.leftWall);
-            float const lane = std::min(3.5f, std::max(0.f, wall - 2.5f));
-            glm::vec3 const position = point.position + point.drivingLineOffset + point.respawn + right * (side * lane);
+            glm::vec3 const position = point.position + point.drivingLineOffset + point.respawn + right * KeepRight(m_currentTrack->Assets(), row, reverse);
             glm::vec3 const heading = reverse ? -point.forward : point.forward;
             glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - heading, point.normal)))};
             cop->PlaceOnRoad(position, orientation, row);
@@ -434,8 +432,7 @@ namespace OpenNFS {
             auto const &point = road[*row];
             glm::vec3 right{point.right.x, 0, point.right.z};
             right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
-            float const lane = std::min(3.5f, std::max(0.f, glm::length(reverse ? point.leftWall : point.rightWall) - 2.5f));
-            glm::vec3 position = point.position + point.drivingLineOffset + point.respawn + right * (reverse ? -lane : lane);
+            glm::vec3 position = point.position + point.drivingLineOffset + point.respawn + right * KeepRight(m_currentTrack->Assets(), *row, reverse);
             glm::vec3 const heading = reverse ? -point.forward : point.forward;
             unsigned at = *row;
             // A pillar or island in that lane: the nearest clear place along the road.

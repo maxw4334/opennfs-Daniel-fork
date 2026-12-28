@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <array>
 #include <set>
 #include "RacerAgent.h"
 #include "../PoliceStrength.h"
 #include "../RespawnSpot.h"
+#include "RoadManners.h"
 #include "../../Util/Utils.h"
 
 #include "../../Physics/Car.h"
@@ -64,7 +66,7 @@ namespace OpenNFS {
             vehicle->ApplyControls(parked);
             return;
         }
-        if (auto *simulation = vehicle->GetNFS3Simulation(); simulation && m_police) simulation->SetYawAssist(0.f);
+        if (auto *simulation = vehicle->GetNFS3Simulation(); simulation && (m_police || civilian)) simulation->SetYawAssist(0.f);
         if (m_police && m_giveWay && !m_chase) {
             auto const &body = vehicle->GetVehicleRigidBody()->getWorldTransform();
             auto offset = *m_giveWay - Utils::bulletToGlm(body.getOrigin());
@@ -165,8 +167,8 @@ namespace OpenNFS {
         glm::vec3 right{target.right.x, 0, target.right.z};
         right = glm::length(right) > .1f ? glm::normalize(right) : glm::vec3(1, 0, 0);
         // Keep right of centre relative to the patrol's own direction of travel.
-        float const lane = std::min(3.5f, std::max(0.f, glm::length(m_patrolReverse ? target.leftWall : target.rightWall) - 2.5f));
-        glm::vec3 const usual = target.position + target.drivingLineOffset + right * (m_patrolReverse ? -lane : lane);
+        int const targetRow = ((row + step * ahead) % n + n) % n;
+        glm::vec3 const usual = target.position + target.drivingLineOffset + right * KeepRight(m_track->Assets(), std::size_t(targetRow), m_patrolReverse);
         // The nearest car in front in this lane. One that has stopped is driven round, below.
         glm::vec3 const place = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
         glm::vec3 onward = glm::vec3(road[std::size_t(row)].forward) * float(step);
@@ -194,11 +196,11 @@ namespace OpenNFS {
         }
         // Round pillars, islands and barriers standing in that lane (Empire City): the nearest clear line to the one
         // being driven. Without this patrols ran into one pillar after another and were put back each time.
-        int const targetRow = ((row + step * ahead) % n + n) % n;
         if (auto const *simulation = vehicle->GetNFS3Simulation(); simulation && (targetRow != m_patrolRow || lookAgain) && simulation->Roads().size() == road.size()) {
             m_patrolRow = targetRow;
             auto const here = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
             glm::vec3 const beyond = glm::normalize(glm::vec3(target.forward)) * float(step);
+            float const half = civilian ? std::max(1.5f, vehicle->assetData.metadata.nfs3ModelHalfSize.x + .6f) : 1.5f; // lorries are wide
             // Clear all the way from the car to the spot, and on along the road from there.
             auto clear = [&](float shift, float length) {
                 glm::vec3 const spot = usual + right * shift, way = spot - here;
@@ -207,19 +209,27 @@ namespace OpenNFS {
                     for (float t = 0; t <= 1.f; t += .1f)
                         if (glm::distance(glm::vec2(car.x, car.z), glm::vec2(here.x, here.z) + glm::vec2(way.x, way.z) * t) < 2.6f ||
                             glm::distance(glm::vec2(car.x, car.z), glm::vec2(spot.x, spot.z) + glm::vec2(beyond.x, beyond.z) * (length * t)) < 2.6f) return false;
-                return distance > 1.f && ClearForCar(simulation->Roads(), std::size_t(row), here, way, distance) &&
-                       ClearForCar(simulation->Roads(), std::size_t(targetRow), spot, beyond, length);
+                return distance > 1.f && ClearForCar(simulation->Roads(), std::size_t(row), here, way, distance, half) &&
+                       ClearForCar(simulation->Roads(), std::size_t(targetRow), spot, beyond, length, half);
             };
             float const now = m_patrolShift;
-            // Back to the usual lane when it is open, else the line nearest to the one being driven.
+            // Back to the usual lane when it is open, else a line near both the one being driven and the usual one: going
+            // by the first alone, a car could end up on the far side of the road for good.
             bool found = clear(0.f, 24.f);
             if (found) m_patrolShift = 0.f;
-            for (float const length : {24.f, 6.f})
-                for (float off = 0.f; !found && off <= 14.f; off += 1.f)
-                    for (float const sign : {1.f, -1.f})
-                        if (!found && clear(now + sign * off, length)) { m_patrolShift = now + sign * off; found = true; }
+            else {
+                std::array<float, 29> lines;
+                for (std::size_t i = 0; i < lines.size(); ++i) lines[i] = float(i) - 14.f;
+                std::ranges::sort(lines, {}, [&](float line) { return std::abs(line - now) + .8f * std::abs(line); });
+                for (float const length : {24.f, 6.f})
+                    for (float const line : lines)
+                        if (!found && clear(line, length)) { m_patrolShift = line; found = true; }
+                if (!found) m_patrolShift = now * .5f;
+            }
+            m_patrolBlocked = !found;
             if (std::getenv("ONFS_PATROL_TRACE")) std::printf("patrol %u row %d shift %.0f -> %.0f %s\n", m_racerID, row, now, m_patrolShift, found ? "" : "nothing clear");
         }
+        if (m_patrolBlocked) gapLimit = std::min(gapLimit, 5.f); // gently, whatever comes
         glm::vec3 const aim = usual + right * m_patrolShift;
         auto const position = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
         glm::vec3 forward = Utils::bulletToGlm(vehicle->GetVehicle()->getForwardVector());
@@ -234,11 +244,14 @@ namespace OpenNFS {
         float const maxSteer = vehicle->assetData.physicsData.steeringClamp;
         VehicleControls controls;
         controls.steeringAngle = std::clamp(std::atan2(2.f * wheelbase * lateral, std::max(glm::dot(delta, delta), 1.f)), -maxSteer, maxSteer);
-        // Cruise at up to 75 km/h, slower into bends.
-        auto const &ahead12 = road[std::size_t(((row + step * 12) % n + n) % n)];
-        float const bend = std::acos(std::clamp(glm::dot(glm::normalize(glm::vec3(road[std::size_t(row)].forward.x, 0, road[std::size_t(row)].forward.z)),
-                                                         glm::normalize(glm::vec3(ahead12.forward.x, 0, ahead12.forward.z))), -1.f, 1.f));
-        float const cruise = std::min(m_cruise * std::clamp(1.f - bend * .8f, civilian ? .55f : .4f, 1.f), gapLimit);
+        // Slower into bends, by the road ahead and by how sharply it has to turn to reach its aim: heavy traffic on
+        // full lock at 40 km/h ran wide into the wall.
+        float const grip = civilian ? 2.5f : 4.f;
+        float const turning = 2.f * std::abs(lateral) / std::max(glm::dot(delta, delta), 1.f);
+        float const cruise = std::min({m_cruise, gapLimit, BendSpeed(road, std::size_t(row), step, grip), std::max(4.f, std::sqrt(grip * 1.3f / std::max(turning, 1e-4f)))});
+        // The physics gives lorries so little lock that they could not follow a bend at walking pace.
+        if (auto *simulation = vehicle->GetNFS3Simulation(); simulation && civilian)
+            simulation->SetYawAssist(speed > 1.f && glm::dot(delta, forward) > 0.f ? std::clamp(2.f * lateral / std::max(glm::dot(delta, delta), 1.f) * speed, -.9f, .9f) : 0.f);
         bool const facingAway = glm::dot(glm::normalize(delta + forward * .001f), forward) < 0.f;
         controls.throttleAxis = facingAway ? .35f : std::clamp((cruise - speed) / 4.f, 0.f, 1.f);
         controls.brakeAxis = speed > 3.f ? std::clamp((speed - cruise) / 6.f, 0.f, 1.f) : 0.f;

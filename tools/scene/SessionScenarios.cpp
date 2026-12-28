@@ -101,7 +101,7 @@ namespace OpenNFS::Tools {
         }
         // Ordinary traffic: how much of its time it drives, and how often racers and police run into it.
         float driving{}, halted{};
-        int hits{};
+        int hits{}, alone{};
         std::map<std::size_t, glm::vec3> before;
         int frames{};
         void Traffic(RaceSession const &session) {
@@ -117,12 +117,35 @@ namespace OpenNFS::Tools {
                 auto const to = racer.vehicle->carBodyModel.position - me.carBodyModel.position;
                 if (std::getenv("ONFS_TRAFFIC_MOMENTS") && glm::length(to) < 28.f && glm::length(to) > 12.f)
                     std::printf("moment %d car %zu %s %.0f m\n", frames, i, racer.vehicle->assetData.id.c_str(), glm::dot(to, glm::normalize(me.GetWorldVelocity() + glm::vec3(1e-4f))));
-                if (before.contains(i) && glm::distance(glm::vec2(now.x, now.z), glm::vec2(before[i].x, before[i].z)) > 2.5f) ++hits;
+                if (static auto const *who = std::getenv("ONFS_TRAFFIC_FOLLOW"); who && std::size_t(std::atoi(who)) == i && frames % 10 == 0) {
+                    auto const &point = session.TrackAssets().virtualRoad[racer.RoadRow()];
+                    auto const &body = racer.vehicle->GetVehicleRigidBody()->getWorldTransform();
+                    auto const nose = racer.vehicle->GetVehicle()->getForwardVector();
+                    auto const &state = racer.vehicle->vehicleState;
+                    std::printf("follow %.1f s row %u across %.1f up %.1f heading %.2f (sideways %.2f) %.0f km/h steer %.2f gas %.2f brake %.2f gear %d\n", frames / 60.f, racer.RoadRow(),
+                        glm::dot(racer.vehicle->carBodyModel.position - glm::vec3(point.position), glm::vec3(point.right)), racer.vehicle->carBodyModel.position.y - point.position.y,
+                        glm::dot(glm::vec3(nose.x(), nose.y(), nose.z()), glm::vec3(point.forward)), glm::dot(glm::vec3(nose.x(), nose.y(), nose.z()), glm::vec3(point.right)),
+                        glm::length(now) * 3.6f, state.steeringInput.value_or(state.gVehicleSteering), state.throttlePedal, state.brakePedal, int(state.requestedGear));
+                }
+                if (before.contains(i) && glm::distance(glm::vec2(now.x, now.z), glm::vec2(before[i].x, before[i].z)) > 2.5f) {
+                    ++hits;
+                    // Alone, or with another car?
+                    float near = 1e9f;
+                    for (std::size_t o = 0; o < session.Racers().size(); ++o)
+                        if (o != i) near = std::min(near, glm::distance(session.Racers()[o]->vehicle->carBodyModel.position, racer.vehicle->carBodyModel.position));
+                    alone += near > 7.f;
+                    if (std::getenv("ONFS_TRAFFIC_KNOCKS")) {
+                        auto const &point = session.TrackAssets().virtualRoad[racer.RoadRow()];
+                        auto const off = racer.vehicle->carBodyModel.position - glm::vec3(point.position);
+                        std::printf("\nknock %s car %zu %s row %u %s %.0f km/h, %.1f m across (walls %.1f %.1f), nearest car %.0f m\n", near > 7.f ? "wall" : "car", i, racer.vehicle->assetData.id.c_str(), racer.RoadRow(),
+                            glm::dot(before[i], glm::vec3(point.forward)) < 0 ? "against" : "along", glm::length(before[i]) * 3.6f, glm::dot(off, glm::vec3(point.right)), -glm::length(point.leftWall), glm::length(point.rightWall), near);
+                    }
+                }
                 before[i] = now;
             }
         }
         void Print() const {
-            if (driving + halted > 0) std::printf("\nTraffic: driving %.0f%% of %.0f s, hard knocks %d\n", 100 * driving / (driving + halted), driving + halted, hits);
+            if (driving + halted > 0) std::printf("\nTraffic: driving %.0f%% of %.0f s, hard knocks %d, %d of them without another car near\n", 100 * driving / (driving + halted), driving + halted, hits, alone);
             std::printf("\nPlayer: chased %.0f of %.0f s, got away %u times\n", chased, watched, escapes);
             std::printf("\nPolice: chasing %.0f s, idle near a racer %.1f s (longest %.1f), stuck %.1f s\n", chasing, idle, longest, stuck);
             std::fflush(stdout);

@@ -53,6 +53,21 @@ namespace OpenNFS::Tools {
             auto const &data = *track->Assets().nfs4Collision;
             auto const rows = NFS3::RoadsFromHighStakes(data);
             auto const scene = NFS4::RoadsFromTrack(data);
+            if (std::getenv("ONFS_LANES")) {
+                for (std::size_t i = 0; i < data.virtualRoad.size(); i += 10) {
+                    auto const &v = data.virtualRoad[i];
+                    auto const &r = scene.rows[i];
+                    std::printf("lanes %zu walls %.1f %.1f, left %d x %.2f right %d x %.2f mask %x;", i, -v.leftWall, v.rightWall, r.leftLaneCount, r.leftLaneWidth, r.rightLaneCount, r.rightLaneWidth, r.laneMask);
+                    for (float x = -v.leftWall; x <= v.rightWall; x += 1.f) {
+                        auto const at = v.refPt + v.right * x + v.forward * .9f;
+                        NFS3::RoadContact c; c.row = i;
+                        c = NFS3::QueryRoad({at.x, at.y, at.z}, rows, c);
+                        std::printf("%c", !c.onPolygon || c.outsideEdges ? '.' : "0123456789abcdef"[c.surface & 15]);
+                    }
+                    std::puts("");
+                }
+                return true;
+            }
             std::size_t empty = 0, polygons = 0, fewest = 99, most = 0;
             for (auto const &row : rows) { empty += row.polygons.empty(); polygons += row.polygons.size(); fewest = std::min(fewest, row.polygons.size()); most = std::max(most, row.polygons.size()); }
             std::size_t asked = 0, both = 0, neither = 0, lost = 0, extra = 0, high = 0, surface = 0, sideways = 0, across = 0, along = 0, joints = 0;
