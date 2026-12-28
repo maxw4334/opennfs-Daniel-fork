@@ -289,7 +289,7 @@ int main(int argc, char **argv) {
         for (auto const car : {"bmw5","b911","jxkr","mcf1","elni","ff50","pp91",""}) {
             SirenPlayback player;
             player.radio.Load(root,"uk","diab","rd","uk",*car ? stakes/"cars"/car : std::filesystem::path{},stakes/"audio/speech");
-            if (!player.radio.UsesBritishRadio() || !player.radio.HasDescription()) { std::cerr << "no British description for " << car << '\n'; return 47; }
+            if (!player.radio.UsesBritishRadio() || !player.radio.Ready() || !player.radio.HasDescription()) { std::cerr << "no British description for " << car << '\n'; return 47; }
         }
     for(int i=0;i<9;++i) {
         SirenPlayback player;

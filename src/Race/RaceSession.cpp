@@ -218,7 +218,9 @@ namespace OpenNFS {
                 if (highStakes) {
                     if (NFS4::BritishPolice(place) && !m_siren->radio.UsesBritishRadio())
                         LOG(WARNING) << "British dispatch/officer banks unavailable under " << speech.string();
-                    bool const loaded = NFS4::LoadWindowBank(speech, place, [&](auto const &path) {
+                    LOG(INFO) << "High Stakes police speech: " << m_track->Assets().name << " (" << place << ")" << " -> "
+                              << (m_siren->radio.UsesBritishRadio() ? "British" : "North American");
+                    bool const loaded = NFS4::LoadWindowBank(speech, m_siren->radio.UsesBritishRadio(), [&](auto const &path) {
                         if (!m_siren->radio.LoadWindowSpeech(path)) return false;
                         LOG(INFO) << "High Stakes warning/arrest bank: " << path.string();
                         return true;
