@@ -26,18 +26,34 @@ namespace OpenNFS::NFS4 {
         return {"ocareng.bnk", "genocar.bnk"};
     }
 
+    // Original CD files and extracted assets can differ in case.
+    inline std::filesystem::path EngineFile(std::filesystem::path const &dir, std::string name) {
+        auto path = dir / name;
+        if (std::filesystem::is_regular_file(path)) return path;
+        for (auto &c : name) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+        return std::filesystem::is_regular_file(dir / name) ? dir / name : path;
+    }
+
+    inline std::filesystem::path EngineTable(std::filesystem::path const &car, std::filesystem::path const &fallback,
+                                             std::string const &extension) {
+        auto table = EngineFile(car, "careng." + extension);
+        if (std::filesystem::is_regular_file(table) && std::filesystem::is_regular_file(EngineFile(car,"careng.bnk")))
+            return table;
+        return EngineFile(fallback, "engine." + extension);
+    }
+
     // OpenNFS consumes the files extracted from the original VIV archive.
     inline std::filesystem::path ResolveCarSoundBank(std::filesystem::path const &carDirectory,
                                                      std::filesystem::path const &sfxDirectory,
                                                      SoundBank bank, bool splitScreen = false) {
         auto const names = CarSoundBankNames(bank, splitScreen);
-        auto const archived = carDirectory / names.archiveFile;
+        auto const archived = EngineFile(carDirectory, names.archiveFile);
         if (std::filesystem::is_regular_file(archived)) return archived;
         if (bank == SoundBank::OtherCars) {
             auto const nfs3 = carDirectory / "ocar.bnk";
             if (std::filesystem::is_regular_file(nfs3)) return nfs3;
         }
-        return sfxDirectory / names.fallbackFile;
+        return EngineFile(sfxDirectory, names.fallbackFile);
     }
 
     // 0x0042b920, track-number table at 0x005aed20. These are original game

@@ -11,6 +11,8 @@ namespace OpenNFS::NFS4 {
         } catch (std::invalid_argument const &) { return false; }
     }
 
+    inline constexpr char const *BritishFolders[]{"british","BRITISH","British","uk","UK","english/british","ENGLISH/BRITISH"};
+
     template<class Load>
     bool LoadWindowBank(std::filesystem::path const &speech, std::string const &track, Load load) {
         auto tryFolder = [&](std::filesystem::path const &dir) {
@@ -22,7 +24,7 @@ namespace OpenNFS::NFS4 {
             return false;
         };
         if (BritishPolice(track)) {
-            for (auto folder : {"british","BRITISH","British","uk","UK","english/british","ENGLISH/BRITISH"})
+            for (auto folder : BritishFolders)
                 if (tryFolder(speech/folder)) return true;
         }
         return tryFolder(speech/"english") || tryFolder(speech/"ENGLISH");

@@ -34,16 +34,11 @@ namespace OpenNFS::NFS4 {
         std::uint32_t framesUntilEnvelope{};
         std::unique_ptr<AudioOutput> output;
 
-        static std::filesystem::path Select(std::filesystem::path const &car, std::filesystem::path const &fallback, char const *carName,
-                                            char const *fallbackName) {
-            auto const path = car / carName;
-            return std::filesystem::is_regular_file(path) ? path : fallback / fallbackName;
-        }
         Playback(std::filesystem::path const &car, std::filesystem::path const &fallback,
                  std::vector<std::filesystem::path> const &racers) {
             LibOpenNFS::Shared::EaSoundBank bank(ResolveCarSoundBank(car, fallback, SoundBank::Player));
-            tables[0] = LibOpenNFS::NFS4::LoadEngineSoundTable(Select(car, fallback, "careng.ctb", "engine.ctb"));
-            tables[1] = LibOpenNFS::NFS4::LoadEngineSoundTable(Select(car, fallback, "careng.ltb", "engine.ltb"));
+            tables[0] = LibOpenNFS::NFS4::LoadEngineSoundTable(EngineTable(car, fallback, "ctb"));
+            tables[1] = LibOpenNFS::NFS4::LoadEngineSoundTable(EngineTable(car, fallback, "ltb"));
             for (unsigned i = 0; i < LayerCount; ++i) {
                 int const slot = tables[i / 8].layers[i % 8].bankSlot;
                 if (slot < 0)
@@ -67,7 +62,7 @@ namespace OpenNFS::NFS4 {
                 };
                 auto const bankPath = ResolveCarSoundBank(directory, fallback, SoundBank::OtherCars);
                 auto sample = load(bankPath);
-                if (!sample && bankPath != fallback / "genocar.bnk") sample = load(fallback / "genocar.bnk");
+                if (!sample && bankPath != EngineFile(fallback,"genocar.bnk")) sample = load(EngineFile(fallback,"genocar.bnk"));
                 opponentSamples.push_back(std::move(sample));
             }
             output = std::make_unique<AudioOutput>(*this, OutputRate);

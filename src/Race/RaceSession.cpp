@@ -195,9 +195,12 @@ namespace OpenNFS {
                     return car.assetData.tag == NFSVersion::NFS_4
                         ? std::filesystem::path(CAR_PATH)/"NFS_4"/car.Folder() : std::filesystem::path{};
                 };
+                auto const speech = m_track->Assets().nfsVersion == NFSVersion::NFS_4 ?
+                    std::filesystem::path(m_track->Assets().basePath).parent_path().parent_path() / "audio/speech" :
+                    std::filesystem::path{};
                 m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().tag,
                                     m_playerAgent->vehicle->assetPath, NFS3::PaintCode(colour.r,colour.g,colour.b),
-                                    m_track->Assets().name, speechFolder(*m_playerAgent->vehicle));
+                                    m_track->Assets().name, speechFolder(*m_playerAgent->vehicle), speech);
                 for (std::size_t i = 1; i < first; ++i) {
                     auto const &car = *racers[i]->vehicle;
                     auto const paint = car.vehicleState.colour;
@@ -205,8 +208,8 @@ namespace OpenNFS {
                                              car.assetPath, NFS3::PaintCode(paint.r, paint.g, paint.b), speechFolder(car));
                 }
                 if (m_track->Assets().nfsVersion == NFSVersion::NFS_4) {
-                    auto const speech = std::filesystem::path(m_track->Assets().basePath).parent_path().parent_path() /
-                                        "audio/speech";
+                    if (NFS4::BritishPolice(m_track->Assets().name) && !m_siren->radio.UsesBritishRadio())
+                        LOG(WARNING) << "British dispatch/officer banks unavailable under " << speech.string();
                     bool const loaded = NFS4::LoadWindowBank(speech, m_track->Assets().name, [&](auto const &path) {
                         if (!m_siren->radio.LoadWindowSpeech(path)) return false;
                         LOG(INFO) << "High Stakes warning/arrest bank: " << path.string();
