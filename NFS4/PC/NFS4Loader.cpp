@@ -3,6 +3,7 @@
 #include "NFS4Loader.h"
 #include <Shared/CarLights.h>
 #include <Shared/TrackMaterials.h>
+#include <Shared/TrackGlows.h>
 
 #include "FCE/FceFile.h"
 #include "FRD/AnimBlock.h"
@@ -153,6 +154,8 @@ namespace LibOpenNFS::NFS4 {
         } else LogWarning("Race finish camera unavailable: %s", finishPath.c_str());
         track.trackTextureAssets = _ParseTextures(track);
         std::tie(track.trackBlocks, track.globalObjects) = _ParseFRDModels(frdFile, track);
+        if (std::ifstream settings(p/("tr"+conditionSuffix+".ini")); settings)
+            Shared::ApplyTrackGlows(track.trackBlocks, Shared::ReadTrackGlows(settings));
         track.virtualRoad = _ParseVirtualRoad(frdFile);
         auto collision = std::make_shared<CollisionData>();
         collision->virtualRoad = frdFile.vroadBlocks;
@@ -438,7 +441,7 @@ namespace LibOpenNFS::NFS4 {
             // Light and sound sources
             for (uint32_t lightNum{0}; lightNum < rawTrackBlock.header.nLightsrc.num; ++lightNum) {
                 glm::vec3 lightCenter{Utils::FixedToFloat(rawTrackBlock.lightsrc[lightNum].refpoint) * TRACK_SCALE_FACTOR};
-                trackBlock.lights.emplace_back(lightNum, lightCenter, rawTrackBlock.lightsrc[lightNum].type);
+                if (TrackLight::IsLamp(rawTrackBlock.lightsrc[lightNum].type)) trackBlock.lights.emplace_back(lightNum, lightCenter, rawTrackBlock.lightsrc[lightNum].type);
             }
             for (uint32_t soundNum{0}; soundNum < rawTrackBlock.header.nSoundsrc.num; ++soundNum) {
                 glm::vec3 soundCenter{Utils::FixedToFloat(rawTrackBlock.soundsrc[soundNum].refpoint) * TRACK_SCALE_FACTOR};

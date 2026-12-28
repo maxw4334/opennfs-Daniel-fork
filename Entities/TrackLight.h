@@ -16,7 +16,9 @@ namespace LibOpenNFS {
                    float unknown4);
         ~TrackLight() override = default;
         // NFS3 and 4 light data stored in TR.ini [track glows]
-        uint32_t nfsType;
+        uint32_t nfsType{};
+        // 100 and up are no lamps: the glow table ends at 31.
+        static constexpr bool IsLamp(uint32_t type) { return (type & 0xffff) < 32; }
         uint32_t unknown1, unknown2, unknown3;
         float unknown4;
     };
