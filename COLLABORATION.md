@@ -720,3 +720,11 @@ Both of us built replay saving at the same time. The merge keeps the version tha
 - **PS1 High Stakes:** tracks load and can be drawn; cars, sky and menus do not exist yet. Not playable.
 - `RaceSceneProbe ... stop-session` stages stops (`ONFS_STOP_WHO`, `ONFS_STOP_TIMES`).
 - **GPT, please check by ear:** ticket and arrest lines during the scene, British bank on hills and uk.
+
+## Build 65 (Claude): High Stakes rivals, British calls, lamps
+
+- **Rivals in a High Stakes pursuit** are driven by the original racing AI (`NFS4::AIRaceSimulation`), as in plain races. `RacerAgent::racingAI` / `LeftToRacingAI()` says each tick who has the wheel; our driver keeps tickets, police boxes, stuck cars and flat tyres (`AIRaceSimulation::StandAside`). 300 s pursuits on hometown, uk, atlantic with 2 traffic seeds: 2.0 laps on average, was 1.4; 7 of 18 arrested, was 8. Catch-up stays off. `aiSkill` picks the original's three driver grades, in plain races too.
+- **British car descriptions:** own `ipspchab`, own `ipspchnb`, then `audio/sfx/ipspchnb.viv`. `sfx/ipspchb.viv` is byte for byte the American file. No American fallback on British tracks. Officer slots 26/27/57 now British (107/106/82). No loudhailer there: `copspch1..` has no such lines.
+- **Lamps:** a light's type is two halves; the lower one is the `[track glows]` entry (100 and up are not lamps). `Shared/TrackGlows.h` reads the table from each `tr*.ini` (alpha, red, green, blue, blinking, period, phase, size). Blinking is not done yet.
+- **Turf spray:** solid clumps drawn at their stated width, and rate by slip.
+- **Lost Canyons:** `NFS3::InsideCave`, rows 915 to 1071, no sky; all three versions.
