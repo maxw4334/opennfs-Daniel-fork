@@ -22,6 +22,7 @@ namespace OpenNFS::Tools {
     void ReportJumps(std::shared_ptr<Track> const &track, char const *carName);
     void ReportResets(std::shared_ptr<Track> const &track, char const *carName);
     void ReportPillars(std::shared_ptr<Track> const &track, char const *carName);
+    void ReportShortcuts(std::shared_ptr<Track> const &track, char const *carName);
     void ReportClimbs(std::shared_ptr<Track> const &track, char const *carName);
     void ReportChaseCamera(std::shared_ptr<Track> const &track, char const *carName);
     void ValidateTrackEffects(Track &track, PhysicsManager &physics);

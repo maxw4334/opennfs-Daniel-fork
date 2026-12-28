@@ -29,6 +29,7 @@ namespace OpenNFS::NFS3 {
         std::uint8_t wallFlags{};
         std::array<int, 2> extraNeighbours{-1, -1};
         std::vector<RoadPolygon> polygons;
+        std::vector<int> beside; // loose tracks: rows of other stretches of the lap that run alongside
         bool loose{}; // polygons not in one tidy strip per row (High Stakes tracks): look at all of them nearby
     };
     struct RoadContact {
@@ -54,6 +55,8 @@ namespace OpenNFS::NFS3 {
     [[nodiscard]] std::size_t FindRoadRow(FixedVector3 const &point, std::span<RoadRow const> rows, std::size_t previous);
     [[nodiscard]] RoadContact QueryRoad(Vector3 const &position, std::span<RoadRow const> rows, RoadContact const &previous);
     void ConstrainRoadBounds(Vector3 &position, Matrix3 const &body, Vector3 const &halfExtents, RoadRow const &row);
+    // ConstrainRoadBounds, except on a loose road's ground: a shortcut there leads outside the main road's limits.
+    void KeepOnTrack(Vector3 &position, Matrix3 const &body, Vector3 const &halfExtents, RoadContact const &contact, std::span<RoadRow const> rows);
     [[nodiscard]] bool HasRoadCeiling(Vector3 const &position, RoadRow const &row); // 0x00420bf0
     [[nodiscard]] float ResolveTrackObjects(Vector3 &position, MotionState &motion, Matrix3 const &basis, Vector3 const &half, float mass,
                                             float inverseMass, float inertia, bool airborne, float clearance, float speed,

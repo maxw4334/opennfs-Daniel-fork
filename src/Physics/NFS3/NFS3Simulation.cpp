@@ -250,7 +250,7 @@ namespace OpenNFS::NFS3 {
             RecordImpact(before);
             auto const &now = m_state.motion.velocity;
             if (std::hypot(now.x - before.x, now.y - before.y, now.z - before.z) > 5.f) m_tumbling = kTumbleTicks;
-            ConstrainRoadBounds(m_position, m_basis, m_body.halfExtents, (*m_roads)[m_contact.row]);
+            KeepOnTrack(m_position, m_basis, m_body.halfExtents, m_contact, *m_roads);
         }
     }
     void Simulation::FinishTick() {

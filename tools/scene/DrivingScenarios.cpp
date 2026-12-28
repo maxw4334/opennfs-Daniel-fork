@@ -11,6 +11,7 @@
 #include <chrono>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <set>
 #include <glm/gtx/quaternion.hpp>
 #include "../../src/Util/Utils.h"
@@ -614,6 +615,124 @@ namespace OpenNFS::Tools {
                 }
             std::printf("\npillar row %u %s: %d of %d got inside, closest %.1f m from its middle, lost %d\n", row, side == 0 ? "middle" : side < 0 ? "left" : "right", inside, tries, closest, lost);
         }
+        physics.SetNFS3ControlTick({});
+    }
+
+    // High Stakes shortcuts: every stretch of ground outside the main road's limits, driven from one end to the other.
+    void ReportShortcuts(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
+        Config::get().race.automaticTransmission = true;
+        Config::get().race.physicsModel = PhysicsModel::NFS3_PC;
+        PhysicsManager physics(track);
+        RacerAgent agent(RacerData{"Player", carName}, CarLoader::LoadCar(NFSVersion::NFS_4, carName), track, 0);
+        auto const car = agent.vehicle;
+        physics.RegisterVehicle(car);
+        physics.SetNFS3ControlTick([&] { car->ApplyControls(VehicleControls{}); });
+        auto run = [&](int ticks) { for (int t = 0; t < ticks; ++t) physics.StepSimulation(1.f / 64, {agent.m_nearestTrackblockID}); };
+        agent.ResetToVroad(0, 0);
+        run(520);
+        auto const rows = car->GetNFS3Simulation()->Roads();
+        struct Piece { std::size_t row; int polygon; glm::vec3 middle; bool outside; float room; std::vector<std::size_t> next; int cluster = -1; };
+        std::vector<Piece> pieces;
+        std::map<std::pair<std::size_t, int>, std::size_t> index;
+        for (std::size_t i = 0; i < rows.size(); ++i)
+            for (int p = 0; p < int(rows[i].polygons.size()); ++p) {
+                auto const &polygon = rows[i].polygons[p];
+                auto const surface = polygon.flags & 15;
+                if (surface == 0 || surface == 14 || polygon.frame[4] < .3f) continue;
+                glm::vec3 m(0);
+                for (auto const &v : polygon.vertices) m += glm::vec3(v.x, v.y, v.z) * .25f;
+                NFS3::Vector3 held{m.x, m.y, m.z};
+                NFS3::ConstrainRoadBounds(held, {1, 0, 0, 0, 1, 0, 0, 0, 1}, {.1f, .1f, .1f}, rows[i]);
+                index[{i, p}] = pieces.size();
+                pieces.push_back({i, p, m, std::hypot(held.x - m.x, held.z - m.z) > .5f, 9.f, {}});
+            }
+        for (auto &piece : pieces) {
+            NFS3::RoadContact c; c.row = piece.row; c.polygon = piece.polygon; c.onPolygon = true;
+            auto const &v = rows[piece.row].polygons[piece.polygon].vertices;
+            for (int const edge : {1, 2, 4, 8}) {
+                auto const other = NFS3::RoadNeighbour(c, edge, rows);
+                auto const found = other ? index.find({other->row, other->polygon}) : index.end();
+                if (found != index.end() && std::abs(pieces[found->second].middle.y - piece.middle.y) < 4.f) { piece.next.push_back(found->second); continue; }
+                int const a = edge == 1 ? 1 : edge == 2 ? 3 : edge == 4 ? 0 : 2;
+                glm::vec2 const from(v[a].x, v[a].z), along = glm::normalize(glm::vec2(v[(a + 1) % 4].x, v[(a + 1) % 4].z) - from), to = glm::vec2(piece.middle.x, piece.middle.z) - from;
+                piece.room = std::min(piece.room, std::abs(along.x * to.y - along.y * to.x));
+            }
+        }
+        int clusters = 0;
+        for (std::size_t i = 0; i < pieces.size(); ++i) {
+            if (!pieces[i].outside || pieces[i].cluster >= 0) continue;
+            std::vector<std::size_t> open{i};
+            pieces[i].cluster = clusters;
+            while (!open.empty()) {
+                auto const at = open.back(); open.pop_back();
+                for (auto const n : pieces[at].next) if (pieces[n].outside && pieces[n].cluster < 0) { pieces[n].cluster = clusters; open.push_back(n); }
+            }
+            ++clusters;
+        }
+        int driven = 0, through = 0;
+        for (int c = 0; c < clusters; ++c) {
+            // From the road at one end to the road at the other, the middle of the ground preferred.
+            std::vector<std::size_t> ends;
+            for (std::size_t i = 0; i < pieces.size(); ++i)
+                if (!pieces[i].outside && pieces[i].room > 1.3f && std::ranges::any_of(pieces[i].next, [&](auto n) { return pieces[n].cluster == c; })) ends.push_back(i);
+            std::size_t a = 0, b = 0;
+            float far_ = 0;
+            for (auto const i : ends) for (auto const k : ends) if (float const d = glm::distance(pieces[i].middle, pieces[k].middle); d > far_) { far_ = d; a = i; b = k; }
+            if (far_ < 8.f) continue;
+            std::vector<float> cost(pieces.size(), 1e9f);
+            std::vector<std::size_t> back(pieces.size(), a);
+            std::set<std::pair<float, std::size_t>> queue{{0.f, a}};
+            cost[a] = 0;
+            while (!queue.empty()) {
+                auto const [d, at] = *queue.begin(); queue.erase(queue.begin());
+                if (d > cost[at]) continue;
+                for (auto const n : pieces[at].next) {
+                    if (n != b && pieces[n].cluster != c) continue;
+                    float const step = d + glm::distance(pieces[at].middle, pieces[n].middle) * (pieces[n].room < 1.3f ? 20.f : 1.f);
+                    if (step < cost[n]) { cost[n] = step; back[n] = at; queue.insert({step, n}); }
+                }
+            }
+            if (cost[b] > 1e8f) continue;
+            std::vector<std::size_t> path{b};
+            float tight = pieces[b].room;
+            while (path.back() != a) { path.push_back(back[path.back()]); tight = std::min(tight, pieces[path.back()].room); }
+            std::ranges::reverse(path);
+            for (bool const reverse : {false, true}) {
+                if (reverse) std::ranges::reverse(path);
+                auto const heading = pieces[path[1]].middle - pieces[path[0]].middle;
+                auto world = [](glm::vec3 v) { return glm::vec3(-v.x, v.y, v.z); };
+                glm::vec3 const from = world(pieces[path[0]].middle), forward = glm::normalize(world(heading));
+                agent.PlaceOnRoad({from.x, from.y - .1f, from.z}, glm::conjugate(glm::toQuat(glm::lookAt(from, from - forward, glm::vec3(0, 1, 0)))), unsigned(pieces[path[0]].row));
+                std::size_t goal = 1;
+                int stuck = 0;
+                for (; goal < path.size() && stuck < 96; ++stuck) {
+                    auto const &p = car->GetNFS3Simulation()->Position();
+                    glm::vec2 const d(pieces[path[goal]].middle.x - p.x, pieces[path[goal]].middle.z - p.z);
+                    if (glm::length(d) < 1.2f) { ++goal; stuck = 0; continue; }
+                    auto state = car->NFS3CollisionState();
+                    auto const v = glm::normalize(d) * 14.f;
+                    state.motion.velocity = {v.x, state.motion.velocity.y, v.y};
+                    // Turn the car's nose the way it goes.
+                    glm::vec2 const nose(state.basis[6], state.basis[8]);
+                    state.motion.angularVelocity.y = std::clamp(std::atan2(nose.y * d.x - nose.x * d.y, glm::dot(nose, d)) * 6.f, -5.f, 5.f);
+                    car->ApplyNFS3CollisionState(state);
+                    run(1);
+                }
+                ++driven;
+                bool const passed = goal == path.size();
+                through += passed;
+                std::printf("\nshortcut rows %zu to %zu, %.0f m, narrowest %.1f m each side: %s", pieces[path.front()].row, pieces[path.back()].row, far_, tight, passed ? "through" : "STOPPED");
+                if (!passed) std::printf(" at row %zu, piece %zu of %zu", pieces[path[goal]].row, goal, path.size());
+                if (!passed) {
+                    auto const &p = car->GetNFS3Simulation()->Position();
+                    auto const &contact = car->GetNFS3Simulation()->Contact();
+                    std::printf("; car %.1f %.1f %.1f on row %zu polygon %d, wants %.1f %.1f %.1f; posts", p.x, p.y, p.z, contact.row, contact.polygon, pieces[path[goal]].middle.x, pieces[path[goal]].middle.y, pieces[path[goal]].middle.z);
+                    if (rows[contact.row].obstacles) for (auto const &o : *rows[contact.row].obstacles)
+                        if (std::hypot(o.position.x - p.x, o.position.z - p.z) < o.radius + 6.f) std::printf(" [%.1f %.1f %.1f r %.2f type %d]", o.position.x, o.position.y, o.position.z, o.radius, int(o.type));
+                }
+            }
+        }
+        std::printf("\nshortcuts driven %d ways, %d through\n", driven, through);
         physics.SetNFS3ControlTick({});
     }
 

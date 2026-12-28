@@ -138,6 +138,70 @@ namespace OpenNFS::Tools {
                     std::cout << std::endl;
                 }
             }
+            // Drivable ground beyond the limits the car is held to: a shortcut nobody gets into.
+            {
+                std::map<std::size_t, std::string> held;
+                std::size_t outside = 0, kept = 0;
+                for (std::size_t i = 0; i < rows.size(); ++i)
+                    for (std::size_t p = 0; p < rows[i].polygons.size(); ++p) {
+                        auto const &polygon = rows[i].polygons[p];
+                        if ((polygon.flags & 15) == 0 || (polygon.flags & 15) == 14 || polygon.frame[4] == 0) continue;
+                        NFS3::Vector3 middle{};
+                        for (auto const &v : polygon.vertices) { middle.x += v.x * .25f; middle.y += v.y * .25f; middle.z += v.z * .25f; }
+                        auto moved = middle;
+                        NFS3::ConstrainRoadBounds(moved, {1, 0, 0, 0, 1, 0, 0, 0, 1}, {.1f, .1f, .1f}, rows[i]);
+                        float const push = std::hypot(moved.x - middle.x, moved.z - middle.z);
+                        outside += push > .5f;
+                        if (push > 2.f) { ++kept; held[i] = std::to_string(int(push)); }
+                    }
+                std::cout << "  ground beyond the limits: " << outside << " polygons, " << kept << " by over 2 m; rows";
+                std::size_t from = ~0u, last = ~0u;
+                for (auto const &[row, push] : held) { if (from == ~0u) from = row; else if (row > last + 2) { std::cout << ' ' << from << '-' << last; from = row; } last = row; }
+                if (from != ~0u) std::cout << ' ' << from << '-' << last;
+                std::cout << std::endl;
+            }
+            // Drive over every joint: from one polygon onto whatever High Stakes finds a little past each of its edges.
+            {
+                std::size_t tried = 0, stopped = 0, shoved = 0;
+                std::map<std::size_t, char> bad;
+                for (std::size_t i = 0; i < rows.size(); ++i)
+                    for (int p = 0; p < int(rows[i].polygons.size()); ++p) {
+                        auto const &v = rows[i].polygons[p].vertices;
+                        auto const surface = rows[i].polygons[p].flags & 15;
+                        if (surface == 0 || surface == 14) continue;
+                        glm::vec3 centre(0);
+                        for (auto const &c : v) centre += glm::vec3(c.x, c.y, c.z) * .25f;
+                        NFS4::RoadContact from; from.row = unsigned(i);
+                        if (!NFS4::QueryRoad(scene, {centre.x, centre.y, centre.z}, from)) continue;
+                        for (int k = 0; k < 4; ++k) {
+                            glm::vec3 const middle = (glm::vec3(v[k].x, v[k].y, v[k].z) + glm::vec3(v[(k + 1) % 4].x, v[(k + 1) % 4].y, v[(k + 1) % 4].z)) * .5f;
+                            if (glm::length(middle - centre) < .05f) continue;
+                            glm::vec3 const at = middle + glm::normalize(middle - centre) * .4f;
+                            auto there = from;
+                            if (!NFS4::QueryRoad(scene, {at.x, at.y, at.z}, there) || there.outsideSide) continue;
+                            auto const kind = scene.blocks[there.block].polygons[there.polygon].flags & 31;
+                            if (kind == 0 || kind == 14) continue;
+                            auto const frame = NFS4::ContactFrame(scene, there);
+                            float const height = frame.point.y - (frame.basis[3] * (at.x - frame.point.x) + frame.basis[5] * (at.z - frame.point.z)) / frame.basis[4];
+                            if (std::abs(height - at.y) > .5f) continue;
+                            ++tried;
+                            NFS3::RoadContact own; own.row = i; own.polygon = p; own.onPolygon = true;
+                            auto const now = NFS3::QueryRoad({at.x, at.y, at.z}, rows, own);
+                            if (NFS3::IsRoadObstacle(now, at.y + .3f, false, rows)) {
+                                ++stopped; bad[i] = 'x';
+                                if (std::getenv("ONFS_ROWS")) std::cout << "stopped: row " << i << " polygon " << p << " edge " << k << " ours row " << now.row << " polygon " << now.polygon << " on " << now.onPolygon << " outside " << now.outsideEdges << " surface " << now.surface
+                                    << " at " << at.x << ' ' << at.z  << " row centre off " << glm::length(at - data.virtualRoad[i].refPt) << "; theirs block " << there.block << " (rows from " << there.block * 8 << ") height " << height - at.y << " surface " << int(kind) << std::endl;
+                                continue;
+                            }
+                            NFS3::Vector3 moved{at.x, at.y, at.z};
+                            NFS3::KeepOnTrack(moved, {1, 0, 0, 0, 1, 0, 0, 0, 1}, {.1f, .1f, .1f}, now, rows);
+                            if (std::hypot(moved.x - at.x, moved.z - at.z) > .3f) { ++shoved; bad.emplace(i, 's'); }
+                        }
+                    }
+                std::cout << "  joints driven: " << tried << ", stopped " << stopped << ", shoved back " << shoved << "; rows";
+                for (auto const &[row, kind] : bad) std::cout << ' ' << row << kind;
+                std::cout << std::endl;
+            }
             std::map<int, int> kinds;
             for (auto const &block : scene.blocks) for (auto const &p : block.polygons) ++kinds[p.flags];
             std::cout << "  flags"; for (auto [k, n] : kinds) std::cout << ' ' << std::hex << k << std::dec << 'x' << n; std::cout << std::endl;
@@ -248,6 +312,10 @@ namespace OpenNFS::Tools {
         }
         if (options.mode == "pillars") {
             ReportPillars(track, options.carName.c_str());
+            return true;
+        }
+        if (options.mode == "shortcuts") {
+            ReportShortcuts(track, options.carName.c_str());
             return true;
         }
         if (options.mode == "climbs") {

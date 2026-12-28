@@ -265,8 +265,8 @@ namespace OpenNFS::NFS3 {
         if (rows[nearest].loose) {
             std::optional<RoadContact> best;
             float apart = 0;
-            for (int offset : {0, 1, -1, 2, -2, 3, -3}) {
-                std::size_t const r = std::size_t((std::int64_t(nearest) + offset + std::int64_t(rows.size())) % std::int64_t(rows.size()));
+            auto look = [&](std::size_t from, int offset) {
+                std::size_t const r = std::size_t((std::int64_t(from) + offset + std::int64_t(rows.size())) % std::int64_t(rows.size()));
                 for (std::size_t i = 0; i < rows[r].polygons.size(); ++i) {
                     auto const &polygon = rows[r].polygons[i];
                     if ((polygon.flags & 0xf) == 0xe || polygon.frame[4] == 0 || !ContainsFloat(point, polygon.vertices)) continue;
@@ -277,7 +277,18 @@ namespace OpenNFS::NFS3 {
                     apart = std::abs(height - point.y);
                     best = Select(rows, r, int(i));
                 }
-            }
+            };
+            for (int offset : {0, 1, -1, 2, -2, 3, -3}) look(nearest, offset);
+            // A shortcut's ground may belong to rows well away from the nearest: look round where the car was, then wider.
+            constexpr float level = 2.f;
+            if ((!best || apart > level) && previous.row < rows.size())
+                for (int offset = -8; offset <= 8; ++offset) look(previous.row, offset);
+            if (!best || apart > level)
+                for (int offset = 4; offset <= 24; ++offset) { look(nearest, offset); look(nearest, -offset); }
+            // Two stretches of the lap side by side, with open ground between them.
+            for (int const beside : rows[nearest].beside)
+                if ((!best || apart > level) && std::size_t(beside) < rows.size())
+                    for (int offset = -16; offset <= 16; ++offset) look(std::size_t(beside), offset);
             if (best) return *best;
         }
         unsigned outsideEdges = 0;
@@ -418,6 +429,25 @@ namespace OpenNFS::NFS3 {
         position.x += right.x * correction;
         position.y += right.y * correction;
         position.z += right.z * correction;
+    }
+    void KeepOnTrack(Vector3 &position, Matrix3 const &body, Vector3 const &half, RoadContact const &contact, std::span<RoadRow const> rows) {
+        auto const &row = rows[contact.row];
+        if (row.loose && contact.onPolygon && !contact.outsideEdges && contact.surface != 0 && contact.surface != 14) {
+            auto const &polygon = row.polygons[contact.polygon].vertices;
+            if (ContainsFloat(position, polygon)) return; // its own edges are the walls
+            auto held = position;
+            ConstrainRoadBounds(held, body, half, row);
+            if (std::hypot(held.x - position.x, held.z - position.z) > 2.f) {
+                // Off the side of a shortcut: back to its ground, not across to the main road.
+                float x = 0, z = 0;
+                for (auto const &corner : polygon) { x += corner.x * .25f; z += corner.z * .25f; }
+                x -= position.x; z -= position.z;
+                float const apart = std::hypot(x, z), step = std::min(apart, .5f);
+                if (apart > .01f) { position.x += x / apart * step; position.z += z / apart * step; }
+                return;
+            }
+        }
+        ConstrainRoadBounds(position, body, half, row);
     }
     bool HasRoadCeiling(Vector3 const &position, RoadRow const &row) {
         auto const center = FromFixed(row.center);

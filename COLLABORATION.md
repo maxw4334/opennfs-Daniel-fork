@@ -3,6 +3,17 @@
 This fork is shared by more than one AI assistant working for the same owner.
 Read this before starting, and update it in the same commit as your work.
 
+## Build 62: High Stakes shortcuts (Claude, 2026-12-28)
+
+- The barriers at shortcuts (Empire City, and by the EA building on Atlantica) were not walls in the data. `ConstrainRoadBounds`
+  held the car to the main road's width while it stood on shortcut ground outside it. `KeepOnTrack` leaves a car alone on such
+  ground; its polygon edges are the walls, as in High Stakes. NFS III tracks are unchanged.
+- Where two stretches of the lap meet over open ground, `QueryRoad` did not know the far one. `RoadRow::beside` lists them.
+- Check with the scene probe: `hs-roads` drives every joint of the road (0 stopped, 0 pushed back on all 19 tracks) and
+  `shortcuts` drives a car through each stretch both ways. `test/ShortcutRoadTest.cpp`.
+- Still open from the owner's list, Claude is on these next: engine and tyre sounds on High Stakes, "final lap" and top ten
+  lines (`lapeng.bnk` 5 and 6 are "final lap"), interiors through the windows, police calls naming the car, replay angles.
+
 ## Build 61: High Stakes from single folders (Claude, 2026-12-27)
 
 - The owner has PC High Stakes as separate track and car folders, no CD image. `DiscImport::ImportPieces` collects any

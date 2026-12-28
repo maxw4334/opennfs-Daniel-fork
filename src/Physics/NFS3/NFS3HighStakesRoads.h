@@ -95,6 +95,25 @@ namespace OpenNFS::NFS3 {
             }
             for (auto const &item : list) rows[i].polygons.push_back(item.polygon);
         }
+        // Which far-off stretches of the lap run beside each row.
+        auto const total = std::ptrdiff_t(rows.size());
+        auto const around = [&](std::ptrdiff_t a, std::ptrdiff_t b) { auto const d = std::abs(a - b); return std::min(d, total - d); };
+        std::vector<float> driven(rows.size() + 1);
+        for (std::size_t i = 0; i < rows.size(); ++i) driven[i + 1] = driven[i] + glm::length(data.virtualRoad[(i + 1) % rows.size()].refPt - data.virtualRoad[i].refPt);
+        for (std::ptrdiff_t i = 0; i < total; ++i)
+            for (int n = 0; n < 4; ++n) {
+                int found = -1;
+                float least = 170.f;
+                for (std::ptrdiff_t k = 0; k < total; ++k) {
+                    if (around(i, k) <= 24 || std::ranges::any_of(rows[i].beside, [&](int other) { return around(other, k) <= 16; })) continue;
+                    float const apart = glm::length(data.virtualRoad[k].refPt - data.virtualRoad[i].refPt);
+                    float const way = std::abs(driven[k] - driven[i]);
+                    if (apart > std::min(way, driven.back() - way) * .8f) continue; // merely further along
+                    if (apart < least) { least = apart; found = int(k); }
+                }
+                if (found < 0) break;
+                rows[i].beside.push_back(found);
+            }
         return rows;
     }
 }
