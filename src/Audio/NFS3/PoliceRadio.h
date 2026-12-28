@@ -4,6 +4,7 @@
 #include "PursuitSpeech.h"
 #include "../NFS4/CarSpeech.h"
 #include "../NFS4/RegionalSpeech.h"
+#include "../NFS4/AirSupport.h"
 #include "PoliceLocations.h"
 #include "../../Race/PcTrackId.h"
 #include <cstdint>
@@ -27,17 +28,21 @@ namespace OpenNFS::NFS3 {
     }
 
     // One dispatcher and three officer voices per track family. Bank and slot
-    // form a 10-bit clip ID. Only the game thread schedules transmissions.
+    // form a 12-bit clip ID. Only the game thread schedules transmissions.
     class PoliceRadio {
         static constexpr unsigned Dispatch = 128, Officer = 256, Description = 640, Rivals = 768, None = 4095;
         static constexpr unsigned MaxRivals = 7;
         static constexpr int FinalTicket = 2; // PursuitDirector::kTickets
-        std::array<std::optional<PcmSample>, Rivals+128*MaxRivals> clips{};
+        static constexpr unsigned Pilot=Rivals+128*MaxRivals, AirPlace=Pilot+128;
+        static_assert(AirPlace+128 <= None);
+        NFS4::AirSupport aircraft;
+        std::atomic<unsigned> airGeneration{1};
+        std::array<std::optional<PcmSample>, AirPlace+128> clips{};
         // One producer (race thread), one consumer (audio callback). Keep
         // the complete exchange together, including the dispatcher's reply.
         struct Call {
             std::array<unsigned,12> ids{};
-            unsigned count{}, hornToken{}, witness{};
+            unsigned count{}, hornToken{}, witness{}, airToken{};
             bool loss{};
         };
         std::array<Call,5> queue{};
@@ -91,7 +96,7 @@ namespace OpenNFS::NFS3 {
             return {call.distance ? base+call.distance : None,base+call.name};
         }
         int hornUnit{-1};
-        void Say(std::initializer_list<unsigned> ids, bool command=false, bool loss=false, unsigned witness=0) {
+        void Say(std::initializer_list<unsigned> ids, bool command=false, bool loss=false, unsigned witness=0, unsigned airToken=0) {
             auto write=tail.load(std::memory_order_relaxed);
             auto next=(write+1)%queue.size();
             if (next==head.load(std::memory_order_acquire)) return;
@@ -102,6 +107,7 @@ namespace OpenNFS::NFS3 {
             if (command) call.hornToken=hornGeneration.load();
             call.loss=loss;
             call.witness=witness;
+            call.airToken=airToken;
             queue[write]=call;
             tail.store(next,std::memory_order_release);
         }
@@ -258,6 +264,9 @@ namespace OpenNFS::NFS3 {
                         british=true;
                         britishBank=NFS4::OriginalTrackIndex(std::string(name))==0 ? 12 : 14;
                         BritishPlaces(speech/folder,"DPTLOC",Dispatch);
+                        Read(speech/folder/"HELICOP.BNK",Pilot);
+                        if (!clips[Pilot]) Read(speech/folder/"helicop.bnk",Pilot);
+                        if (clips[Pilot]) BritishPlaces(speech/folder,"HCTLOC",AirPlace);
                         for (unsigned i=0;i<3;++i)
                             BritishPlaces(speech/folder,std::string("C")+char('1'+i)+"TLOC",Officer+128*i);
                         break;
@@ -280,6 +289,16 @@ namespace OpenNFS::NFS3 {
                 for (unsigned i=0; i<decoded.size(); ++i) clips[to[i]]=std::move(decoded[i]);
                 return true;
             } catch (std::exception const &) { return false; }
+        }
+        // Called on event edges by the aircraft controller, never by ground units.
+        void ReportAircraft(NFS4::AirEvent event, unsigned row=~0u) {
+            if (!british || arrested || !clips[Pilot]) return;
+            auto const slot=aircraft.Report(event);
+            // Invalidate queued sightings when contact changes. Finish any line already playing.
+            if (event==NFS4::AirEvent::Reset || (slot && event!=NFS4::AirEvent::Breach)) ++airGeneration;
+            if (!slot || !clips[Pilot+slot]) return;
+            auto const place=event==NFS4::AirEvent::Contact ? BritishPlace(britishBank,row) : NearestPlace{};
+            Say({Pilot,Pilot+slot,place ? AirPlace+place.place->id : None},false,false,0,airGeneration.load());
         }
         bool UsesBritishRadio() const { return british; }
         bool Ready() const { return wail && clips[0] && clips[Dispatch+36] && clips[Officer+16]; }
@@ -558,6 +577,7 @@ namespace OpenNFS::NFS3 {
                 if (read==tail.load(std::memory_order_acquire)) return;
                 auto call=queue[read];
                 head.store((read+1)%queue.size(),std::memory_order_release);
+                if (call.airToken && call.airToken!=airGeneration.load()) continue;
                 if (call.hornToken && call.hornToken!=hornGeneration.load()) continue;
                 if (call.loss && chasing.load()) continue;
                 // Revalidate queued "in sight" calls before starting, never mid-sentence.

@@ -1,3 +1,4 @@
+#include "../src/Audio/NFS4/AirSupport.h"
 #include "../src/Audio/NFS3/PoliceLocations.h"
 static_assert(OpenNFS::NFS3::BritishPlace(12,4).place->id == 64);
 static_assert(!OpenNFS::NFS3::BritishPlace(12,8));
@@ -305,3 +306,13 @@ int main(int argc, char **argv) {
         }
     }
 }
+
+static_assert([] {
+    using E = OpenNFS::NFS4::AirEvent;
+    OpenNFS::NFS4::AirSupport pilot;
+    return !pilot.Report(E::Contact) && pilot.Report(E::Launch)==32 && !pilot.Report(E::Launch)
+        && pilot.Report(E::Contact)==76 && !pilot.Report(E::Contact) && pilot.Report(E::Breach)==82
+        && pilot.Report(E::Lost)==64 && !pilot.Report(E::Breach) && pilot.Report(E::Return)==40
+        && !pilot.Report(E::Return) && pilot.Report(E::Launch)==32 && !pilot.Report(E::Reset)
+        && !pilot.Report(E::Contact);
+}());
