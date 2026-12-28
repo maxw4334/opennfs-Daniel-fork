@@ -24,7 +24,7 @@ namespace OpenNFS {
             return {false, car == NFSVersion::NFS_3_PS1 ? "PS1 NFS3 cars need PC NFS3 installed for original handling"
                                                         : "Original physics requires an NFS III or High Stakes car"};
         // PS1 NFS3 tracks carry the same virtual road the NFS3 physics drives on.
-        bool const trackMatches = track == NFSVersion::NFS_4 || (nfs3 && (track == NFSVersion::NFS_3 || track == NFSVersion::NFS_3_PS1));
+        bool const trackMatches = track == NFSVersion::NFS_4 || (nfs3 && (track == NFSVersion::NFS_3 || track == NFSVersion::NFS_3_PS1 || track == NFSVersion::NFS_4_PS1));
         if (!trackMatches) return {false, "Original physics requires an NFS III or High Stakes track"};
         return {true, ""};
     }

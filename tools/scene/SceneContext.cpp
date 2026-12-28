@@ -18,6 +18,8 @@ namespace OpenNFS::Tools {
                 return NFSVersion::NFS_2_PS1;
             if (name == "3")
                 return NFSVersion::NFS_3;
+            if (name == "4ps1")
+                return NFSVersion::NFS_4_PS1;
             if (name == "ps1")
                 return NFSVersion::NFS_3_PS1;
             if (name == "4")
@@ -32,7 +34,7 @@ namespace OpenNFS::Tools {
     SceneOptions SceneOptions::Parse(int argc, char **argv) {
         if (argc < 7 || argc > 9)
             throw std::invalid_argument(
-                "Usage: RaceSceneProbe 2|se|2ps1|3|ps1|4 track car road-row day|night output-prefix [scenario] [car-version]");
+                "Usage: RaceSceneProbe 2|se|2ps1|3|ps1|4|4ps1 track car road-row day|night output-prefix [scenario] [car-version]");
         SceneOptions result;
         result.version = ParseVersion(argv[1]);
         result.trackName = argv[2];

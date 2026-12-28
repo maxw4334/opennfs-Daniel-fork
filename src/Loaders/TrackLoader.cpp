@@ -5,6 +5,7 @@
 #include "NFS2/NFS2Loader.h"
 #include "NFS3/NFS3Loader.h"
 #include "NFS4/PC/NFS4Loader.h"
+#include "NFS4/PS1/TrackLoader.h"
 
 namespace OpenNFS {
     using namespace LibOpenNFS;
@@ -38,6 +39,9 @@ namespace OpenNFS {
                 }
                 return std::make_shared<Track>(std::move(track));
             }
+        case NFSVersion::NFS_4_PS1:
+            trackBasePath << "/" << trackName;
+            return std::make_shared<Track>(LibOpenNFS::NFS4::PS1::LoadTrack(trackBasePath.str(), conditions));
         case NFSVersion::NFS_4:
         case NFSVersion::MCO:
             trackBasePath << NFS_4_TRACK_PATH << trackName;

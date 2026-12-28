@@ -319,6 +319,8 @@ namespace OpenNFS {
                     m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromTrack(*m_track->Assets().nfs3Collision));
                 else if (m_track->Assets().nfs4Collision)
                     m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromHighStakes(*m_track->Assets().nfs4Collision));
+                else if (m_track->Assets().ps1HighStakesRoad)
+                    m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromPS1HighStakes(*m_track->Assets().ps1HighStakesRoad));
                 else if (m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1 && !m_track->Assets().virtualRoad.empty())
                     // The PS1 loader lifts its virtual road 0.2 m; undo that for the physics.
                 {
