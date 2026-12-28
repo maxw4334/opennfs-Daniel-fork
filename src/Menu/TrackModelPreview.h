@@ -1,4 +1,5 @@
 #pragma once
+#include "../Race/PS1StakesCars.h"
 
 #include "../Config.h"
 #include "../Renderer/Shaders/ShaderSet.h"
@@ -34,7 +35,11 @@ namespace OpenNFS {
         TrackModelPreview(TrackModelPreview const &) = delete;
         TrackModelPreview &operator=(TrackModelPreview const &) = delete;
 
-        bool Load(NFSVersion version, std::string const &track) {
+        bool Load(NFSVersion version, std::string track) {
+            if (version == NFSVersion::NFS_4_PS1) { // the PC game's model of the same track, when it is installed
+                version = NFSVersion::NFS_4;
+                track = PS1Stakes::PcPlace(track);
+            }
             m_vertices.clear();
             m_angle = 0.f;
             glDeleteTextures(1, &m_texture);

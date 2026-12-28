@@ -20,6 +20,7 @@ namespace OpenNFS {
                 case NFSVersion::NFS_3: found = there(root / "NFS_3/gamedata/carmodel" / member.car / "car.viv"); break;
                 case NFSVersion::NFS_4: found = there(root / "NFS_4/data/cars" / member.car.substr(0, member.car.find('@')) / "car.viv"); break;
                 case NFSVersion::NFS_3_PS1: found = there(root / "NFS_3_PS1" / (member.car + ".geo")); break;
+                case NFSVersion::NFS_4_PS1: found = OnStakesDisc(member.car); break;
                 default: break;
                 }
                 if (!found) throw std::runtime_error("A car in this replay is not installed: " + member.car);
@@ -28,6 +29,7 @@ namespace OpenNFS {
             if (found) switch (NFSVersion(replay.trackGame)) {
             case NFSVersion::NFS_3: found = there(root / "NFS_3/gamedata/tracks" / replay.track); break;
             case NFSVersion::NFS_4: found = there(root / "NFS_4/data/tracks" / replay.track); break;
+            case NFSVersion::NFS_4_PS1: found = there(root / "NFS_4_PS1" / (replay.track + ".grp")); break;
             default: break;
             }
             if (!found) throw std::runtime_error("The track of this replay is not installed: " + replay.track);

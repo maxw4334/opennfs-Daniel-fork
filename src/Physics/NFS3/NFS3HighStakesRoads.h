@@ -148,11 +148,12 @@ namespace OpenNFS::NFS3 {
                 auto corners = quad.corners;
                 auto normal = glm::cross(corners[2] - corners[0], corners[3] - corners[1]);
                 if (glm::dot(normal, normal) < 1e-6f) continue; // no ground at all
-                bool const flip = normal.y < 0;
+                // Seen from above: ahead on the right, ahead on the left, behind on the left, behind on the right.
+                bool const flip = normal.y > 0;
                 unsigned first = 0;
                 for (unsigned v = 1; v < 4; ++v)
                     if (along(v) > along(first)) first = v;
-                normal = glm::normalize(flip ? -normal : normal);
+                normal = glm::normalize(flip ? normal : -normal);
                 RoadPolygon polygon;
                 for (unsigned v = 0; v < 4; ++v) {
                     auto const &p = corners[flip ? (first + 5 - v) % 4 : (first + v) % 4];

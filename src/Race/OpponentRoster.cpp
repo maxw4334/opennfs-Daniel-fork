@@ -2,16 +2,29 @@
 #include "NFS4/OpponentSelection.h"
 #include "../Loaders/CarLoader.h"
 #include "PS1Cars.h"
+#include "PS1StakesCars.h"
+#include <NFS4/PS1/CarLoader.h>
 #include <map>
 #include <algorithm>
 #include <random>
 
 namespace OpenNFS {
+    bool OnStakesDisc(std::string const &car) {
+        std::error_code error;
+        return std::filesystem::is_regular_file(LibOpenNFS::NFS4::PS1::CarArchive(std::filesystem::path(RESOURCE_PATH) / "NFS_4_PS1", car), error);
+    }
+
     OpponentCatalog LoadOpponentCatalog(NFSVersion version) {
         OpponentCatalog result;
         if (version == NFSVersion::NFS_3_PS1) {
             for (auto const &car : PS1::Cars)
                 if (car.kind == PS1::CarKind::Racer && std::filesystem::is_regular_file(std::filesystem::path(RESOURCE_PATH) / "NFS_3_PS1" / (std::string(car.id) + ".geo")))
+                    if (auto data = CarLoader::LoadCarMenuData(version, std::string(car.id))) result.push_back(std::move(data));
+            return result;
+        }
+        if (version == NFSVersion::NFS_4_PS1) {
+            for (auto const &car : PS1Stakes::Cars)
+                if (car.kind == PS1::CarKind::Racer && OnStakesDisc(std::string(car.id)))
                     if (auto data = CarLoader::LoadCarMenuData(version, std::string(car.id))) result.push_back(std::move(data));
             return result;
         }
@@ -60,6 +73,10 @@ namespace OpenNFS {
         if (version == NFSVersion::NFS_3_PS1) {
             for (std::string const id : {"zcop1", "zcop2"})
                 if (std::error_code error; std::filesystem::is_regular_file(std::filesystem::path(RESOURCE_PATH) / "NFS_3_PS1" / (id + ".geo"), error)) return id;
+            return chosen;
+        }
+        if (version == NFSVersion::NFS_4_PS1) {
+            for (std::string const id : {"ccov", "udbl", "ccpr"}) if (OnStakesDisc(id)) return id;
             return chosen;
         }
         if (version == NFSVersion::NFS_4) {
@@ -118,7 +135,7 @@ namespace OpenNFS {
         // the original patrol cars are not even in the catalog: every rival used to get a copy of the player's car.
         auto const self = std::ranges::find_if(catalog, [&](auto const &car) { return car->id == player; });
         bool const officer = self == catalog.end() || (*self)->police;
-        bool const known = !catalog.empty() && (catalog.front()->nfsVersion == NFSVersion::NFS_3 || catalog.front()->nfsVersion == NFSVersion::NFS_3_PS1 || catalog.front()->nfsVersion == NFSVersion::NFS_4);
+        bool const known = !catalog.empty() && (catalog.front()->nfsVersion == NFSVersion::NFS_3 || catalog.front()->nfsVersion == NFSVersion::NFS_3_PS1 || catalog.front()->nfsVersion == NFSVersion::NFS_4 || catalog.front()->nfsVersion == NFSVersion::NFS_4_PS1);
         bool const stakes = !catalog.empty() && catalog.front()->nfsVersion == NFSVersion::NFS_4;
         auto const civilian = [&](std::string const &id) {
             auto const car = std::ranges::find_if(catalog, [&](auto const &c) { return c->id == id; });

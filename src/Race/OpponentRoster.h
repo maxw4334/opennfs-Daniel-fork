@@ -5,6 +5,7 @@
 
 namespace OpenNFS {
     using OpponentCatalog = std::vector<std::shared_ptr<CarMenuData>>;
+    bool OnStakesDisc(std::string const &car); // is this car on the PlayStation High Stakes disc?
     OpponentCatalog LoadOpponentCatalog(NFSVersion version);
     std::vector<std::string> SelectOpponentRoster(OpponentCatalog const &catalog, std::string const &player,
                                                  OpponentSettings const &settings, unsigned count);

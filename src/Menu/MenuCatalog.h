@@ -4,6 +4,7 @@
 #include <json/json.hpp>
 #include "../Config.h"
 #include <Shared/TrackNames.h>
+#include "../Race/PS1StakesCars.h"
 
 namespace OpenNFS {
     inline bool HasMenuAssetLoader(NFSVersion version) {
@@ -14,6 +15,7 @@ namespace OpenNFS {
         case NFSVersion::NFS_3:
         case NFSVersion::NFS_3_PS1:
         case NFSVersion::NFS_4:
+        case NFSVersion::NFS_4_PS1:
         case NFSVersion::MCO: return true;
         default: return false;
         }
@@ -36,6 +38,8 @@ namespace OpenNFS {
                                       std::string const &key, std::string const &fallback = "") {
         auto const game = std::string(magic_enum::enum_name(version));
         if (key == "name") {
+            if (version == NFSVersion::NFS_4_PS1)
+                if (auto const *track = PS1Stakes::FindTrack(id)) return std::string(track->name);
             static std::map<NFSVersion, std::map<std::string, std::string>> installedNames;
             auto found = installedNames.find(version);
             if (found == installedNames.end())

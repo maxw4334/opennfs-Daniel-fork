@@ -1,3 +1,4 @@
+#include "PS1StakesCars.h"
 #include "RaceSession.h"
 #include "../Physics/CollisionMasks.h"
 #include "../Util/Utils.h"
@@ -22,6 +23,7 @@ namespace OpenNFS {
 
     unsigned RaceSession::_LocalOfficer() const {
         auto const &track = m_track->Assets();
+        if (track.nfsVersion == NFSVersion::NFS_4_PS1) return TrafficStop::ModelFor(PS1Stakes::PcPlace(track.name), true);
         return TrafficStop::ModelFor(track.tag.empty() ? track.name : track.tag, track.nfsVersion == NFSVersion::NFS_4);
     }
 

@@ -15,6 +15,7 @@ namespace OpenNFS {
 
       private:
         static LibOpenNFS::Car _LoadCarAsset(NFSVersion nfsVersion, std::string const &carName); // TODO: BETTER NAME
+        static void _BorrowStakesHandling(LibOpenNFS::Car &car, std::string const &id);
         static void _BorrowNFS3Handling(LibOpenNFS::Car &car, std::string const &ps1Name);
     };
 } // namespace OpenNFS

@@ -450,7 +450,7 @@ namespace OpenNFS {
             auto const theme = Config::get().display.hudTheme;
             auto version = theme == Config::HudTheme::HighStakes ? NFSVersion::NFS_4 :
                 theme == Config::HudTheme::HotPursuit ? NFSVersion::NFS_3 :
-                loadedAssets.carTag == NFSVersion::NFS_4 ? NFSVersion::NFS_4 : NFSVersion::NFS_3;
+                loadedAssets.carTag == NFSVersion::NFS_4 || loadedAssets.carTag == NFSVersion::NFS_4_PS1 ? NFSVersion::NFS_4 : NFSVersion::NFS_3;
             // Each HUD needs its PC game's dashboard files. Use whichever is installed,
             // so PS1-only or High-Stakes-only setups still get gauges and the mirror.
             // Some NFS3 installs (e.g. patched "modern base" folders) ship the artwork but not the edef.pos layout.

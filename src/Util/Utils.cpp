@@ -1,3 +1,5 @@
+#include "../Race/PS1StakesCars.h"
+#include <NFS4/PS1/CarLoader.h>
 #include "PCTrackFiles.h"
 #include "Utils.h"
 
@@ -233,15 +235,11 @@ namespace OpenNFS::Utils {
             } else if (itr->path().filename().string() == magic_enum::enum_name(NFSVersion::NFS_4_PS1)) {
                 currentNFS.tag = NFSVersion::NFS_4_PS1;
 
-                for (directory_iterator dirItr(itr->path().string()); dirItr != directory_iterator(); ++dirItr) {
-                    if (dirItr->path().filename().string().find("zzz") == 0 &&
-                        dirItr->path().filename().string().find(".viv") != std::string::npos) {
-                        currentNFS.cars.emplace_back(dirItr->path().filename().replace_extension("").string());
-                    } else if (dirItr->path().filename().string().find("ztr") == 0 &&
-                               dirItr->path().filename().string().find(".grp") != std::string::npos) {
-                        currentNFS.tracks.emplace_back(dirItr->path().filename().replace_extension("").string());
-                    }
-                }
+                // The disc holds each car up to three times and each track for four conditions: list what there is to choose.
+                for (auto const &car : PS1Stakes::Cars)
+                    if (is_regular_file(LibOpenNFS::NFS4::PS1::CarArchive(itr->path().string(), std::string(car.id)).string())) currentNFS.cars.emplace_back(car.id);
+                for (auto const &track : PS1Stakes::Tracks)
+                    if (exists(itr->path() / (std::string(track.id) + ".grp"))) currentNFS.tracks.emplace_back(track.id);
             } else if (itr->path().filename().string() == magic_enum::enum_name(NFSVersion::NFS_4)) {
                 currentNFS.tag = NFSVersion::NFS_4;
 

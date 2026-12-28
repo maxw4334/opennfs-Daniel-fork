@@ -650,6 +650,7 @@ namespace OpenNFS {
             centerOfMassShiftY = 0.f;
             break;
         case NFSVersion::NFS_3_PS1:
+        case NFSVersion::NFS_4_PS1:
             centerOfMassShiftY = 0.1f;
             break;
         default:
@@ -746,7 +747,8 @@ namespace OpenNFS {
         case NFSVersion::NFS_2_PS1:
         case NFSVersion::NFS_2_SE:
         case NFSVersion::NFS_2:
-        case NFSVersion::NFS_3_PS1: {
+        case NFSVersion::NFS_3_PS1:
+        case NFSVersion::NFS_4_PS1: {
             if (carGeometries.size() < 3) {
                 leftFrontWheelModel = GLCarModel(carGeometries[0]);
                 leftFrontWheelModel.Enable();
@@ -780,6 +782,7 @@ namespace OpenNFS {
                         // Everything with "High" in the name is an extra body part, enable it
                         miscModels.emplace_back(carGeometry);
                         miscModels.back().Enable();
+                        seeThroughWindows |= carGeometry.name == "High Interior";
                     } else {
                         miscModels.emplace_back(carGeometry);
                     }
@@ -829,31 +832,6 @@ namespace OpenNFS {
                         part == ":HI" || part == ":HD" || part == ":HHEAD" || part == ":HINTERIOR")
                         miscModels.back().Enable();
                     seeThroughWindows |= part == ":OC" || part == ":HI" || part == ":HINTERIOR";
-                }
-            }
-            break;
-        case NFSVersion::NFS_4_PS1:
-            for (auto &carGeometry : carGeometries) {
-                if (carGeometry.name.find("Right Body High") != std::string::npos) {
-                    carBodyModel = GLCarModel(carGeometry);
-                    carBodyModel.Enable();
-                } else if (carGeometry.name.find("Rear Left Wheel") != std::string::npos) {
-                    leftRearWheelModel = GLCarModel(carGeometry);
-                    leftRearWheelModel.Enable();
-                } else if (carGeometry.name.find("Front Left Tire") != std::string::npos) {
-                    leftFrontWheelModel = GLCarModel(carGeometry);
-                    leftFrontWheelModel.Enable();
-                } else if (carGeometry.name.find("Rear Right Wheel") != std::string::npos) {
-                    rightRearWheelModel = GLCarModel(carGeometry);
-                    rightRearWheelModel.Enable();
-                } else if (carGeometry.name.find("Front Right Tire") != std::string::npos) {
-                    rightFrontWheelModel = GLCarModel(carGeometry);
-                    rightFrontWheelModel.Enable();
-                } else if (carGeometry.name.find("Left Body High") != std::string::npos) {
-                    miscModels.emplace_back(carGeometry);
-                    miscModels.back().Enable();
-                } else {
-                    miscModels.emplace_back(carGeometry);
                 }
             }
             break;
@@ -1016,7 +994,7 @@ namespace OpenNFS {
     }
     void Car::SetNFS3Roads(std::shared_ptr<std::vector<NFS3::RoadRow> const> roads, bool automatic) {
         // PS1 NFS3 cars qualify once CarLoader has given them PC carp handling (mass > 0).
-        bool const borrowed = assetData.tag == NFSVersion::NFS_3_PS1 && assetData.physicsData.mass > 0;
+        bool const borrowed = (assetData.tag == NFSVersion::NFS_3_PS1 || assetData.tag == NFSVersion::NFS_4_PS1) && assetData.physicsData.mass > 0;
         if (assetData.tag != NFSVersion::NFS_3 && assetData.tag != NFSVersion::NFS_4 && !borrowed) throw std::invalid_argument("NFS3 physics requires an NFS3 or High Stakes car");
         auto const &size = assetData.metadata.nfs3ModelHalfSize;
         auto body = NFS3::PrepareBody(assetData.physicsData.mass, {size.x, size.y, size.z});

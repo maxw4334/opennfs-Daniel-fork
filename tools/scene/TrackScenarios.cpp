@@ -48,6 +48,56 @@ namespace OpenNFS::Tools {
             return true;
         }
 
+        if (options.mode == "hs-roads" && track->Assets().ps1HighStakesRoad) {
+            // The PlayStation High Stakes road: how it hangs together, and what lies across some of its rows.
+            auto const &data = *track->Assets().ps1HighStakesRoad;
+            auto const rows = NFS3::RoadsFromPS1HighStakes(data);
+            std::size_t polygons = 0, empty = 0, ahead = 0, beside = 0, off = 0;
+            std::map<int, std::size_t> surfaces;
+            float length = 0;
+            std::vector<std::size_t> gaps;
+            for (std::size_t i = 0; i < rows.size(); ++i) {
+                auto const &slice = data.slices[i];
+                length += glm::distance(slice.centre, data.slices[(i + 1) % rows.size()].centre);
+                polygons += rows[i].polygons.size();
+                empty += rows[i].polygons.empty();
+                bool open = false;
+                for (int p = 0; p < int(rows[i].polygons.size()); ++p) {
+                    NFS3::RoadContact c; c.row = i; c.polygon = p; c.onPolygon = true;
+                    ++surfaces[rows[i].polygons[p].flags];
+                    if (!NFS3::RoadNeighbour(c, 4, rows)) { ++ahead; open = true; }
+                    beside += p && !NFS3::RoadNeighbour(c, 1, rows) && !NFS3::RoadNeighbour(c, 2, rows);
+                }
+                if (open) gaps.push_back(i);
+                NFS3::RoadContact c; c.row = i;
+                auto const at = slice.centre + slice.forward * .5f;
+                c = NFS3::QueryRoad({at.x, at.y, at.z}, rows, c);
+                off += !c.onPolygon || c.outsideEdges;
+            }
+            std::cout << "PS1 roads " << track->Assets().name << ": " << rows.size() << " rows, " << length << " m, " << polygons << " polygons, " << empty << " rows empty, centre line off the ground in "
+                      << off << ", nothing ahead of " << ahead << ", nothing beside " << beside << "\n  surfaces:";
+            for (auto const &[flags, count] : surfaces) std::cout << ' ' << std::hex << flags << std::dec << 'x' << count;
+            std::cout << "\n  open rows (" << gaps.size() << "):";
+            for (std::size_t k = 0; k < std::min<std::size_t>(gaps.size(), 30); ++k) std::cout << ' ' << gaps[k];
+            std::cout << std::endl;
+            if (auto const *wanted = std::getenv("ONFS_ROWS")) {
+                std::istringstream list(wanted);
+                for (std::string item; std::getline(list, item, ',');) {
+                    std::size_t const i = std::stoul(item) % rows.size();
+                    auto const &slice = data.slices[i];
+                    std::cout << "Row " << i << " limits " << -slice.leftLimit << ' ' << slice.rightLimit << " used " << -rows[i].leftLimit << ' ' << rows[i].rightLimit << " lanes " << slice.leftLanes << '+' << slice.rightLanes
+                              << " step " << glm::distance(slice.centre, data.slices[(i + 1) % rows.size()].centre) << " quads";
+                    for (auto const &quad : slice.quads) {
+                        std::cout << " [" << std::hex << int(quad.surface) << std::dec;
+                        for (auto const &corner : quad.corners) std::cout << ' ' << std::round(glm::dot(corner - slice.centre, slice.right) * 10) / 10 << '/' << std::round(glm::dot(corner - slice.centre, slice.forward) * 10) / 10;
+                        std::cout << ']';
+                    }
+                    std::cout << std::endl;
+                }
+            }
+            return true;
+        }
+
         if (options.mode == "hs-roads") {
             // The road High Stakes tracks have for NFS III physics against the one High Stakes itself drives on.
             auto const &data = *track->Assets().nfs4Collision;

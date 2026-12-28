@@ -1,13 +1,14 @@
 #include "CarLoader.h"
 #include "../Race/PS1Cars.h"
+#include "../Race/PS1StakesCars.h"
 #include <filesystem>
 #include <map>
 
 #include <NFS2/NFS2Loader.h>
 #include <NFS3/NFS3Loader.h>
 #include <NFS4/PC/NFS4Loader.h>
-/*#include "NFS4/PS1/NFS4PS1Loader.h"
-#include "NFS5/NFS5Loader.h"*/
+#include <NFS4/PS1/CarLoader.h>
+/*#include "NFS5/NFS5Loader.h"*/
 
 namespace OpenNFS {
     LibOpenNFS::Car CarLoader::_LoadCarAsset(NFSVersion const nfsVersion, std::string const &carName) {
@@ -43,10 +44,11 @@ namespace OpenNFS {
                 car.metadata.nfs3ModelHalfSize = car.metadata.nfs4ModelHalfSize; // for races with NFS III physics
                 return car;
             }
-        /*case NFS_4_PS1:
-            carPath << "/" << carName << ".VIV";
-            return NFS4PS1::LoadCar(carPath.str());
-            break;*/
+        case NFSVersion::NFS_4_PS1: {
+            auto car = LibOpenNFS::NFS4::PS1::LoadCar(carBasePath.str(), carName);
+            _BorrowStakesHandling(car, carName);
+            return car;
+        }
         case NFSVersion::MCO:
             carBasePath << MCO_CAR_PATH << carName;
             return LibOpenNFS::NFS4::Loader::LoadCar(carBasePath.str(), carOutPath.str(), nfsVersion);
@@ -80,6 +82,40 @@ namespace OpenNFS {
             LOG(INFO) << "PS1 car " << ps1Name << " uses PC NFS3 handling from " << pcName;
         } catch (std::exception const &error) {
             LOG(WARNING) << "Could not borrow NFS3 handling for " << ps1Name << ": " << error.what();
+        }
+    }
+
+    // How the PlayStation game stores its handling is not decoded. The PC game has nearly all of the same cars.
+    void CarLoader::_BorrowStakesHandling(LibOpenNFS::Car &car, std::string const &id) {
+        auto const *info = PS1Stakes::FindCar(id);
+        auto const root = std::filesystem::path(RESOURCE_PATH);
+        auto const usable = [](std::filesystem::path const &folder) {
+            std::error_code error;
+            return std::filesystem::is_regular_file(folder / "car.viv", error);
+        };
+        std::string const fallback = info && info->kind == PS1::CarKind::Traffic ? "traffic/sedan4" : "ccor";
+        try {
+            for (auto const &name : {std::string(info ? info->handling : fallback), fallback}) {
+                auto const folder = root / "NFS_4" / NFS_4_CAR_PATH.substr(1) / name;
+                if (!usable(folder)) continue;
+                auto const pc = LibOpenNFS::NFS4::Loader::LoadCar(folder.string(), std::string(CAR_PATH) + "NFS_4/" + name, NFSVersion::NFS_4);
+                car.physicsData = pc.physicsData;
+                car.metadata.nfs3ModelHalfSize = car.metadata.nfs4ModelHalfSize = pc.metadata.nfs4ModelHalfSize;
+                car.metadata.nfs4RearEngine = pc.metadata.nfs4RearEngine;
+                LOG(INFO) << "PS1 High Stakes car " << id << " uses PC handling from " << name;
+                return;
+            }
+            for (auto const &name : {std::string(info ? info->older : "f355"), std::string("f355")}) {
+                auto const folder = root / "NFS_3" / NFS_3_CAR_PATH.substr(1) / name;
+                if (!usable(folder)) continue;
+                auto const pc = LibOpenNFS::NFS3::Loader::LoadCar(folder.string(), std::string(CAR_PATH) + "NFS_3_PS1/handling_" + name);
+                car.physicsData = pc.physicsData;
+                car.metadata.nfs3ModelHalfSize = pc.metadata.nfs3ModelHalfSize;
+                LOG(INFO) << "PS1 High Stakes car " << id << " uses NFS III handling from " << name;
+                return;
+            }
+        } catch (std::exception const &error) {
+            LOG(WARNING) << "Could not borrow handling for " << id << ": " << error.what();
         }
     }
 
@@ -154,6 +190,15 @@ namespace OpenNFS {
                 carMenuData.availableToAI = info->kind == PS1::CarKind::Racer && info->id != "zbons";
                 carMenuData.police = info->kind == PS1::CarKind::Police;
                 carMenuData.bonus = info->id == "zbons";
+            } break;
+            case NFSVersion::NFS_4_PS1: {
+                auto const *info = PS1Stakes::FindCar(carId);
+                if (!info) return nullptr;
+                carMenuData.carName = info->name;
+                carMenuData.vehicleClass = info->speedClass;
+                carMenuData.bonus = info->id == "bns1" || info->id == "bns2" || info->id == "xcf1" || info->id == "x993";
+                carMenuData.availableToAI = info->kind == PS1::CarKind::Racer && !carMenuData.bonus;
+                carMenuData.police = info->kind == PS1::CarKind::Police;
             } break;
                 default:
                     throw std::runtime_error(std::format("Unsupported NFSVersion {0}", magic_enum::enum_name(nfsVersion)));

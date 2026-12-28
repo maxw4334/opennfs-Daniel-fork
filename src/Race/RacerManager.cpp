@@ -1,5 +1,8 @@
 #include "PatrolGrid.h"
 #include "HighStakesPolice.h"
+#include "PS1StakesCars.h"
+#include <NFS4/PS1/CarLoader.h>
+#include "OpponentRoster.h"
 #include "RacerManager.h"
 #include "PcTrackId.h"
 
@@ -237,6 +240,7 @@ namespace OpenNFS {
         // when the player and opponents use PS1 GEO models.
         auto const catalog = LoadOpponentCatalog(NFSVersion::NFS_3);
         bool const highStakes = m_currentTrack->Assets().nfsVersion == NFSVersion::NFS_4;
+        bool const stakesDisc = m_currentTrack->Assets().nfsVersion == NFSVersion::NFS_4_PS1;
         // Regional patrol cars of the original game: Crown Victoria (Hometown / Country Woods / Empire),
         // Eagle Talon (Redrock / Lost Canyons), Falcon EL (Atlantica / Aquatica), Land Rover Discovery
         // (Rocky Pass / Summit); the black-and-white Diablo and Corvette back them up. They are the
@@ -262,7 +266,7 @@ namespace OpenNFS {
                          << ", checking installed slot " << suffix;
             return "traffic/pursuit/" + suffix;
         };
-        auto const regional = highStakes ? HighStakes::PatrolCars(track.name)[0] : model(region.patrol);
+        auto const regional = highStakes ? HighStakes::PatrolCars(track.name)[0] : stakesDisc ? PS1Stakes::PatrolCars(track.name)[0] : model(region.patrol);
         LOG(INFO) << "Hot Pursuit: " << track.tag << " (" << track.name << ") -> "
                   << (index < 0 ? "unknown, default " : "") << std::string(region.tag)
                   << " -> " << regional << " -> disp0" << region.radio << ".bnk";
@@ -277,11 +281,13 @@ namespace OpenNFS {
         }
         // So do High Stakes' tracks: its own four patrol cars and pursuit models.
         if (highStakes) discModels = HighStakes::PatrolCars(track.name);
-        auto const ownVersion = highStakes ? NFSVersion::NFS_4 : NFSVersion::NFS_3_PS1;
+        if (stakesDisc) discModels = PS1Stakes::PatrolCars(track.name);
+        auto const ownVersion = highStakes ? NFSVersion::NFS_4 : stakesDisc ? NFSVersion::NFS_4_PS1 : NFSVersion::NFS_3_PS1;
         auto const ownFile = [&](std::string const &id) {
-            return highStakes ? fs::path(RESOURCE_PATH) / "NFS_4/data/cars" / id.substr(0, id.find('@')) / "car.viv" : disc / (id + ".geo");
+            return highStakes ? fs::path(RESOURCE_PATH) / "NFS_4/data/cars" / id.substr(0, id.find('@')) / "car.viv"
+                : stakesDisc ? LibOpenNFS::NFS4::PS1::CarArchive(fs::path(RESOURCE_PATH) / "NFS_4_PS1", id) : disc / (id + ".geo");
         };
-        if (highStakes) models.assign(8, model(region.patrol)); // NFS III's, should one of them not load
+        if (highStakes || stakesDisc) models.assign(8, model(region.patrol)); // NFS III's, should one of them not load
         bool const expert = Config::get().race.aiSkill >= .825f;
         policeScript = LoadPoliceScript(disc, track.name, index, expert);
         for (auto const &car : catalog)
@@ -406,15 +412,16 @@ namespace OpenNFS {
         std::span<std::string_view const> const discKinds = kinds.data() == town ? std::span<std::string_view const>(discTown) : std::span<std::string_view const>(discHills);
         // High Stakes tracks too.
         bool const highStakes = track.nfsVersion == NFSVersion::NFS_4;
-        auto const stakesKinds = HighStakes::TrafficCars(track.name);
-        std::size_t const choices = highStakes ? stakesKinds.size() : ps1 ? discKinds.size() : kinds.size();
-        auto const version = highStakes ? NFSVersion::NFS_4 : ps1 ? NFSVersion::NFS_3_PS1 : NFSVersion::NFS_3;
+        bool const stakesDisc = track.nfsVersion == NFSVersion::NFS_4_PS1 && OnStakesDisc("taxi");
+        auto const stakesKinds = stakesDisc ? PS1Stakes::TrafficCars(track.name) : HighStakes::TrafficCars(track.name);
+        std::size_t const choices = highStakes || stakesDisc ? stakesKinds.size() : ps1 ? discKinds.size() : kinds.size();
+        auto const version = highStakes ? NFSVersion::NFS_4 : stakesDisc ? NFSVersion::NFS_4_PS1 : ps1 ? NFSVersion::NFS_3_PS1 : NFSVersion::NFS_3;
         std::map<std::string, std::shared_ptr<Car>> models; // each kept as a pattern for the agents' own copies
         for (unsigned i = 0; i < count; ++i) {
             std::shared_ptr<Car> car;
             for (std::size_t attempt = 0; attempt < choices && !car; ++attempt) {
                 std::string id;
-                if (highStakes) id = stakesKinds[(offset + i + attempt) % choices];
+                if (highStakes || stakesDisc) id = stakesKinds[(offset + i + attempt) % choices];
                 else if (ps1) id = discKinds[(offset + i + attempt) % choices];
                 else {
                     char number[16];

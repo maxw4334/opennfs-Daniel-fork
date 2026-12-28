@@ -1,5 +1,6 @@
 #include "../Physics/NFS4/NFS4TrackAdapter.h"
 #include "RaceAudio.h"
+#include "../Race/HighStakesFiles.h"
 #include "PS1Audio.h"
 #include "NFS3/RaceMusic.h"
 #include "NFS3/RainSound.h"
@@ -23,7 +24,7 @@ namespace OpenNFS {
         auto const &currentCar = player->vehicle;
         ApplyVolumes();
         auto const tag = currentCar->assetData.tag;
-        if (tag == NFSVersion::NFS_3 || tag == NFSVersion::NFS_4) {
+        if (tag == NFSVersion::NFS_3 || tag == NFSVersion::NFS_4 || tag == NFSVersion::NFS_4_PS1) {
             // PC horn bank slots are unverified. Use a periodic dual-tone
             // sample independent of PS1 assets and the engine bank.
             try {
@@ -41,11 +42,12 @@ namespace OpenNFS {
             }
         }
         LoadAnnouncer();
+        bool const stakesDisc = m_track->Assets().nfsVersion == NFSVersion::NFS_4_PS1;
         auto const psRoot = std::filesystem::path(RESOURCE_PATH) / "NFS_3_PS1";
         bool const psTrack = m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1;
-        if (psTrack && Config::get().audio.effectsVolume > 0) {
+        if ((psTrack || stakesDisc) && Config::get().audio.effectsVolume > 0) {
             try {
-                PS1::Bank speech(psRoot / "zcnteng.bnk");
+                PS1::Bank speech((stakesDisc ? std::filesystem::path(RESOURCE_PATH) / "NFS_4_PS1" : psRoot) / "zcnteng.bnk");
                 std::vector<PcmSample> samples;
                 for (unsigned i=0; i<4; ++i) samples.push_back(speech.Load(i,false).pcm);
                 m_countdownSpeech = std::make_unique<OneShotBank>(std::move(samples));
@@ -76,15 +78,15 @@ namespace OpenNFS {
                 LOG(WARNING)<<"Rain impacts unavailable: "<<error.what();
             }
         }
-        if (Config::get().audio.effectsVolume > 0 && currentCar->assetData.tag==NFSVersion::NFS_4 && currentCar->physicsModel!=PhysicsModel::BULLET) {
+        if (Config::get().audio.effectsVolume > 0 && !HighStakesFiles(*currentCar).empty() && currentCar->physicsModel!=PhysicsModel::BULLET) {
             try {
-                auto const carDirectory=std::filesystem::path(CAR_PATH)/"NFS_4"/currentCar->Folder();
+                auto const carDirectory=HighStakesFiles(*currentCar);
                 auto const fallback=std::filesystem::path(RESOURCE_PATH)/"NFS_4/data/audio/sfx";
                 std::vector<std::filesystem::path> racerDirectories;
                 for (auto const &racer : m_racerManager.racers) {
                     auto const &car = *racer->vehicle;
-                    auto const root = car.assetData.tag == NFSVersion::NFS_3 ? "NFS_3" : "NFS_4";
-                    racerDirectories.push_back(std::filesystem::path(CAR_PATH) / root / car.Folder());
+                    auto const own = HighStakesFiles(car);
+                    racerDirectories.push_back(own.empty() ? std::filesystem::path(CAR_PATH) / "NFS_3" / car.Folder() : own);
                 }
                 m_engineAudio=std::make_unique<NFS4::EnginePlayback>(carDirectory,fallback,racerDirectories);
                 m_nearbyAudioCandidates.reserve(m_racerManager.racers.size());
@@ -132,8 +134,8 @@ namespace OpenNFS {
                 m_nfs3EngineAudio = std::make_unique<NFS3::EnginePlayback>(bank);
                 for (auto const &racer : m_racerManager.racers) {
                     if (racer == m_playerAgent) continue;
-                    auto nearbyBank = racer->vehicle->assetData.tag == NFSVersion::NFS_4
-                        ? std::filesystem::path(CAR_PATH) / "NFS_4" / racer->vehicle->Folder() / "ocareng.bnk"
+                    auto nearbyBank = !HighStakesFiles(*racer->vehicle).empty()
+                        ? HighStakesFiles(*racer->vehicle) / "ocareng.bnk"
                         : std::filesystem::path(CAR_PATH) / "NFS_3" / racer->vehicle->assetPath / "ocar.bnk";
                     if (!std::filesystem::is_regular_file(nearbyBank))
                         nearbyBank = std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/genocar.bnk";
@@ -160,7 +162,7 @@ namespace OpenNFS {
         }
         if (Config::get().audio.effectsVolume > 0) {
             auto const directory = std::filesystem::path(RESOURCE_PATH) /
-                                   (m_track->Assets().nfsVersion == NFSVersion::NFS_4 ? "NFS_4/data/audio/sfx" : "NFS_3/gamedata/audio/sfx");
+                                   (m_track->Assets().nfsVersion == NFSVersion::NFS_4 || (stakesDisc && std::filesystem::exists(std::filesystem::path(RESOURCE_PATH) / "NFS_4/data/audio/sfx/gen.bnk")) ? "NFS_4/data/audio/sfx" : "NFS_3/gamedata/audio/sfx");
             try {
                 if (psTrack)
                     m_skidAudio = std::make_unique<SkidPlayback>(PS1::Bank(psRoot / "zgen.bnk").Load(SkidPlayback::AsphaltSkidSlot), m_racerManager.racers.size());
@@ -511,8 +513,8 @@ namespace OpenNFS {
         auto const version = m_track->Assets().nfsVersion;
         auto const root = std::filesystem::path(RESOURCE_PATH);
         std::filesystem::path const stakes = root / "NFS_4/data/audio/speech/english", third = root / "NFS_3/gamedata/audio/speech/english";
-        if (version != NFSVersion::NFS_3 && version != NFSVersion::NFS_3_PS1 && version != NFSVersion::NFS_4) return;
-        for (auto const &folder : version == NFSVersion::NFS_4 ? std::array{stakes, third} : std::array{third, stakes}) {
+        if (version != NFSVersion::NFS_3 && version != NFSVersion::NFS_3_PS1 && version != NFSVersion::NFS_4 && version != NFSVersion::NFS_4_PS1) return;
+        for (auto const &folder : version == NFSVersion::NFS_4 || version == NFSVersion::NFS_4_PS1 ? std::array{stakes, third} : std::array{third, stakes}) {
             try {
                 LibOpenNFS::Shared::EaSoundBank const laps(folder / "lapeng.bnk"), finish(folder / "pgnorm.bnk");
                 std::vector<PcmSample> samples;

@@ -84,14 +84,9 @@ class OpenNFSEngine {
         }
         installedNFS = OpenNFS::Utils::PopulateAssets();
         auto const have = [&](NFSVersion tag) { return std::ranges::any_of(installedNFS, [&](auto const &game) { return game.tag == tag; }); };
-        // The PlayStation disc looks right and imports, yet gives nothing to drive.
-        if (have(NFSVersion::NFS_4_PS1) && !have(NFSVersion::NFS_4)) {
-            bool const news = !importNotice.empty(); // say it when files came in, not at every start
-            importNotice.push_back("The High Stakes disc here is the PlayStation one, which can't be played yet. High Stakes needs the PC game: its CD "
-                                   "image (it has NFSHS.EXE and a DATA folder on it) or the folder it is installed in, put in \"discs\".");
-            LOG(WARNING) << importNotice.back();
-            if (!news) importNotice.clear();
-        }
+        // The PlayStation game's handling is not decoded; its cars drive like their PC twins.
+        if (have(NFSVersion::NFS_4_PS1) && !have(NFSVersion::NFS_4) && !have(NFSVersion::NFS_3))
+            LOG(WARNING) << "PlayStation High Stakes needs the PC version of High Stakes or NFS III next to it for its proper handling and police";
 
         run();
     }

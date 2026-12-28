@@ -71,7 +71,7 @@ namespace OpenNFS {
                 draw.AddRectFilled(a, b, on ? IM_COL32(52, 58, 72, 255) : hover ? IM_COL32(34, 37, 45, 255) : IM_COL32(23, 25, 31, 255), 4 * scale);
                 if (on) draw.AddRectFilled(a, pt(24, y + 40), gold, 2 * scale);
                 text(36, y + 11, 17, white, h.name, 372);
-                text(420, y + 12, 15, pale, TrackMenuValue(NFSVersion(h.trackGame), h.track, "name", h.track) + (NFSVersion(h.trackGame) == NFSVersion::NFS_3_PS1 ? " (PS1)" : ""), 210);
+                text(420, y + 12, 15, pale, TrackMenuValue(NFSVersion(h.trackGame), h.track, "name", h.track) + (NFSVersion(h.trackGame) == NFSVersion::NFS_3_PS1 || NFSVersion(h.trackGame) == NFSVersion::NFS_4_PS1 ? " (PS1)" : ""), 210);
                 text(640, y + 12, 15, pale, h.duty ? "Police" : h.pursuit ? "Hot Pursuit" : "Race", 140);
                 char length[16];
                 std::snprintf(length, sizeof length, "%d:%02d", int(h.seconds) / 60, int(h.seconds) % 60);

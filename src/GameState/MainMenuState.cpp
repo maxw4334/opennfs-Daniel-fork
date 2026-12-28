@@ -241,7 +241,8 @@ namespace OpenNFS {
         m_uiManager->SetOptions("weather", {"Weather: Off", "Weather: On"}, Config::get().race.raceWeather ? 1 : 0);
         m_uiManager->SetOptions("night", {"Time: Day", "Time: Night"}, Config::get().race.raceNight ? 1 : 0);
         bool const trackConditions = m_context.loadedAssets.trackTag == NFSVersion::NFS_3 ||
-                                     m_context.loadedAssets.trackTag == NFSVersion::NFS_4;
+                                     m_context.loadedAssets.trackTag == NFSVersion::NFS_4 ||
+                                     m_context.loadedAssets.trackTag == NFSVersion::NFS_4_PS1;
         m_uiManager->SetEnabled("weather", trackConditions);
         m_uiManager->SetEnabled("night", trackConditions);
         m_uiManager->SetOptions("transmission", {"Transmission: Manual", "Transmission: Auto"}, Config::get().race.automaticTransmission ? 1 : 0);
@@ -327,7 +328,7 @@ namespace OpenNFS {
             if (assets.tag == selection.trackTag && HasMenuAssetLoader(assets.tag))
                 trackFound = std::find(assets.tracks.begin(), assets.tracks.end(), selection.track) != assets.tracks.end();
         }
-        if (carFound && selection.carTag == NFSVersion::NFS_3_PS1)
+        if (carFound && (selection.carTag == NFSVersion::NFS_3_PS1 || selection.carTag == NFSVersion::NFS_4_PS1))
             if (auto const data = CarLoader::LoadCarMenuData(selection.carTag, selection.car)) carName = data->carName;
         if (carFound && (selection.carTag == NFSVersion::NFS_3 || selection.carTag == NFSVersion::NFS_4 || selection.carTag == NFSVersion::MCO)) {
             auto data = CarLoader::LoadCarMenuData(selection.carTag, selection.car);

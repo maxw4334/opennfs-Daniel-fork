@@ -5,6 +5,8 @@
 #include <imgui.h>
 #include <cfloat>
 #include "RaceSession.h"
+#include "HighStakesFiles.h"
+#include "PS1StakesCars.h"
 #include "../Preferences.h"
 #include "../Util/FrameTrace.h"
 #include "RoadblockPlan.h"
@@ -27,13 +29,16 @@ namespace OpenNFS {
         m_fromFile = replay != nullptr;
         m_orbitalManager.Configure(m_track->Assets().sky.get(), m_track->Assets().conditions.night, m_track->Assets().conditions.weather);
         bool const pcStart = m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4;
-        m_originalStart = pcStart || m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1;
+        bool const stakesDisc = m_track->Assets().nfsVersion == NFSVersion::NFS_4_PS1;
+        m_originalStart = pcStart || stakesDisc || m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1;
         if (m_originalStart) m_physicsManager.SetRaceStartTick(NFS3::kRaceStartTick);
-        if (pcStart) {
+        if (pcStart || stakesDisc) {
             try {
                 auto const &assets = m_track->Assets();
+                // The PlayStation tracks throw up the PC game's smoke and dirt.
                 m_particles = VehicleParticles(LibOpenNFS::Shared::LoadVehicleParticles(
-                    std::filesystem::path(assets.basePath).parent_path().parent_path(), assets.nfsVersion, assets.conditions.night));
+                    stakesDisc ? std::filesystem::path(RESOURCE_PATH) / "NFS_4/data" : std::filesystem::path(assets.basePath).parent_path().parent_path(),
+                    stakesDisc ? NFSVersion::NFS_4 : assets.nfsVersion, assets.conditions.night));
             } catch (std::exception const &error) { LOG(WARNING) << "Vehicle particles unavailable: " << error.what(); }
         }
         if (m_track->Assets().conditions.night)
@@ -169,7 +174,11 @@ namespace OpenNFS {
     }
 
     void RaceSession::_LoadPoliceAudio() {
-        m_renderer.PrepareOfficer(_LocalOfficer(), m_track->Assets().nfsVersion == NFSVersion::NFS_4);
+        // PlayStation High Stakes tracks are policed with the PC game's voices and officers for the same place.
+        bool const stakesDisc = m_track->Assets().nfsVersion == NFSVersion::NFS_4_PS1;
+        bool const highStakes = stakesDisc || m_track->Assets().nfsVersion == NFSVersion::NFS_4;
+        std::string const place = stakesDisc ? PS1Stakes::PcPlace(m_track->Assets().name) : m_track->Assets().name;
+        m_renderer.PrepareOfficer(_LocalOfficer(), highStakes);
         auto &racers = m_racerManager.racers;
         std::size_t const first = m_racerManager.competitors;
         try {
@@ -189,28 +198,27 @@ namespace OpenNFS {
         }
         try {
             m_siren = std::make_unique<SirenPlayback>();
-            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1 || m_track->Assets().nfsVersion == NFSVersion::NFS_4) {
+            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1 || highStakes) {
                 auto const colour=m_playerAgent->vehicle->vehicleState.colour;
                 auto speechFolder = [](Car const &car) {
-                    return car.assetData.tag == NFSVersion::NFS_4
-                        ? std::filesystem::path(CAR_PATH)/"NFS_4"/car.Folder() : std::filesystem::path{};
+                    return HighStakesFiles(car);
                 };
-                auto const speech = m_track->Assets().nfsVersion == NFSVersion::NFS_4 ?
+                auto const speech = stakesDisc ? std::filesystem::path(RESOURCE_PATH) / "NFS_4/data/audio/speech" : highStakes ?
                     std::filesystem::path(m_track->Assets().basePath).parent_path().parent_path() / "audio/speech" :
                     std::filesystem::path{};
-                m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", m_track->Assets().tag,
+                m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", stakesDisc ? place : m_track->Assets().tag,
                                     m_playerAgent->vehicle->assetPath, NFS3::PaintCode(colour.r,colour.g,colour.b),
-                                    m_track->Assets().name, speechFolder(*m_playerAgent->vehicle), speech);
+                                    place, speechFolder(*m_playerAgent->vehicle), speech);
                 for (std::size_t i = 1; i < first; ++i) {
                     auto const &car = *racers[i]->vehicle;
                     auto const paint = car.vehicleState.colour;
                     m_siren->radio.LoadRival(unsigned(i - 1), std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio",
                                              car.assetPath, NFS3::PaintCode(paint.r, paint.g, paint.b), speechFolder(car));
                 }
-                if (m_track->Assets().nfsVersion == NFSVersion::NFS_4) {
-                    if (NFS4::BritishPolice(m_track->Assets().name) && !m_siren->radio.UsesBritishRadio())
+                if (highStakes) {
+                    if (NFS4::BritishPolice(place) && !m_siren->radio.UsesBritishRadio())
                         LOG(WARNING) << "British dispatch/officer banks unavailable under " << speech.string();
-                    bool const loaded = NFS4::LoadWindowBank(speech, m_track->Assets().name, [&](auto const &path) {
+                    bool const loaded = NFS4::LoadWindowBank(speech, place, [&](auto const &path) {
                         if (!m_siren->radio.LoadWindowSpeech(path)) return false;
                         LOG(INFO) << "High Stakes warning/arrest bank: " << path.string();
                         return true;
