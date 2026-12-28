@@ -62,6 +62,45 @@ namespace OpenNFS {
         return true;
     }
 
+    bool CarAgent::ParkAside(std::span<glm::vec3 const> others) {
+        auto const &road = m_track->Assets().virtualRoad;
+        auto const *rows = vehicle->RoadRows();
+        if (road.size() < 20 || !rows || rows->size() != road.size()) return false;
+        auto const now = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
+        // The widest verge within a few car lengths.
+        constexpr int Rows = 6;
+        constexpr float FromWall = 1.7f, Farthest = 12.f, LeastFromMiddle = 4.5f, Room = 5.f;
+        std::optional<RespawnSpot> best;
+        float most = LeastFromMiddle;
+        for (int step = -Rows; step <= Rows; ++step) {
+            unsigned const row = unsigned((int(m_nearestVroadID % road.size()) + step + int(road.size())) % int(road.size()));
+            auto const &point = road[row];
+            glm::vec3 right{point.right.x, 0, point.right.z};
+            if (glm::length(right) < .1f) continue;
+            right = glm::normalize(right);
+            for (float const side : {1.f, -1.f}) {
+                float const wall = glm::length(side > 0.f ? glm::vec3(point.rightWall) : glm::vec3(point.leftWall));
+                for (float out = std::min(wall > 0.f ? wall : Farthest, Farthest) - FromWall; out > most; out -= 1.f) {
+                    glm::vec3 const at = glm::vec3(point.position) + right * side * out;
+                    if (std::ranges::any_of(others, [&](auto const &car) { return glm::distance(car, at) < Room; })) continue;
+                    if (glm::distance(at, now) > 45.f || !ClearForCar(*rows, row, at, glm::vec3(point.forward), 3.f, 1.f)) continue;
+                    // The height of the ground there, not of the middle of the road.
+                    NFS3::RoadContact from;
+                    from.row = row;
+                    auto const contact = NFS3::QueryRoad({-at.x, at.y, at.z}, *rows, from);
+                    best = RespawnSpot{row, {at.x, contact.point.y, at.z}};
+                    most = out;
+                    break;
+                }
+            }
+        }
+        if (!best) return false;
+        auto const &point = road[best->row];
+        glm::vec3 const at = best->position + glm::vec3(point.respawn) - glm::vec3(0, .1f, 0), heading = point.forward;
+        PlaceOnRoad(at, glm::conjugate(glm::toQuat(glm::lookAt(at, at - heading, glm::vec3(point.normal)))), best->row);
+        return true;
+    }
+
     void CarAgent::PlaceOnRoad(glm::vec3 position, glm::quat orientation, unsigned roadRow) {
         vehicle->SetPositionOnRoad(position, orientation);
         m_nearestVroadID = roadRow;

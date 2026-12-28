@@ -1,4 +1,5 @@
 #include "NFS4BodyCollision.h"
+#include "../CollisionSteadying.h"
 #include "../Shared/OriginalFloat.h"
 #include <cmath>
 #include <algorithm>
@@ -231,7 +232,13 @@ namespace OpenNFS::NFS4 {
             // Test against the updated poses after every earlier collision.
             auto const delta=Subtract(current.body.position,previous.body.position);
             if (std::abs(delta.z)<radius && std::abs(delta.x)<radius && std::abs(delta.y)<radius)
-                (void)ResolveBodyPair(current,previous,contact);
+            {
+                auto const before=current.body,otherBefore=previous.body;
+                if (ResolveBodyPair(current,previous,contact) && current.vehicle && previous.vehicle) {
+                    SteadyAfterContact(current.body.basis,before.velocity,before.angularVelocity,current.body.velocity,current.body.angularVelocity);
+                    SteadyAfterContact(previous.body.basis,otherBefore.velocity,otherBefore.angularVelocity,previous.body.velocity,previous.body.angularVelocity);
+                }
+            }
         }
     }
 

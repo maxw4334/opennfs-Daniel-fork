@@ -91,6 +91,7 @@ namespace OpenNFS {
             m_recordedStrips.Last().has_value() == m_strip.has_value() && (!m_strip || (m_recordedStrips.Last()->row == m_strip->row &&
                 m_recordedStrips.Last()->from == m_strip->from));
         if (!same) m_recordedStrips.Set(now, m_strip);
+        if (m_recordedOfficers.Empty() ? !m_officers.empty() : m_recordedOfficers.Last() != m_officers) m_recordedOfficers.Set(now, m_officers);
     }
 
     // Everything recorded, after the header.
@@ -122,6 +123,11 @@ namespace OpenNFS {
         if (props != m_props.size()) throw std::runtime_error("The track has changed since this replay was saved");
         for (auto &prop : m_props)
             prop.poses.Exchange(file, [&](PropPose &pose) { Vector(file, pose.position); file(pose.rotation.w, pose.rotation.x, pose.rotation.y, pose.rotation.z); });
+        // Last, because replays saved before the officers were there end here.
+        if (file.Reading() && !file.Left()) return;
+        m_recordedOfficers.Exchange(file, [&](std::vector<Officer> &officers) {
+            file.Items(officers, 28, [&](Officer &officer) { Vector(file, officer.position); Vector(file, officer.facing); file(officer.model); });
+        });
     }
 
     std::string RaceSession::SaveReplay(std::string const &name) {
@@ -176,7 +182,10 @@ namespace OpenNFS {
                 float const length = glm::length(wall);
                 return length > 11.f ? wall * (11.f / length) : length > 3.f ? wall : glm::vec3(0);
             };
-            road.push_back({row.position, row.position - edge(row.leftWall), row.position + edge(row.rightWall)});
+            glm::vec3 across{row.right.x, 0, row.right.z};
+            if (glm::length(across) > .1f) across = glm::normalize(across);
+            road.push_back({row.position, row.position - edge(row.leftWall), row.position + edge(row.rightWall), across,
+                            glm::length(glm::vec3(row.leftWall)), glm::length(glm::vec3(row.rightWall))});
         }
         auto const originals = Replay::LoadTrackCameras(assets.nfsVersion == NFSVersion::NFS_3_PS1
             ? std::filesystem::path(RESOURCE_PATH) / "NFS_3_PS1" / assets.name : std::filesystem::path(assets.basePath));
@@ -294,8 +303,21 @@ namespace OpenNFS {
         // The picture.
         show.car = std::min(show.car, cars.size() - 1);
         auto const &star = cars[show.car];
-        auto const shot = show.director.Film({star.position[0], star.rotation[0], velocities[show.car]}, wall,
+        auto shot = show.director.Film({star.position[0], star.rotation[0], velocities[show.car]}, wall,
                                              [this](glm::vec3 a, glm::vec3 b) { return _Sight(a, b); });
+        // Pulled over: round the car, as it was in the race.
+        if (auto const *there = m_recordedOfficers.At(now); there && show.director.Selected() == Replay::Director::View::Automatic) {
+            auto const beside = [&](Officer const &officer) { return glm::distance(officer.position, star.position[0]) < 4.5f; };
+            if (auto const officer = std::ranges::find_if(*there, beside); officer != there->end()) {
+                float const seconds = float(now - m_recordedOfficers.Since(now, [&](auto const &officers) { return std::ranges::any_of(officers, beside); }));
+                auto box = _BoxOf(show.car);
+                box.position = star.position[0];
+                box.forward = star.rotation[0] * glm::vec3(0, 0, 1);
+                auto const view = _StopView(box, *officer, seconds, PursuitDirector::kStopSeconds, show.stopReach, wall);
+                shot = {.eye = view.eye, .target = view.target, .lens = 48.f};
+                show.atStop = true;
+            } else if (show.atStop) { show.atStop = false; show.stopReach = -1.f; show.director.Cut(); }
+        } else show.atStop = false;
         if (shot.cut) LOG(DEBUG) << "Replay shot at " << now << " s from " << glm::distance(shot.eye, star.position[0]) << " m" << (shot.onCar ? ", on the car" : "");
         show.camera.Aim(shot.eye, shot.target, shot.onCar ? star.rotation[0] * glm::vec3(0, 1, 0) : glm::vec3(0, 1, 0), shot.lens);
         show.camera.UpdateFrustum();
@@ -332,6 +354,8 @@ namespace OpenNFS {
 
         auto const *strip = m_recordedStrips.At(now);
         m_renderer.SetSpikeStrip(strip ? *strip : std::nullopt);
+        auto const *officers = m_recordedOfficers.At(now);
+        m_renderer.SetOfficers(officers ? *officers : std::vector<Officer>{});
         ParamData params = m_userParams;
         params.drawMirror = false;
         // The gauges as they stood.

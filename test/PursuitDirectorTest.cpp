@@ -112,13 +112,14 @@ int main() {
         if (chase.Tickets() != 1) return 22;
         car[0] = {{0, 0, 140}, 150};
         int writing = 0;
-        for (int i = 0; i < 200; ++i) {
+        for (int i = 0; i < 300; ++i) {
             o = chase.Update(.1f, car, {{0, 0, 0}});
             if (o.target[0] == 0) break;
-            if (!o.writing[0]) return 23;
+            // Back on patrol for a moment before that racer counts for it again.
+            if (!o.writing[0] && writing < 145) return 23;
             ++writing;
         }
-        if (o.target[0] != 0 || writing < 170 || writing > 185) return 24;
+        if (o.target[0] != 0 || writing < 190 || writing > 202) return 24;
     }
     // A cop that let one racer go still takes another, unless it is on a roadblock.
     {

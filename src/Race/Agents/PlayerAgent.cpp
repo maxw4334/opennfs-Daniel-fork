@@ -22,6 +22,15 @@ namespace OpenNFS {
             return;
         }
 
+        if (m_holdStop) {
+            VehicleControls stop;
+            // The brake pedal selects reverse at a standstill.
+            if (std::abs(vehicle->GetSpeedKmHour()) > 12.f) stop.brakeAxis = .8f;
+            else stop.handbrake = true;
+            vehicle->ApplyControls(stop);
+            return;
+        }
+
         if (autopilot) { autopilot(); return; }
 
         VehicleControls controls;
@@ -54,6 +63,9 @@ namespace OpenNFS {
         if (m_inputManager.lights) {
             vehicle->ToggleHeadlights();
         }
+    }
+    void PlayerAgent::PutBack(float along) {
+        if (!Unstick(along, others)) ResetToVroad(m_nearestVroadID, 0.f);
     }
     void PlayerAgent::FinishRace() {
         m_finished = true;

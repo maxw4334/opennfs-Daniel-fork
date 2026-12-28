@@ -397,6 +397,12 @@ namespace OpenNFS::NFS3 {
         }
         // Time passing while the player is an officer, not the one described by Update.
         void OnDuty(float dt) { delay-=dt; }
+        // The player's own words at a racer's window.
+        void AtWindow(bool arrest, bool lastTicket) {
+            arrestClip.store(arrest ? 32+serial%3 : lastTicket ? 19 : 16+(warnings++)%3);
+            ++serial;
+            delay=6.5f;
+        }
         // "The spike strip is deployed on the left."  / "Roadblock set."
         void SupportReady(bool strip, bool onLeft, int cop) {
             if (arrested) return;

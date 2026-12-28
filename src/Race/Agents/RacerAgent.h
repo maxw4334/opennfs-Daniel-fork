@@ -2,6 +2,7 @@
 
 #include "CarAgent.h"
 #include "DriverPolicy.h"
+#include "BoxEscape.h"
 #include "RecoveryController.h"
 #include <optional>
 #include <random>
@@ -33,14 +34,21 @@ namespace OpenNFS {
         void SetChase(std::optional<glm::vec3> target, glm::vec3 velocity = {}, int role = 0);
         // A unit whose nose is against a driver it has just ticketed backs off so they can leave.
         void GiveWay(std::optional<glm::vec3> driver) { m_giveWay = driver; }
-        // Writing a ticket: stopped, lights on, until the driver counts again.
+        // Police writing a ticket, or a racer being given one: stands still until let go.
         void HoldStop(bool hold) { m_holdStop = hold; }
+        // After a ticket: back on the road, clear of the cars that made the stop.
+        void PutBack(float along);
+        // After an arrest.
+        bool OutOfTheWay() { return ParkAside(_Others()); }
         [[nodiscard]] bool Chasing() const { return m_chase.has_value(); }
         [[nodiscard]] std::optional<glm::vec3> ChasingPosition() const { return m_chase; }
         // Arrested in Hot Pursuit: pull over and stay stopped for the rest of the race.
         void Retire() { m_retired = true; }
         void Unretire() { m_retired = false; }
         [[nodiscard]] bool Retired() const { return m_retired; }
+
+        // Hot Pursuit: the police are after this racer.
+        void Hunted(bool hunted) { m_hunted = hunted; }
 
         std::vector<RaceContact> traffic;
         uint32_t m_futureVroadID = 0;
@@ -68,7 +76,9 @@ namespace OpenNFS {
         uint32_t m_racerID = 0;
         bool m_police{}, m_retired{}, m_patrolReverse{};
         std::optional<glm::vec3> m_chase, m_giveWay;
-        bool m_holdStop{};
+        bool m_holdStop{}, m_hunted{};
+        BoxEscape m_escape;
+        bool _BreakOut(float seconds);
         float m_cruise{75.f / 3.6f};
         float m_waiting{};        // seconds behind something that does not move
         int m_patrolRow{-1};      // row the patrol lane was last chosen for

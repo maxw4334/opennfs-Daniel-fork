@@ -3,7 +3,7 @@
 
 namespace OpenNFS {
     RaceCameras::RaceCameras(InputManager const &input, Track const &track)
-        : m_inputManager(input), m_freeCamera(input, track.Assets().trackBlocks[0].position),
+        : m_inputManager(input), m_freeCamera(input, track.Assets().trackBlocks[0].position), m_stopCamera(input),
           m_hermiteCamera(track.centerSpline, input), m_carCamera(input), m_canCamera(input), m_finishCamera(input) {
         if (track.Assets().nfsVersion == NFSVersion::NFS_3 || track.Assets().nfsVersion == NFSVersion::NFS_4)
             m_canCamera.Load(track.Assets().cameraAnimation, track.Assets().cameraAnimationTicksPerFrame);
@@ -75,6 +75,10 @@ namespace OpenNFS {
     }
 
     BaseCamera &RaceCameras::Active(ParamData const &parameters, bool intro) {
+        if (m_stop) {
+            m_activeCameraMode = FOLLOW_CAR;
+            return m_stopCamera;
+        }
         if (m_finishing) {
             m_activeCameraMode = FinishShots() ? CAN_FLYTHROUGH : FOLLOW_CAR;
             return FinishShots() ? static_cast<BaseCamera &>(m_finishCamera) : static_cast<BaseCamera &>(m_carCamera);

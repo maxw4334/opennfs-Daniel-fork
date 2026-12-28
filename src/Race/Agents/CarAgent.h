@@ -25,6 +25,8 @@ namespace OpenNFS {
         // Puts a stuck car at least this many metres along the road, in the first spot clear of walls, pillars and the
         // other cars given. False when the track has no usable road.
         bool Unstick(float least, std::span<glm::vec3 const> others = {}, bool along = true);
+        // Out of the way at the side of the road, near where it stands. False when there is no clear verge.
+        bool ParkAside(std::span<glm::vec3 const> others = {});
         virtual void Simulate(float seconds = 1.f/32) = 0;
         [[nodiscard]] unsigned RoadRow() const { return m_nearestVroadID; }
 

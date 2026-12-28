@@ -32,14 +32,20 @@ namespace OpenNFS::Replay {
         // How much of the way from the first point to the second is free, 0 to 1.
         using Sight = std::function<float(glm::vec3, glm::vec3)>;
 
-        struct RoadPoint { glm::vec3 position, left, right; }; // the edges a camera may stand at
-        Director(std::vector<RoadPoint> const &road, std::vector<Spot> const &originals, Sight const &sight = {}) {
+        // left, right: the edges a camera may stand at. across points to the right; the walls are that far to each side,
+        // 0 where that is not known.
+        struct RoadPoint { glm::vec3 position, left, right, across{}; float leftWall{}, rightWall{}; };
+        Director(std::vector<RoadPoint> const &road, std::vector<Spot> const &originals, Sight const &sight = {}) : m_road(road) {
             // The files hold 4 to 25 places for a whole lap. More stand between them, on either side by turns.
             constexpr float Between = 95.f, Taken = 45.f, FarFromRoad = 150.f;
             for (auto const &spot : originals) {
                 float nearest = std::numeric_limits<float>::max();
                 for (auto const &point : road) nearest = std::min(nearest, glm::distance(point.position, spot.position));
-                if (nearest < FarFromRoad) m_spots.push_back(spot);
+                // Low down behind a guardrail it would film the slats.
+                constexpr float SeesOver = 3.f;
+                auto const inside = KeepInside(spot.position);
+                bool const behind = glm::distance(inside, spot.position) > .5f && spot.position.y < Nearest(spot.position)->position.y + SeesOver;
+                if (nearest < FarFromRoad && !behind) m_spots.push_back(spot);
             }
             float travelled = Between;
             unsigned count = 0;
@@ -94,6 +100,7 @@ namespace OpenNFS::Replay {
         static constexpr float Longest = 6.f, Shortest = 2.f, OnCar = 5.f, // as in the original games: 2 to 6 seconds a shot
                                 FarAway = 170.f;
         std::vector<Spot> m_spots;
+        std::vector<RoadPoint> m_road;
         Sight m_scenery;
         View m_view{View::Automatic};
         std::optional<View> m_current;
@@ -102,6 +109,23 @@ namespace OpenNFS::Replay {
         unsigned m_turn{};
         bool m_fresh{true};
 
+        RoadPoint const *Nearest(glm::vec3 at) const {
+            RoadPoint const *best = nullptr;
+            float least = std::numeric_limits<float>::max();
+            for (auto const &point : m_road)
+                if (auto const d = at - point.position; glm::dot(d, d) < least) { least = glm::dot(d, d); best = &point; }
+            return best;
+        }
+        // On the road's side of the walls and guardrails. Rays cannot be asked: they go through between the slats.
+        glm::vec3 KeepInside(glm::vec3 eye) const {
+            constexpr float Gap = .6f;
+            auto const *point = Nearest(eye);
+            if (!point || glm::dot(point->across, point->across) < .5f) return eye;
+            float const out = glm::dot(eye - point->position, point->across);
+            if (point->rightWall > 2.f && out > point->rightWall - Gap) eye += point->across * (point->rightWall - Gap - out);
+            if (point->leftWall > 2.f && out < Gap - point->leftWall) eye += point->across * (Gap - point->leftWall - out);
+            return eye;
+        }
         static glm::vec3 Heart(Subject const &car) { return car.position + car.rotation * glm::vec3(0, .35f, 0); }
         static glm::vec3 Ahead(Subject const &car) {
             if (glm::length(car.velocity) > 2.f) return glm::normalize(car.velocity);
@@ -231,6 +255,7 @@ namespace OpenNFS::Replay {
             }
             }
             if (*m_current != View::Trackside) {
+                if (*m_current != View::Bonnet && *m_current != View::Helicopter) shot.eye = KeepInside(shot.eye);
                 // Not through a wall behind the car.
                 auto clearance = [&](glm::vec3 eye) {
                     float const wall = sight(heart, eye);

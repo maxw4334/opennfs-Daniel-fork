@@ -26,6 +26,7 @@
 #include "RacerManager.h"
 #include "PursuitDirector.h"
 #include "PoliceDuty.h"
+#include "TrafficStop.h"
 #include "PursuitSupport.h"
 #include "../Audio/SirenPlayback.h"
 #include "../Audio/OneShotBank.h"
@@ -69,6 +70,9 @@ namespace OpenNFS {
         [[nodiscard]] bool Spared(std::size_t racer) const { return !m_pursuit || m_pursuit->LetGo(racer) || m_pursuit->Arrested(racer); }
         // As if the player pressed the siren key or one of the radio calls (0 backup, 1 roadblock, 2 spikes).
         void PressDuty(bool siren, int call = -1);
+        [[nodiscard]] bool IsArrested(std::size_t racer) const { return m_pursuit && m_pursuit->Arrested(racer); }
+        [[nodiscard]] bool StoppedOrArrested(std::size_t racer) const { return m_pursuit && (m_pursuit->Stopped(racer) || m_pursuit->Arrested(racer)); }
+        [[nodiscard]] double RecordedSeconds() const { return m_recording.End(); }
         [[nodiscard]] int PursuitTickets() const { return m_pursuit ? m_pursuit->Tickets() : -1; }
         [[nodiscard]] PlayerAgent &Player() { return *m_playerAgent; }
         [[nodiscard]] std::vector<std::shared_ptr<CarAgent>> const &Racers() const { return m_racerManager.racers; }
@@ -112,6 +116,8 @@ namespace OpenNFS {
             VehicleParticles puffs;
             std::size_t marksShown{};
             std::size_t car{};
+            bool atStop{};
+            float stopReach{-1.f};
             double drawnSeconds{};  // runs on in either direction, for weather and moving scenery
             double puffTicks{};
             // To put back afterwards.
@@ -155,6 +161,24 @@ namespace OpenNFS {
         double m_fieldSeconds{};
         void _UpdatePursuit(float deltaTime);
         void _DrawPursuitHud();
+        // Tickets and arrests at the roadside (RaceStops.cpp): the officer beside the car, the camera round the player's,
+        // and the car back on the road afterwards.
+        struct Stopped { bool held{}; float seconds{}; std::optional<Officer> officer; };
+        void _UpdateStop(std::size_t racer, bool stopped, bool arrested, float deltaTime);
+        void _ShowOfficers();
+        [[nodiscard]] unsigned _LocalOfficer() const;
+        [[nodiscard]] TrafficStop::Box _BoxOf(std::size_t racer) const;
+        std::vector<Stopped> m_stopped; // per racer
+        // Whose stop the camera goes round: the player's own, or the one the player has just made on duty.
+        static constexpr std::size_t kNobody = std::size_t(-1);
+        std::size_t m_watched{};
+        void _WatchStop(std::size_t racer);
+        void _StopWatching();
+        [[nodiscard]] TrafficStop::View _StopView(TrafficStop::Box const &car, std::optional<Officer> const &officer, float seconds, float length, float &reach, float deltaTime) const;
+        float m_stopView{-1.f};          // how far out the camera is, held in by walls; negative at the start
+        bool m_skipHeld{};
+        Replay::Changes<std::vector<Officer>> m_recordedOfficers;
+        std::vector<Officer> m_officers;
         std::unique_ptr<PursuitDirector> m_pursuit;
         void _LoadPoliceAudio();
         // The player in a police car (Hot Pursuit: Police). Racers in PoliceDuty are racers[1..] here.

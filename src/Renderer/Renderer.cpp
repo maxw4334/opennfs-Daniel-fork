@@ -307,10 +307,9 @@ namespace OpenNFS {
         m_numRacers = racers.size();
         // Race rules checked by their log alone (tools, ONFS_NO_DRAW=1): software drawing is 20 times slower than play.
         // A larger number leaves out that many frames and draws the rest, for a picture of a moment in a race.
-        static int undrawn = std::getenv("ONFS_NO_DRAW") ? std::max(1, std::atoi(std::getenv("ONFS_NO_DRAW"))) : 0;
-        if (undrawn == 1) return false;
-        if (undrawn > 1) {
-            if (--undrawn == 1) undrawn = 0;
+        if (Undrawn == 1) return false;
+        if (Undrawn > 1) {
+            if (--Undrawn == 1) Undrawn = 0;
             return false;
         }
         _UpdateFog(activeCamera,userParams.drawSkydome,userParams.highStakesFogMode,cameraContact);
@@ -400,6 +399,7 @@ namespace OpenNFS {
         }
 
         m_spikeStripRenderer.Render(activeCamera, m_fog);
+        m_officerRenderer.Render(activeCamera, m_fog);
         m_debugRenderer.Render(activeCamera);
 
         // Render the Car and racers with CSM shadows
@@ -514,6 +514,7 @@ namespace OpenNFS {
                 m_skidMarkRenderer.RenderOriginal(mirror, skidMarkSystem->OriginalBlocks(), m_fog);
             }
             m_spikeStripRenderer.Render(mirror, m_fog);
+            m_officerRenderer.Render(mirror, m_fog);
             // The mirror is mounted on the player; do not draw its own body across the view.
             for (size_t i = 1; i < racers.size(); ++i)
                 m_carRenderer.Render(racers[i]->vehicle, mirror, rearVisible.lights,

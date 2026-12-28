@@ -80,7 +80,7 @@ namespace OpenNFS {
                 return;
             }
         }
-        if (m_police && m_holdStop && !m_chase) {
+        if (m_holdStop && !m_chase) {
             VehicleControls stop;
             // Handbrake once slow: the brake pedal selects reverse at a standstill.
             if (std::abs(vehicle->GetSpeedKmHour()) > 12.f) stop.brakeAxis = .8f;
@@ -94,6 +94,7 @@ namespace OpenNFS {
             _Patrol();
             return;
         }
+        if (!m_police && !civilian && _BreakOut(seconds)) return;
         auto const &transform = vehicle->GetVehicleRigidBody()->getWorldTransform();
         auto const previous = m_recovery.State();
         if (previous == RacerState::RESETTING) {
@@ -108,6 +109,45 @@ namespace OpenNFS {
         if (previous != m_recovery.State())
             LOG(DEBUG) << "Racer " << m_racerID << " recovery: " << magic_enum::enum_name(m_recovery.State());
         _Drive();
+    }
+
+    bool RacerAgent::_BreakOut(float seconds) {
+        auto const &road = m_track->Assets().virtualRoad;
+        if (!m_hunted || road.empty() || m_recovery.State() == RacerState::RESETTING) { m_escape.Reset(); return false; }
+        auto const position = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
+        auto const forward = Utils::bulletToGlm(vehicle->GetVehicle()->getForwardVector());
+        auto const &point = road[m_nearestVroadID % road.size()];
+        // Facing the wrong way there is more to sort out than a car in front.
+        if (glm::dot(forward, glm::vec3(point.forward)) < .5f) { m_escape.Reset(); return false; }
+        glm::vec3 right{point.right.x, 0, point.right.z};
+        if (glm::length(right) < .1f) return false;
+        right = glm::normalize(right);
+        float const across = glm::dot(position - glm::vec3(point.position), right);
+        auto const others = _Others();
+        bool const was = m_escape.Active();
+        auto const move = m_escape.Update(position, forward, glm::vec3(point.forward), vehicle->GetSpeedKmHour(), others, glm::length(glm::vec3(point.leftWall)) + across,
+                                          glm::length(glm::vec3(point.rightWall)) - across, seconds);
+        if (!move) return false;
+        if (!was) LOG(DEBUG) << "Racer " << m_racerID << " boxed in: " << (move->reverse ? "backs up" : "pushes past");
+        VehicleControls controls;
+        float const lock = vehicle->assetData.physicsData.steeringClamp;
+        controls.steeringAngle = -move->steer * lock;
+        controls.brakeAxis = 0.f;
+        controls.throttleAxis = move->reverse ? .9f : 1.f;
+        controls.accelerate = !move->reverse || vehicle->OriginalPhysics();
+        controls.reverse = move->reverse && !vehicle->OriginalPhysics();
+        if (vehicle->OriginalPhysics()) {
+            if (move->reverse) controls.gear = Gear::REVERSE;
+            else if (vehicle->vehicleState.requestedGear < Gear::GEAR_1) controls.gear = Gear::GEAR_1;
+        }
+        vehicle->ApplyControls(controls);
+        return true;
+    }
+
+    void RacerAgent::PutBack(float along) {
+        m_escape.Reset();
+        if (!Unstick(along, _Others())) ResetToVroad(m_nearestVroadID, 0.f);
+        m_recovery.Reset(Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin()));
     }
 
     std::vector<glm::vec3> RacerAgent::_Others() const {

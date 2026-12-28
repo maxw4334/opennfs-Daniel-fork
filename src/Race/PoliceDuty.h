@@ -15,6 +15,7 @@ namespace OpenNFS {
         static constexpr float UnitStopSeconds = 4.f; // the player's own stops are quicker than the patrols'
         static constexpr float JoinRange = 160.f, DropRange = 450.f, DropSeconds = 8.f;
         static constexpr float BurstStopSpeed = 52.f; // burst tyres still roll at 45 km/h
+        static constexpr float AtWindow = 5.f;        // the racer stands while the ticket is written
         static constexpr float AfterTicket = 8.f;     // time to drive off before the next stop counts
         static constexpr float BackupSeconds = 75.f, BackupRest = 30.f;
         static constexpr int Tickets = 2;
@@ -77,11 +78,11 @@ namespace OpenNFS {
                 racer.held = 0.f;
                 bool const byPlayer = mine < StopRange;
                 if (racer.tickets >= Tickets) racer.arrested = true;
-                else { ++racer.tickets; racer.free = AfterTicket; }
+                else { ++racer.tickets; racer.free = AtWindow + AfterTicket; }
                 (racer.arrested ? m_arrests : m_written) += byPlayer;
                 orders.stops.push_back({int(r), racer.arrested, byPlayer});
                 for (std::size_t u = 0; u < units.size(); ++u)
-                    if (orders.target[u] == int(r)) m_patrols[u].writing = racer.free;
+                    if (orders.target[u] == int(r)) m_patrols[u].writing = racer.arrested ? AtWindow : racer.free;
             }
             return orders;
         }
@@ -123,6 +124,9 @@ namespace OpenNFS {
         [[nodiscard]] int TicketsOf(std::size_t racer) const { return m_racers.at(racer).tickets; }
         [[nodiscard]] bool Arrested(std::size_t racer) const { return m_racers.at(racer).arrested; }
         [[nodiscard]] bool LetGo(std::size_t racer) const { return m_racers.at(racer).free > 0.f; }
+        // Written and handed over.
+        void EndStop(std::size_t racer) { m_racers.at(racer).free = std::min(m_racers.at(racer).free, AfterTicket); }
+        [[nodiscard]] bool Stopped(std::size_t racer) const { return m_racers.at(racer).free > AfterTicket; }
         [[nodiscard]] float Held(std::size_t racer) const { return m_racers.at(racer).held / StopSeconds; }
         [[nodiscard]] bool BackupReady() const { return m_backupSeconds <= 0.f && m_backupRest <= 0.f; }
         [[nodiscard]] bool BackupOut() const { return m_backupSeconds > 0.f; }

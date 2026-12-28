@@ -1,4 +1,5 @@
 #include "PhysicsManager.h"
+#include "CollisionSteadying.h"
 #include "PhysicsCompatibility.h"
 #include "RaycastVehicle.h"
 #include "BulletVehicle.h"
@@ -199,7 +200,10 @@ namespace OpenNFS {
                         if (std::abs(first.position.z-second.position.z) >= radius ||
                             std::abs(first.position.x-second.position.x) >= radius ||
                             std::abs(first.position.y-second.position.y) >= radius) continue;
+                        auto const before = first.motion, otherBefore = second.motion;
                         NFS3::ResolveVehicleCollision(first, second);
+                        SteadyAfterContact(first.basis, before.velocity, before.angularVelocity, first.motion.velocity, first.motion.angularVelocity);
+                        SteadyAfterContact(second.basis, otherBefore.velocity, otherBefore.angularVelocity, second.motion.velocity, second.motion.angularVelocity);
                         car->ApplyNFS3CollisionState(first);
                         other->ApplyNFS3CollisionState(second);
                     }

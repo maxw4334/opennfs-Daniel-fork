@@ -28,6 +28,7 @@ namespace OpenNFS {
         float envReflectivity{0.4f};
 
       private:
+        void _HideCovered();
         GLuint vertexBuffer{};
         GLuint uvBuffer{};
         GLuint normalBuffer{};

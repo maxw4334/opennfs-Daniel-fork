@@ -178,6 +178,13 @@ namespace OpenNFS::Replay {
             auto const next = std::upper_bound(m_states.begin(), m_states.end(), time, [](double t, auto const &s) { return t < s.first; });
             return next == m_states.begin() ? nullptr : &std::prev(next)->second;
         }
+        // Since when it has been like this: the first of the states up to now that all satisfy same.
+        template <class Same> double Since(double time, Same same) const {
+            auto next = std::upper_bound(m_states.begin(), m_states.end(), time, [](double t, auto const &s) { return t < s.first; });
+            double from = time;
+            while (next != m_states.begin() && same(std::prev(next)->second)) from = (--next)->first;
+            return from;
+        }
         template <class Each> void Exchange(Archive &file, Each &&each) {
             file.Items(m_states, 8, [&](auto &state) { file(state.first); each(state.second); });
         }

@@ -80,6 +80,7 @@ set(SOURCE_FILES
         src/Race/OrbitalManager.cpp
         src/Race/RaceSession.cpp
         src/Race/RaceReplay.cpp
+        src/Race/RaceStops.cpp
         src/Audio/RaceAudio.cpp
         src/Camera/RaceCameras.cpp
         src/Race/RacerManager.cpp

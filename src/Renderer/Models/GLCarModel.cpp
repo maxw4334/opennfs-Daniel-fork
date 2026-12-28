@@ -1,5 +1,8 @@
 #include "GLCarModel.h"
 #include "../../Util/Utils.h"
+#include <array>
+#include <map>
+#include <tuple>
 
 namespace OpenNFS {
     GLCarModel::GLCarModel(CarGeometry const &geometry, float const specular_damper, float const specular_reflectivity,
@@ -9,9 +12,32 @@ namespace OpenNFS {
         specularDamper = specular_damper;
         specularReflectivity = specular_reflectivity;
         envReflectivity = env_reflectivity;
+        _HideCovered();
     }
 
     GLCarModel::GLCarModel(CarGeometry const &geometry) : GLModel(), CarGeometry(geometry) {
+        _HideCovered();
+    }
+
+    // Some cars have the same triangle twice, in different paint: the Diablo's black roof lies exactly on a silver one.
+    // The first is what is seen, but where the two were rounded differently single pixels of the second came through.
+    void GLCarModel::_HideCovered() {
+        constexpr std::uint32_t SeeThrough = 0xc;
+        std::map<std::array<float, 9>, std::size_t> first;
+        for (std::size_t i = 0; i + 2 < m_vertices.size(); i += 3) {
+            // The same corners in the same direction, whichever comes first; the back of a panel is another matter.
+            auto const before = [](glm::vec3 const &a, glm::vec3 const &b) { return std::tie(a.x, a.y, a.z) < std::tie(b.x, b.y, b.z); };
+            std::size_t start = 0;
+            for (std::size_t k = 1; k < 3; ++k) if (before(m_vertices[i + k], m_vertices[i + start])) start = k;
+            std::array<float, 9> key;
+            for (std::size_t k = 0; k < 3; ++k) {
+                auto const &v = m_vertices[i + (start + k) % 3];
+                key[k * 3] = v.x; key[k * 3 + 1] = v.y; key[k * 3 + 2] = v.z;
+            }
+            bool const glass = i < m_polygon_flags.size() && (m_polygon_flags[i] & SeeThrough);
+            if (first.contains(key)) m_vertices[i + 1] = m_vertices[i + 2] = m_vertices[i];
+            else if (!glass) first.emplace(key, i);
+        }
     }
 
     GLCarModel::GLCarModel(GLCarModel &&other) noexcept

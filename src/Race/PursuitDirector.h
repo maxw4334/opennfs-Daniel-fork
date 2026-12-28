@@ -19,9 +19,13 @@ namespace OpenNFS {
         static constexpr float kBustSpeed = 34.f * PoliceStrength * .8f; // km/h: under ~13 mph beside a cop counts as pulled over
         static constexpr float kBustSeconds = 3.6f / PoliceStrength; // time to recover from one hit: at 2.6 s each hit was a ticket
         static constexpr float kRivalBustSeconds = 4.f;  // rivals are worth less of the police's time
-        // The ticketed racer is left alone this long. The units that stopped it stand there writing the ticket for
-        // exactly as long, so none of them ever cruises past a driver who counts again.
-        static constexpr float kCooldownSeconds = 18.f, kRivalCooldownSeconds = 8.f;
+        // A ticket: the car stands beside the officer, is put back on the road, and has a head start before it counts
+        // again. The same for every racer. The units that made the stop stand there writing for exactly as long, so none
+        // of them ever cruises past a driver who counts again. Rivals used to get 8 s where they stood, in the middle of
+        // the police who had stopped them: nearly all were arrested before the finish.
+        static constexpr float kStopSeconds = 6.8f; // the longest thing an officer says takes 6.1 s
+        static constexpr float kGraceSeconds = 8.f;
+        static constexpr float kBackOffSeconds = 5.f; // the units that made the stop, on top of that
         static constexpr int kTickets = 2;
         // A cop breaks off after chasing this long or this far from its post, once the racer has a gap. It then leaves
         // that racer alone for a while but takes any other: a cop that cruises past a racer in reach and does nothing
@@ -142,12 +146,20 @@ namespace OpenNFS {
                     if (r == 0) orders.message = "ARRESTED";
                     else if (!orders.message) orders.message = "A rival was arrested";
                 } else {
-                    racer.cooldown = r == 0 ? kCooldownSeconds : kRivalCooldownSeconds;
+                    racer.cooldown = kStopSeconds + kGraceSeconds;
                     if (r == 0) orders.message = "BUSTED! Ticket " + std::to_string(racer.busts) + " of " + std::to_string(kTickets);
                     else if (!orders.message) orders.message = "A rival was ticketed";
                 }
+                // Those who made the stop leave that racer to the others for a little longer than it is left alone, or
+                // they would pull out behind it again at once. After an arrest they are free as soon as the car is dealt with.
+                auto const let = [&](CopState &cop) {
+                    cop.target = -1;
+                    cop.writing = racer.arrested ? kStopSeconds : racer.cooldown;
+                    cop.spared = int(r);
+                    cop.rest = racer.cooldown + kBackOffSeconds;
+                };
                 for (std::size_t c = 0; c < m_cops.size(); ++c)
-                    if (m_cops[c].target == int(r)) { m_cops[c].target = -1; m_cops[c].writing = racer.cooldown; if (c < orders.target.size()) orders.target[c] = -1; }
+                    if (m_cops[c].target == int(r)) { let(m_cops[c]); if (c < orders.target.size()) orders.target[c] = -1; }
             }
             if (Chased()) {
                 if (!wasChased) orders.message="Police in pursuit!";
@@ -156,8 +168,12 @@ namespace OpenNFS {
             }
             return orders;
         }
-        // Just ticketed and free to drive off.
+        // Being written a ticket.
+        [[nodiscard]] bool Stopped(std::size_t racer = 0) const { return m_racers.at(racer).cooldown > kGraceSeconds; }
+        // Just ticketed: not chased, whether still standing there or free to drive off.
         [[nodiscard]] bool LetGo(std::size_t racer = 0) const { return m_racers.at(racer).cooldown > 0.f; }
+        // The driver has heard enough.
+        void EndStop(std::size_t racer = 0) { m_racers.at(racer).cooldown = std::min(m_racers.at(racer).cooldown, kGraceSeconds); }
         [[nodiscard]] int Tickets(std::size_t racer = 0) const { return std::min(m_racers.at(racer).busts, kTickets); }
         [[nodiscard]] float BustProgress(std::size_t racer = 0) const { return m_racers.at(racer).bust / kBustSeconds; }
         [[nodiscard]] bool Arrested(std::size_t racer = 0) const { return m_racers.at(racer).arrested; }

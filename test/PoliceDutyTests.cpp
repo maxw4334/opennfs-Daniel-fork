@@ -42,7 +42,7 @@ TEST(PoliceDuty, TwoTicketsThenAnArrestAndTheRaceIsOver) {
         EXPECT_EQ(stops[0].arrest, stop == 3);
         EXPECT_EQ(duty.Over(), stop == 3);
         // The same stop does not count twice: nothing more until the racer has had time to leave.
-        for (int i = 0; i < 70; ++i) EXPECT_TRUE(duty.Update(.1f, {}, true, stopped, {}).stops.empty());
+        for (int i = 0; i < int((PoliceDuty::AtWindow + PoliceDuty::AfterTicket) * 10) - 10; ++i) EXPECT_TRUE(duty.Update(.1f, {}, true, stopped, {}).stops.empty());
         for (int i = 0; i < 20; ++i) duty.Update(.1f, {}, true, away, {});
     }
     EXPECT_EQ(duty.PlayerTickets(), 2);

@@ -431,6 +431,127 @@ namespace OpenNFS::Tools {
             }
             return true;
         }
+        if (!options.mode.empty() && options.mode == "stop-session") {
+            // The police pull somebody over: officer, camera, back on the road, head start. ONFS_STOP_WHO: 0 the player,
+            // 1 a rival, 2 a rival stopped by the player in a police car. ONFS_STOP_TIMES: how often (3 is an arrest).
+            // Pictures of the last stop, and one of the same moment in the replay. 
+            int const who = std::getenv("ONFS_STOP_WHO") ? std::atoi(std::getenv("ONFS_STOP_WHO")) : 0;
+            int const times = std::getenv("ONFS_STOP_TIMES") ? std::atoi(std::getenv("ONFS_STOP_TIMES")) : 1;
+            bool const duty = who == 2;
+            std::size_t const racer = who ? 1 : 0;
+            config.race.hotPursuit = true;
+            config.race.policePlayer = duty;
+            config.race.nRacers = 3;
+            config.race.automaticTransmission = true;
+            auto car = CarLoader::LoadCar(carVersion, options.carName.c_str());
+            AssetData assets{carVersion, options.carName.c_str(), version, options.trackName.c_str()};
+            RaceSession session(window, logger, {}, track, car, assets);
+            int pictures = 0;
+            auto const picture = [&] {
+                std::vector<unsigned char> pixels(width * height * 3);
+                glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+                std::ofstream out(options.output + "-" + std::to_string(pictures++) + ".ppm", std::ios::binary);
+                out << "P6\n" << width << ' ' << height << "\n255\n";
+                for (int y = height - 1; y >= 0; --y) out.write(reinterpret_cast<char const *>(pixels.data() + y * width * 3), width * 3);
+            };
+            RacerAgent driver(RacerData{"Driver", options.carName}, car, track, 6);
+            driver.vehicle = car;
+            car->ownDriver = true;
+            bool waiting = false, placed = false; // the driver stops for the police
+            session.Player().autopilot = [&] {
+                if (!waiting && !duty) { driver.Simulate(1.f / 60); return; }
+                VehicleControls stop;
+                if (std::abs(car->GetSpeedKmHour()) > 12.f) stop.brakeAxis = 1.f; else stop.handbrake = true;
+                car->ApplyControls(stop);
+            };
+            auto const stopped = [&] {
+                if (duty) return session.Duty() && (session.Duty()->Stopped(0) || session.Duty()->Arrested(0));
+                return racer < 8 && session.StoppedOrArrested(racer);
+            };
+            auto const &suspect = *session.Racers().at(racer);
+            glm::vec3 pinned{};
+            glm::quat facing{1, 0, 0, 0};
+            unsigned pinnedRow = 0;
+            int stops = 0, sirenAt = -1;
+            float scene = -1.f, since = -1.f, seconds = 0.f, next = .5f;
+            double replayAt = 0;
+            bool was = false, released = false;
+            for (int frame = 0; seconds < 170.f; ++frame) {
+                bool const watching = stops >= times, now0 = was;
+                float const dt = 1.f / 60;
+                // Only what a picture is taken of gets drawn.
+                bool const wanted = watching && (now0 ? scene + 2 * dt >= next || scene > 14.f - 3 * dt : released && since > 1.f - 3 * dt && since <= 1.f);
+                Renderer::Undrawn = !wanted;
+                seconds += dt;
+                bool const now = stopped();
+                if (now && !was) {
+                    ++stops;
+                    scene = 0.f;
+                    released = false;
+                    waiting = placed = false;
+                    if (stops == times) replayAt = session.RecordedSeconds();
+                    std::printf("\nStop %d of racer %zu at %.1f s, row %u\n", stops, racer, seconds, suspect.RoadRow());
+                }
+                if (!now && was) {
+                    released = true;
+                    since = 0.f;
+                    auto const &point = track->Assets().virtualRoad[suspect.RoadRow()];
+                    auto const nose = suspect.vehicle->GetVehicle()->getForwardVector();
+                    std::printf("\nLet go after %.1f s at row %u, %.1f m from the middle, heading along the road %.2f\n", scene, suspect.RoadRow(),
+                        glm::dot(suspect.vehicle->carBodyModel.position - glm::vec3(point.position), glm::vec3(point.right)),
+                        glm::dot(glm::vec3(nose.x(), nose.y(), nose.z()), glm::normalize(glm::vec3(point.forward))));
+                }
+                was = now;
+                // Bring them together: the suspect stands, with a police car close behind.
+                bool const due = seconds > 14.f && !now && stops < times && (stops == 0 || (since > 20.f));
+                if (due && !waiting) {
+                    waiting = true;
+                }
+                if (waiting && !placed && std::abs(suspect.vehicle->GetSpeedKmHour()) < 4.f) {
+                    placed = true;
+                    pinned = suspect.vehicle->carBodyModel.position;
+                    facing = suspect.vehicle->carBodyModel.orientation;
+                    pinnedRow = suspect.RoadRow();
+                    auto &unit = duty ? static_cast<CarAgent &>(session.Player()) : *session.Racers().at(session.Competitors());
+                    auto const &road = track->Assets().virtualRoad;
+                    unsigned row = pinnedRow;
+                    for (float back = 0; back < 9.f; row = (row + unsigned(road.size()) - 1) % unsigned(road.size()))
+                        back += glm::distance(road[row].position, road[(row + unsigned(road.size()) - 1) % road.size()].position);
+                    unit.trap = false;
+                    unit.ResetToVroad(int(row), 0.f);
+                    if (duty && sirenAt < 0) { session.PressDuty(true); sirenAt = frame; }
+                }
+                if (waiting && racer) static_cast<RacerAgent &>(*session.Racers()[racer]).HoldStop(true);
+                glfwPollEvents();
+                Renderer::NewFrame();
+                session.Update(dt);
+                Renderer::EndFrame();
+                if (now) {
+                    scene += dt;
+                    if (watching && scene >= next) { picture(); next += 1.4f; }
+                    if (watching && scene > 14.f) { picture(); break; } // arrested: by now at the side of the road
+                }
+                if (released) {
+                    since += dt;
+                    if (watching && since > 1.f && since - dt <= 1.f) picture();
+                    if (watching && since > 12.f) {
+                        float nearest = 1e9f;
+                        for (std::size_t i = session.Competitors(); i < session.Racers().size(); ++i)
+                            if (!session.Racers()[i]->civilian) nearest = std::min(nearest, glm::distance(session.Racers()[i]->vehicle->carBodyModel.position, suspect.vehicle->carBodyModel.position));
+                        std::printf("\n12 s later: row %u, %.0f km/h, nearest police %.0f m\n", suspect.RoadRow(), std::abs(suspect.vehicle->GetSpeedKmHour()), nearest);
+                        break;
+                    }
+                }
+            }
+            if (stops < times) { std::cerr << "No stop" << std::endl; return false; }
+            Renderer::Undrawn = 0;
+            session.SetPaused(true);
+            if (!session.StartReplay()) return false;
+            session.ReplayTape()->Seek(replayAt + 3.);
+            for (int i = 0; i < 4; ++i) { glfwPollEvents(); Renderer::NewFrame(); session.Update(1.f / 30); Renderer::EndFrame(); }
+            picture();
+            return true;
+        }
         if (!options.mode.empty() && options.mode == "replay-session") {
             // Drive for a while, then watch it. ONFS_SHOTS="seconds:view,...": a picture of each (with ONFS_NO_DRAW set
             // to 60 times the seconds driven, so that only the replay is drawn). Without it: everything but the drawing.
@@ -768,6 +889,7 @@ namespace OpenNFS::Tools {
                     if (glm::distance(other.carBodyModel.position, car->carBodyModel.position) < 120.f)
                         driver.traffic.push_back({other.carBodyModel.position, std::abs(other.GetSpeedKmHour()) / 3.6f});
                 }
+                driver.Hunted(config.race.hotPursuit && !session.Spared(0) && std::ranges::find(session.PoliceTargets(), 0) != session.PoliceTargets().end());
                 driver.Simulate(1.f / 60);
             };
             int const seconds = std::getenv("ONFS_SESSION_SECONDS") ? std::atoi(std::getenv("ONFS_SESSION_SECONDS")) : 180;
@@ -799,6 +921,24 @@ namespace OpenNFS::Tools {
                         std::printf("\ncrash: rival %zu row %u %.0f -> %.0f km/h, nearest %s %.1f m going %.0f, %.1f m across\n", r, session.Racers()[r]->RoadRow(), was[r], kmh, side ? "civilian" : "racer", near, going * 3.6f, glm::dot(session.Racers()[r]->vehicle->carBodyModel.position - glm::vec3(track->Assets().virtualRoad[session.Racers()[r]->RoadRow()].position), glm::normalize(glm::vec3(track->Assets().virtualRoad[session.Racers()[r]->RoadRow()].right))));
                     }
                     was[r] = kmh;
+                }
+                // ONFS_BOX=1: how the rivals sit when the police slow them down.
+                for (std::size_t r = 1; std::getenv("ONFS_BOX") && frame % 20 == 0 && frame > 60 * 15 && r < session.Competitors(); ++r) {
+                    auto const &me = *session.Racers()[r];
+                    auto const &body = *me.vehicle;
+                    float const kmh = std::abs(body.GetSpeedKmHour());
+                    auto const &targets = session.PoliceTargets();
+                    if (kmh > 45.f || session.Spared(r) || std::ranges::find(targets, int(r)) == targets.end()) continue;
+                    auto const nose = body.GetVehicle()->getForwardVector();
+                    glm::vec3 const ahead(nose.x(), nose.y(), nose.z()), right(-ahead.z, 0, ahead.x);
+                    std::printf("\nbox %.1f s rival %zu row %u %.0f km/h gas %.1f brake %.1f steer %.2f gear %d state %d along %.2f:", frame / 60.f, r, me.RoadRow(), body.GetSpeedKmHour(),
+                        body.vehicleState.throttlePedal, body.vehicleState.brakePedal, body.vehicleState.steeringInput.value_or(body.vehicleState.gVehicleSteering), int(body.vehicleState.requestedGear),
+                        int(static_cast<RacerAgent const &>(me).State()), glm::dot(ahead, glm::vec3(session.TrackAssets().virtualRoad[me.RoadRow()].forward)));
+                    for (std::size_t o = 0; o < session.Racers().size(); ++o) {
+                        auto const &other = *session.Racers()[o];
+                        auto const d = other.vehicle->carBodyModel.position - body.carBodyModel.position;
+                        if (o != r && glm::length(d) < 12.f) std::printf(" [%s %.1f ahead %.1f right %.0f km/h]", o >= session.Competitors() ? "cop" : "car", glm::dot(d, ahead), glm::dot(d, right), other.vehicle->GetSpeedKmHour());
+                    }
                 }
                 police.Watch(session);
                 police.Traffic(session);
@@ -849,6 +989,11 @@ namespace OpenNFS::Tools {
             police.Print();
             if (plain) std::cout << "Race: rivals " << int((run[1] + run[2] + run[3] + run[4] + run[5]) / 5) << " m each, slowest " << int(*std::min_element(run.begin() + 1, run.begin() + 6))
                                  << " m, crashes " << crashes << std::endl;
+            float around = 0.f;
+            auto const &road = track->Assets().virtualRoad;
+            for (std::size_t i = 0; i < road.size(); ++i) around += glm::distance(road[i].position, road[(i + 1) % road.size()].position);
+            for (std::size_t r = 0; r < session.Competitors() && r < 4; ++r)
+                std::printf("Racer %zu: %.2f laps%s\n", r, police.driven[r] / around, session.IsArrested(r) ? ", arrested" : "");
             std::printf("Driven: player %.0f m, rivals %.0f %.0f %.0f\n", police.driven[0], police.driven[1], police.driven[2], police.driven[3]);
             std::cout << "Chase: " << frame / 60 << " s, " << int(moved) << " m, tickets " << session.PursuitTickets() << (session.Arrested() ? " arrested" : "")
                       << ", jams " << jams << ", longest standstill " << longest << " s" << std::endl;

@@ -169,6 +169,7 @@ namespace OpenNFS {
     }
 
     void RaceSession::_LoadPoliceAudio() {
+        m_renderer.PrepareOfficer(_LocalOfficer(), m_track->Assets().nfsVersion == NFSVersion::NFS_4);
         auto &racers = m_racerManager.racers;
         std::size_t const first = m_racerManager.competitors;
         try {
@@ -288,6 +289,7 @@ namespace OpenNFS {
             role[i - first] = rank;
         }
         m_policeTargets = orders.target;
+        for (std::size_t r = 1; r < first; ++r) std::static_pointer_cast<RacerAgent>(racers[r])->Hunted(racing && m_pursuit->Chased(r));
         m_nearestChaser = -1;
         for (std::size_t i = 0; i < orders.target.size(); ++i)
             if (orders.target[i] == 0 && role[i] == 0) m_nearestChaser = int(i);
@@ -368,8 +370,10 @@ namespace OpenNFS {
         if (m_pursuit->Arrested(0) && !m_finishing) {
             m_finishing = true;
             m_playerAgent->FinishRace();
-            m_cameras.BeginFinish(false);
+            m_cameras.BeginFinish(false, 6.5);
         }
+        for (std::size_t r = 0; r < first; ++r) _UpdateStop(r, m_pursuit->Stopped(r) && (racing || r > 0), m_pursuit->Arrested(r), deltaTime);
+        _ShowOfficers();
     }
 
 
@@ -672,6 +676,9 @@ namespace OpenNFS {
             own.SetLeastPull(4.f);
             own.SetPursuitSpeed(help ? std::min(95.f, m_dutyRacers[std::size_t(suspect)].kmh / 3.6f + std::min(18.f, range * .15f)) : 0.f, help ? 4.f : 0.f);
         }
+        for (std::size_t r = 1; r < first; ++r)
+            std::static_pointer_cast<RacerAgent>(racers[r])->Hunted(racing && !m_duty->LetGo(r - 1) && !m_duty->Arrested(r - 1) &&
+                (suspect == int(r) - 1 || std::ranges::find(orders.target, int(r) - 1) != orders.target.end()));
         // Units on a racer, nearest first: one goes for the rear corner, the next gets in front.
         m_policeTargets = orders.target;
         for (std::size_t i = first; i < patrolEnd; ++i) {
@@ -698,6 +705,11 @@ namespace OpenNFS {
         for (auto const &stop : orders.stops) {
             auto const &name = racers[std::size_t(stop.racer) + 1]->name;
             if (stop.arrest) std::static_pointer_cast<RacerAgent>(racers[std::size_t(stop.racer) + 1])->Retire();
+            if (stop.byPlayer) {
+                _WatchStop(std::size_t(stop.racer) + 1);
+                if (m_siren && m_siren->radio.Ready())
+                    m_siren->radio.AtWindow(stop.arrest, m_duty->TicketsOf(std::size_t(stop.racer)) >= PoliceDuty::Tickets);
+            }
             m_pursuitMessage = stop.arrest ? (stop.byPlayer ? "You arrested " : "Your units arrested ") + name
                                            : (stop.byPlayer ? "Ticket for " : "Your units ticketed ") + name + ": " +
                                                  std::to_string(m_duty->TicketsOf(std::size_t(stop.racer))) + " of " + std::to_string(PoliceDuty::Tickets);
@@ -721,6 +733,9 @@ namespace OpenNFS {
             // The yelp takes over close behind a suspect.
             m_siren->Set(m_sirenOn && racing ? (nearest < 60.f ? 1.f : .85f) : 0.f, 0.f);
         }
+        if (m_watched == 0) m_watched = kNobody;
+        for (std::size_t r = 1; r < first; ++r) _UpdateStop(r, m_duty->Stopped(r - 1), m_duty->Arrested(r - 1), deltaTime);
+        _ShowOfficers();
         _UpdateRoadblock(racing ? deltaTime : 0.f);
         _UpdateSpikeStrip(racing ? deltaTime : 0.f);
         if (racing && m_duty->Over()) {
@@ -731,7 +746,7 @@ namespace OpenNFS {
             LOG(INFO) << "Pursuit: " << m_pursuitMessage;
             m_finishing = true;
             m_playerAgent->FinishRace();
-            m_cameras.BeginFinish(false);
+            m_cameras.BeginFinish(false, 6.5);
         }
     }
 
@@ -975,8 +990,10 @@ namespace OpenNFS {
         }
         m_renderer.SetSpikeStrip(m_strip);
         FrameTrace::Get().Mark("camera and sound");
+        ParamData shown = m_userParams;
+        shown.drawMirror = shown.drawMirror && !m_cameras.AtStop();
         m_assetChanged = m_renderer.Render(m_totalTime, deltaTime, activeCamera, m_cameras.Spline(), m_orbitalManager.GetActiveGlobalLight(),
-                                           m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
+                                           m_cameras.AtStop() ? shown : m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
                                            m_results.racers.empty() || m_duty ? std::nullopt : std::optional{m_results.racers.front().standing},
                                            m_originalStart ? &m_startSequence.Frame() : nullptr,
                                            cameraContact, m_fieldTiming && !m_duty ? m_fieldTiming->Field() : std::span<RaceFieldEntry const>{}, &m_particles);
