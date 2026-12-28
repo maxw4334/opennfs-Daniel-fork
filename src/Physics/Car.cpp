@@ -809,7 +809,8 @@ namespace OpenNFS {
                     // High-detail cabin, driver and head. Exclude lower LOD shells
                     // and optional body kits that occupy the same space.
                     auto const &part = carGeometry.name;
-                    if (part == ":HI" || part == ":HD" || part == ":HHEAD" || part == ":HINTERIOR")
+                    if (part == ":OC" || part == ":OD" || part == ":OH" || part == ":OLM" || part == ":ORM" ||
+                        part == ":HI" || part == ":HD" || part == ":HHEAD" || part == ":HINTERIOR")
                         miscModels.back().Enable();
                 }
             }

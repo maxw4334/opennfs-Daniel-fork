@@ -2,6 +2,7 @@
 #include "../SampleVoice.h"
 #include <array>
 #include "PursuitSpeech.h"
+#include "../NFS4/CarSpeech.h"
 #include "PoliceLocations.h"
 #include "../../Race/PcTrackId.h"
 #include <cstdint>
@@ -114,6 +115,25 @@ namespace OpenNFS::NFS3 {
                 }
             } catch (std::exception const &) {}
         }
+        bool HighStakesSpeech(unsigned base, std::filesystem::path const &file, std::string const &paint) {
+            try {
+                std::array<std::optional<PcmSample>,4> lines;
+                for (unsigned i=0;i<4;++i) {
+                    lines[i]=NFS4::PaintSpeech(file,paint,i);
+                    if (!lines[i]) return false;
+                }
+                // Only import joins and sightings. Other HS slots have different meanings.
+                return ReadBankMember(file,"ipspch.bnk","",[&](auto const &bankFile) {
+                    LibOpenNFS::Shared::EaSoundBank bank(bankFile);
+                    std::array<std::optional<PcmSample>,6> extra;
+                    for (unsigned i=0;i<6;++i)
+                        extra[i].emplace(PcmSample::FromBank(bank,16*(1+i/2)+1+i%2));
+                    for (unsigned i=0;i<4;++i) clips[base+16*i]=std::move(lines[i]);
+                    for (unsigned i=0;i<6;++i) clips[base+16*(1+i/2)+1+i%2]=std::move(extra[i]);
+                    return true;
+                });
+            } catch (std::exception const &) { return false; }
+        }
         void VehicleSpeech(unsigned base, std::filesystem::path const &root, std::string const &car,
                            std::string const &paint, std::filesystem::path const &extracted) {
             auto accept = [&](auto const &file) {
@@ -129,7 +149,8 @@ namespace OpenNFS::NFS3 {
             if (!extracted.empty()) {
                 auto installed = root.parent_path().parent_path().parent_path()/"NFS_4/data/cars"/extracted.filename();
                 for (auto const &dir : {extracted, installed}) {
-                    if (archive(dir/"ipspche.viv")) return;
+                    for (auto file : {"ipspche.viv","IPSPCHE.VIV"})
+                        if (HighStakesSpeech(base,dir/file,paint) || archive(dir/file)) return;
                     for (auto const &code : {paint, std::string("nc")}) {
                         auto file = dir/("ip"+code+"spch.bnk");
                         std::error_code ec;

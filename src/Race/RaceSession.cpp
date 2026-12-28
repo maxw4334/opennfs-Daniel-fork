@@ -1,3 +1,4 @@
+#include "../Audio/NFS4/RegionalSpeech.h"
 #include <random>
 #include <cstdio>
 #include "../Physics/CollisionMasks.h"
@@ -177,9 +178,13 @@ namespace OpenNFS {
                 }
                 if (m_track->Assets().nfsVersion == NFSVersion::NFS_4) {
                     auto const speech = std::filesystem::path(m_track->Assets().basePath).parent_path().parent_path() /
-                                        "audio/speech/english";
-                    if (!m_siren->radio.LoadWindowSpeech(speech/"copspch1.bnk") &&
-                        !m_siren->radio.LoadWindowSpeech(speech/"COPSPCH1.BNK"))
+                                        "audio/speech";
+                    bool const loaded = NFS4::LoadWindowBank(speech, m_track->Assets().name, [&](auto const &path) {
+                        if (!m_siren->radio.LoadWindowSpeech(path)) return false;
+                        LOG(INFO) << "High Stakes warning/arrest bank: " << path.string();
+                        return true;
+                    });
+                    if (!loaded)
                         LOG(WARNING) << "High Stakes warning/arrest bank unavailable in " << speech.string();
                 }
                 if (!m_siren->radio.Ready()) LOG(WARNING) << "Incomplete PC police audio banks";

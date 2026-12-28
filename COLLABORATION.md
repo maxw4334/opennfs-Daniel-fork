@@ -658,3 +658,8 @@ Both of us built replay saving at the same time. The merge keeps the version tha
 ## Reported issues
 
 - High Stakes Atlantica near EA building, invisible barriers. Check HS impact logs for road row and polygon under NFS III handling with effects enabled. Compare against visible geometry before changing wall flags.
+
+### High Stakes BMW and British speech
+
+- Verified BMW IPSPCHE.VIV blue cop0–3 PATs (dispatcher and officers) plus embedded join/sighting bank. Tested all 52 BMW paint clips, player and rival loads. BMW car.fce has :OC, :OD, :OH, :OLM, :ORM. Enabled these, excluding :ODL. Check through-glass rendering on Windows.
+- British ticket/arrest bank for hills and uk, with English fallback. British officer, helicopter and landmark banks still require separate event mapping. BMW engine tables and sample slots all load in an isolated test. Actual acceleration mix remains open.

@@ -20,7 +20,7 @@ namespace OpenNFS::NFS3 {
 
     // Read just the selected BIGF member. EaSoundBank accepts a filename only.
     template<class Reader>
-    bool ReadDescription(std::filesystem::path const &archive, std::string const &paint, Reader read) {
+    bool ReadMember(std::filesystem::path const &archive, std::string const &wanted, std::string const &fallback, Reader read) {
         std::ifstream in(archive,std::ios::binary);
         char magic[4];
         if (!in.read(magic,4) || std::string(magic,4)!="BIGF") return false;
@@ -37,8 +37,8 @@ namespace OpenNFS::NFS3 {
             char name[64]{};
             if (!in.getline(name,sizeof name,'\0')) return false;
             for (auto &c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-            bool exact=name=="ip"+paint+"spch.bnk";
-            if (!exact && std::string(name)!="ipncspch.bnk") continue;
+            bool exact=name==wanted;
+            if (!exact && (fallback.empty() || std::string(name)!=fallback)) continue;
             if (pos<header || pos>size || bytes>size-pos || !bytes || bytes>2000000) return false;
             offset=pos;
             length=bytes;
@@ -47,21 +47,33 @@ namespace OpenNFS::NFS3 {
         if (!length) return false;
         std::string data(length,'\0');
         if (!in.seekg(offset).read(data.data(),length)) return false;
-        namespace fs=std::filesystem;
-        auto dir=fs::temp_directory_path()/("opennfs-radio-"+std::to_string(std::random_device{}()));
-        if (!fs::create_directory(dir)) return false;
-        auto file=dir/"speech.bnk";
-        struct Cleanup {
-            fs::path path;
-            ~Cleanup() {
-                std::error_code ec;
-                fs::remove(path,ec);
-                fs::remove(path.parent_path(),ec);
-            }
-        } cleanup{file};
-        std::ofstream out(file,std::ios::binary);
-        out.write(data.data(),length);
-        out.close();
-        return out && read(file);
+        return read(data);
+    }
+
+    template<class Reader>
+    bool ReadBankMember(std::filesystem::path const &archive, std::string const &wanted, std::string const &fallback, Reader read) {
+        return ReadMember(archive,wanted,fallback,[&](std::string const &data) {
+            namespace fs=std::filesystem;
+            auto dir=fs::temp_directory_path()/("opennfs-radio-"+std::to_string(std::random_device{}()));
+            if (!fs::create_directory(dir)) return false;
+            auto file=dir/"speech.bnk";
+            struct Cleanup {
+                fs::path path;
+                ~Cleanup() {
+                    std::error_code ec;
+                    fs::remove(path,ec);
+                    fs::remove(path.parent_path(),ec);
+                }
+            } cleanup{file};
+            std::ofstream out(file,std::ios::binary);
+            out.write(data.data(),data.size());
+            out.close();
+            return out && read(file);
+        });
+    }
+
+    template<class Reader>
+    bool ReadDescription(std::filesystem::path const &archive, std::string const &paint, Reader read) {
+        return ReadBankMember(archive,"ip"+paint+"spch.bnk","ipncspch.bnk",read);
     }
 }
