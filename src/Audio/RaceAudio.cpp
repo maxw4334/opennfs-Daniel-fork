@@ -87,7 +87,10 @@ namespace OpenNFS {
                 }
                 m_engineAudio=std::make_unique<NFS4::EnginePlayback>(carDirectory,fallback,racerDirectories);
                 m_nearbyAudioCandidates.reserve(m_racerManager.racers.size());
-                LOG(INFO)<<"Started car-specific engine audio from "<<carDirectory.string();
+                LOG(INFO) << "High Stakes engine bank: "
+                          << NFS4::ResolveCarSoundBank(carDirectory, fallback, NFS4::SoundBank::Player).string()
+                          << " coast=" << (std::filesystem::is_regular_file(carDirectory/"careng.ctb") ? "careng.ctb" : "engine.ctb")
+                          << " load=" << (std::filesystem::is_regular_file(carDirectory/"careng.ltb") ? "careng.ltb" : "engine.ltb");
             } catch (std::exception const &error) { LOG(WARNING)<<"Engine audio unavailable: "<<error.what(); }
         }
         if (Config::get().audio.effectsVolume > 0 && currentCar->assetData.tag == NFSVersion::NFS_3_PS1) {
@@ -161,7 +164,7 @@ namespace OpenNFS {
                 if (psTrack)
                     m_skidAudio = std::make_unique<SkidPlayback>(PS1::Bank(psRoot / "zgen.bnk").Load(SkidPlayback::AsphaltSkidSlot), m_racerManager.racers.size());
                 else m_skidAudio = std::make_unique<SkidPlayback>(directory / "gen.bnk", m_racerManager.racers.size(),
-                    m_track->Assets().nfsVersion == NFSVersion::NFS_3 ? SkidPlayback::PcSquealSlot : SkidPlayback::AsphaltSkidSlot);
+                    SkidPlayback::PcSquealSlot);
                 m_skidOutput = std::make_unique<AudioOutput>(*m_skidAudio, SkidPlayback::OutputRate);
             } catch (std::exception const &error) {
                 LOG(WARNING) << "Skid audio unavailable: " << error.what();

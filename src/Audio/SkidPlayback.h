@@ -14,7 +14,7 @@ namespace OpenNFS {
       public:
         static constexpr unsigned OutputRate = 44100;
         static constexpr unsigned AsphaltSkidSlot = 40; // Legacy bank layout
-        static constexpr unsigned PcSquealSlot = 42; // NFS III PC gen.bnk
+        static constexpr unsigned PcSquealSlot = 42; // NFS III and High Stakes PC gen.bnk
         SkidPlayback(std::filesystem::path const &bank, std::size_t cars, unsigned slot = AsphaltSkidSlot)
             : SkidPlayback(NFS4::BankSample::Load(LibOpenNFS::Shared::EaSoundBank(bank), slot), cars) {}
         SkidPlayback(NFS4::BankSample sample, std::size_t cars)
