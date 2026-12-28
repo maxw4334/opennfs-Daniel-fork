@@ -36,6 +36,7 @@ namespace OpenNFS::NFS3 {
             auto pos=number(), bytes=number();
             char name[64]{};
             if (!in.getline(name,sizeof name,'\0')) return false;
+            for (auto &c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
             bool exact=name=="ip"+paint+"spch.bnk";
             if (!exact && std::string(name)!="ipncspch.bnk") continue;
             if (pos<header || pos>size || bytes>size-pos || !bytes || bytes>2000000) return false;

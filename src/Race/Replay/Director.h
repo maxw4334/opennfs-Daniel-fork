@@ -82,6 +82,9 @@ namespace OpenNFS::Replay {
             shot.cut = m_fresh;
             float const wanted = shot.lens;
             m_lens = m_fresh ? wanted : m_lens + (wanted - m_lens) * (1.f - std::exp(-4.f * seconds));
+            // Open the lens immediately on a fast approach. Smoothing only
+            // the zoom back in keeps the whole car framed at the pass.
+            if (*m_current == View::Trackside) m_lens = std::max(m_lens, wanted);
             shot.lens = m_lens;
             m_fresh = false;
             return shot;
@@ -166,7 +169,7 @@ namespace OpenNFS::Replay {
             auto const to = m_spots[m_spot].position - Heart(car);
             float const distance = glm::length(to);
             m_hidden = sight(m_spots[m_spot].position, Heart(car)) > .97f && Seen(m_spots[m_spot].position, Heart(car)) ? 0.f : m_hidden + seconds;
-            if (distance > FarAway || m_hidden > .35f) return true;
+            if (distance < 5.f || distance > FarAway || m_hidden > .18f) return true;
             if (m_seconds < Shortest) return false;
             return glm::dot(to, Ahead(car)) < -70.f || (m_seconds > Longest && glm::length(car.velocity) > 2.f);
         }
@@ -188,7 +191,7 @@ namespace OpenNFS::Replay {
                 shot.onCar = true;
                 break;
             case View::Side:
-                shot.eye = at(-6.8f, 1.2f, .4f);
+                shot.eye = at(-8.f, 1.6f, -1.8f);
                 shot.target = heart;
                 shot.lens = 42.f;
                 shot.onCar = true;
@@ -200,7 +203,7 @@ namespace OpenNFS::Replay {
                 shot.onCar = true;
                 break;
             case View::Above:
-                shot.eye = at(.6f, 10.f, -1.6f);
+                shot.eye = at(2.f, 11.f, -6.f);
                 shot.target = at(0, 0, .6f);
                 shot.lens = 42.f;
                 shot.onCar = true;
@@ -227,7 +230,23 @@ namespace OpenNFS::Replay {
             }
             if (*m_current != View::Trackside) {
                 // Not through a wall behind the car.
-                float const free = sight(heart, shot.eye);
+                auto clearance = [&](glm::vec3 eye) {
+                    float const wall = sight(heart, eye);
+                    return m_scenery ? std::min(wall, m_scenery(heart, eye)) : wall;
+                };
+                float free = clearance(shot.eye);
+                if (*m_current != View::Bonnet && free < 1.f && free * glm::distance(heart,shot.eye) < 4.8f) {
+                    // Low tunnel or a barrier beside the car: prefer a clear
+                    // trailing shot over pushing the camera through the roof.
+                    auto const trailing = at(0,1.8f,-7.f);
+                    float const back = clearance(trailing);
+                    if (back * glm::distance(heart,trailing) > free * glm::distance(heart,shot.eye)) {
+                        shot.eye = trailing;
+                        shot.target = at(0,.5f,2.f);
+                        shot.lens = 50.f;
+                        free = back;
+                    }
+                }
                 if (free < 1.f) shot.eye = heart + (shot.eye - heart) * std::max(.15f, free * .9f);
             }
             return shot;

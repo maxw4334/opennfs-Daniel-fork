@@ -306,7 +306,7 @@ namespace OpenNFS {
         // speech not when everything runs away under it.
         AudioOutput::SetEffectsPaused(!running);
         if (running) {
-            m_audio->PlayMoment(cars, velocities, show.camera, shot.onCar ? velocities[show.car] : glm::vec3(0), std::uint64_t(show.drawnSeconds * 64.), deltaTime);
+            m_audio->PlayMoment(cars, velocities, show.camera, !show.director.Trackside() ? velocities[show.car] : glm::vec3(0), std::uint64_t(show.drawnSeconds * 64.), deltaTime);
             bool const speech = pace > 0 && pace <= 2.;
             m_recording.Sounds(before, now, [&](Replay::Sound const &sound) {
                 using Kind = Replay::Sound::Kind;

@@ -114,20 +114,39 @@ namespace OpenNFS::NFS3 {
                 }
             } catch (std::exception const &) {}
         }
+        void VehicleSpeech(unsigned base, std::filesystem::path const &root, std::string const &car,
+                           std::string const &paint, std::filesystem::path const &extracted) {
+            auto accept = [&](auto const &file) {
+                Read(file, base);
+                if (clips[base] && clips[base+16]) return true;
+                for (unsigned i=0; i<128; ++i) clips[base+i].reset();
+                return false;
+            };
+            auto archive = [&](std::filesystem::path const &file) {
+                try { return ReadDescription(file, paint, accept); }
+                catch (std::exception const &) { return false; }
+            };
+            if (!extracted.empty()) {
+                auto installed = root.parent_path().parent_path().parent_path()/"NFS_4/data/cars"/extracted.filename();
+                for (auto const &dir : {extracted, installed}) {
+                    if (archive(dir/"ipspche.viv")) return;
+                    for (auto const &code : {paint, std::string("nc")}) {
+                        auto file = dir/("ip"+code+"spch.bnk");
+                        std::error_code ec;
+                        if (std::filesystem::is_regular_file(file,ec) && accept(file)) return;
+                    }
+                }
+            }
+            auto model = SpeechModel(car);
+            if (model.empty() || !archive(root.parent_path()/"carmodel"/model/"ipspche.viv"))
+                archive(root/"sfx/ipspche.viv");
+        }
       public:
         std::optional<PcmSample> wail, yelp;
         void Load(std::filesystem::path const &root, std::string const &track,
-                  std::string const &car={}, std::string const &paint="nc", std::string_view name={}) {
-            auto loadDescription=[&](auto const &archive) {
-                try {
-                    return ReadDescription(archive,paint,[&](auto const &file) {
-                        Read(file,Description);
-                        return HasDescription();
-                    });
-                } catch (std::exception const &) { return false; }
-            };
-            if (SpeechModel(car).empty() || !loadDescription(root.parent_path()/"carmodel"/SpeechModel(car)/"ipspche.viv"))
-                loadDescription(root/"sfx/ipspche.viv");
+                  std::string const &car={}, std::string const &paint="nc", std::string_view name={},
+                  std::filesystem::path const &extracted={}) {
+            VehicleSpeech(Description,root,car,paint,extracted);
             for (auto file : {"siren.bnk","siren3d.bnk"}) {
                 try {
                     LibOpenNFS::Shared::EaSoundBank bank(root/"sfx"/file);
@@ -148,6 +167,22 @@ namespace OpenNFS::NFS3 {
             Read(dir/("disp0"+family+".bnk"), Dispatch);
             for (unsigned i=0;i<3;++i)
                 Read(dir/("off0"+family+char('a'+i)+".bnk"),Officer+128*i);
+        }
+        // Keep the replay IDs stable. High Stakes stores warnings at 32..39,
+        // the last warning at 40 and arrests at 48..54, separately from PA lines.
+        bool LoadWindowSpeech(std::filesystem::path const &file) {
+            try {
+                LibOpenNFS::Shared::EaSoundBank bank(file);
+                constexpr unsigned from[]{32, 33, 36, 40, 48, 49, 50};
+                constexpr unsigned to[]{16, 17, 18, 19, 32, 33, 34};
+                std::array<std::optional<PcmSample>,7> decoded;
+                for (unsigned i=0; i<decoded.size(); ++i) {
+                    decoded[i].emplace(PcmSample::FromBank(bank,from[i]));
+                    if (decoded[i]->LoopEnd()) return false;
+                }
+                for (unsigned i=0; i<decoded.size(); ++i) clips[to[i]]=std::move(decoded[i]);
+                return true;
+            } catch (std::exception const &) { return false; }
         }
         bool Ready() const { return wail && clips[0] && clips[Dispatch+36] && clips[Officer+16]; }
 
@@ -285,15 +320,9 @@ namespace OpenNFS::NFS3 {
             delay=7.f;
         }
         // The description bank of one rival's make and paint, or the generic "red sports car" one.
-        void LoadRival(unsigned index, std::filesystem::path const &root, std::string const &car, std::string const &paint) {
-            if (index>=MaxRivals) return;
-            unsigned const base=Rivals+128*index;
-            auto load=[&](auto const &archive) {
-                try {
-                    return ReadDescription(archive,paint,[&](auto const &file) { Read(file,base); return bool(clips[base+16]); });
-                } catch (std::exception const &) { return false; }
-            };
-            if (SpeechModel(car).empty() || !load(root.parent_path()/"carmodel"/SpeechModel(car)/"ipspche.viv")) load(root/"sfx/ipspche.viv");
+        void LoadRival(unsigned index, std::filesystem::path const &root, std::string const &car, std::string const &paint,
+                       std::filesystem::path const &extracted={}) {
+            if (index<MaxRivals) VehicleSpeech(Rivals+128*index,root,car,paint,extracted);
         }
         bool HasRival(unsigned index) const { return index<MaxRivals && clips[Rivals+128*index] && clips[Rivals+128*index+16]; }
         [[nodiscard]] bool Idle() const { return !talking.load() && head.load()==tail.load(); }

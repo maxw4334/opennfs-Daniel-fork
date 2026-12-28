@@ -804,10 +804,13 @@ namespace OpenNFS {
                 } else if (carGeometry.name == ":HRFW") {
                     rightFrontWheelModel = GLCarModel(carGeometry);
                     rightFrontWheelModel.Enable();
-                } else if (carGeometry.name.find('O') != std::string::npos) {
-                    miscModels.emplace_back(carGeometry);
                 } else {
                     miscModels.emplace_back(carGeometry);
+                    // High-detail cabin, driver and head. Exclude lower LOD shells
+                    // and optional body kits that occupy the same space.
+                    auto const &part = carGeometry.name;
+                    if (part == ":HI" || part == ":HD" || part == ":HHEAD" || part == ":HINTERIOR")
+                        miscModels.back().Enable();
                 }
             }
             break;

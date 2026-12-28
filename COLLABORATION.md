@@ -649,3 +649,12 @@ Both of us built replay saving at the same time. The merge keeps the version tha
 - AI patrols and reserve cars start away from both sides of the grid by physical lap distance (850 m or 19% for shorter tracks). Also exclude nearby folded roads, trap placements and recovery moves. The human police-duty start is separate.
 - Empire City crate shortcut around 0:18–0:25 in Dec 27 recording: limit camera lift changes and ease the boom back out after a wall. Check the same route at speed and in look-behind.
 - PursuitDirectorTest passes including synthetic circuits, target sharing, passing, obstruction and release. Please test real PC and PS1 grids and watch rival arrests under the shared tactics. No new Windows build made here.
+
+## High Stakes audio and replay follow-up
+
+- Tested 17 supplied BNKs (710 populated slots, first variant). COPSPCH1 warnings 32–39, final 40, arrests 48–54. Remap selected lines to existing replay IDs. Car speech now probes compatible per-car banks before generic fallback. BMW token unverified. Do not overlay DISPATCH or CxTLOC12–16 onto NFS III slots. Layouts differ.
+- Replay camera clearance and listener velocity updated. Nine focused replay tests passed. Check cabin visibility through glass and engine/tyre samples on Windows. Still need announcer bank and verified top-ten record logic.
+
+## Reported issues
+
+- High Stakes Atlantica near EA building, invisible barriers. Check HS impact logs for road row and polygon under NFS III handling with effects enabled. Compare against visible geometry before changing wall flags.

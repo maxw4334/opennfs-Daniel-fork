@@ -354,7 +354,7 @@ namespace OpenNFS {
         if (m_horn) m_horn->held.store(cars[0].horn && Heard(cars[0].position[0], camera).first < 90.f);
         m_engineSeconds += seconds;
         if (m_engineAudio && m_engineSeconds >= 1.f / 32) {
-            m_engineSeconds = 0;
+            m_engineSeconds = std::fmod(m_engineSeconds, 1.f / 32.f);
             m_engineSources.assign(cars.size(), {});
             for (std::size_t i = 0; i < cars.size() && i < m_racerManager.racers.size() && i < velocities.size(); ++i) {
                 m_engineSources[i] = SourceOf(*m_racerManager.racers[i]->vehicle, cars[i].position[0], velocities[i],
@@ -414,9 +414,12 @@ namespace OpenNFS {
                 input.rearSlip = state.handling.tires.rearSlip;
                 input.slipRatio = state.handling.slipRatio;
                 float const effect = NFS4::WheelEffectStrength(input, wheel);
-                if (NFS4::SelectWheelMark(effect, state.preparedRoad.surface, state.preparedRoad.weather) ==
-                    NFS4::WheelMarkType::Rubber)
-                    strength = std::max(strength, effect);
+                // Wet pavement leaves no decal but the tyres are still audible.
+                if (NFS4::SelectWheelMark(effect, state.preparedRoad.surface, 0) == NFS4::WheelMarkType::Rubber) {
+                    auto const weather = state.preparedRoad.weather;
+                    float const gain = weather == 0 ? 1.f : weather == 1 ? .65f : .35f;
+                    strength = std::max(strength, gain * std::sqrt(effect));
+                }
             } else {
                 auto const &info = car.GetVehicle()->getWheelInfo(wheel);
                 if (info.m_raycastInfo.m_isInContact && std::abs(car.GetSpeedKmHour()) > 5.f)
@@ -435,6 +438,12 @@ namespace OpenNFS {
                 float const distance = glm::length(offset);
                 if (auto sim = car.GetNFS3Simulation()) {
                     float const impact = sim->TakeImpact();
+                    if (index == 0 && impact > 1.2f && m_track->Assets().nfsVersion == NFSVersion::NFS_4) {
+                        auto const &hit = sim->Contact();
+                        LOG(INFO) << "HS impact " << m_track->Assets().tag << " row=" << hit.row
+                                  << " polygon=" << hit.polygon << " edges=" << hit.outsideEdges
+                                  << " speedKmh=" << car.GetSpeedKmHour() << " strength=" << impact;
+                    }
                     m_skidAudio->ImpactSound(impact, distance);
                     if (m_recording && impact > 1.2f) m_recording->Note({.kind = Replay::Sound::Kind::Impact, .car = unsigned(index), .strength = impact});
                 }

@@ -257,3 +257,12 @@ TEST(Replay, SceneryHidesTheCarExceptThroughItsHoles) {
     EXPECT_FLOAT_EQ(scenery.Free({-2, 3, 0}, {-2, 3, 20}), 1.f);
     EXPECT_FLOAT_EQ(scenery.Free({-9, 3, 0}, {-9, 3, 60}), 1.f);
 }
+
+TEST(Replay, LowCeilingMovesHighCameraBehindCar) {
+    Director director({}, {});
+    director.Select(Director::View::Above);
+    Director::Subject const car{{0,0,0}, glm::quat(1,0,0,0), {0,0,40}};
+    auto shot = director.Film(car, .016f, [](glm::vec3, glm::vec3 end) { return end.y > 4.f ? .2f : 1.f; });
+    EXPECT_LT(shot.eye.y, 4.f);
+    EXPECT_LT(shot.eye.z, -5.f);
+}
