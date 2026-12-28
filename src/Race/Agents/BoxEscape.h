@@ -24,14 +24,14 @@ namespace OpenNFS {
             constexpr float Width = 2.3f, Quick = 62.f, Still = 10.f, Patience = .3f;
             float const reach = 7.2f + std::max(0.f, kmh) / 3.6f * .65f;
             float ahead = 1e9f, side = 0.f, behind = 1e9f, leftFree = leftRoom, rightFree = rightRoom;
-            bool beside = false, near = false;
+            bool beside = false, inWay = false;
             for (auto const &other : others) {
                 auto const d = other - position;
                 float const along = glm::dot(d, road), across = glm::dot(d, right);
                 if (std::abs(d.y) > 3.f) continue;
                 if (along > .5f && along < reach && std::abs(across) < Width && along < ahead) { ahead = along; side = across; }
                 if (along > -2.5f && along < reach + 3.f && std::abs(across) < Width + 1.6f) beside = true;
-                if (along > .5f && along < reach + 3.f && std::abs(across) < Width) near = true; // still in the way after backing up
+                if (along > .5f && along < reach + 3.f && std::abs(across) < Width) inWay = true; // still in the way after backing up
                 if (along < 0.f && std::abs(across) < 1.8f) behind = std::min(behind, -along);
                 // Somebody standing further out leaves only the gap up to them.
                 if (along > -2.f && along < reach + 4.f) {
@@ -64,7 +64,7 @@ namespace OpenNFS {
             }
             // Out towards that side until clear of it, but not off the road; then along the road past it.
             float const room = m_side > 0.f ? rightRoom : leftRoom;
-            float const lean = near && room > 1.7f ? .62f - std::clamp(kmh, 0.f, Quick) / Quick * .3f : 0.f;
+            float const lean = inWay && room > 1.7f ? .62f - std::clamp(kmh, 0.f, Quick) / Quick * .3f : 0.f;
             float const wanted = m_side * lean, now = std::asin(std::clamp(glm::dot(forward, right), -1.f, 1.f));
             return Move{std::clamp((wanted - now) * (kmh > 30.f ? 1.6f : 3.f), -1.f, 1.f), false};
         }
