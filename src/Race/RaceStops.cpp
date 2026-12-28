@@ -105,7 +105,7 @@ namespace OpenNFS {
         glm::vec3 const chest = car.position + glm::vec3(0, 1.f, 0), out = view.eye - chest;
         float const reach = glm::length(out);
         float wanted = reach;
-        if (float const clear = _Sight(chest, chest + out * 1.08f); clear < 1.f) wanted = std::max(2.2f, reach * clear * 1.08f - .35f);
+        if (float const clear = _Sight(chest, chest + out * 1.08f); clear < 1.f) wanted = std::max(.5f, reach * clear * 1.08f - .45f);
         // A guardrail lets rays through between its slats: stay inside the edge of the road as well.
         auto const &road = m_track->Assets().virtualRoad;
         float least = 1e9f;
@@ -117,12 +117,18 @@ namespace OpenNFS {
             float const from = glm::dot(chest - glm::vec3(road[row].position), right), step = glm::dot(out, right) / reach;
             float const wall = glm::length(step > 0.f ? glm::vec3(road[row].rightWall) : glm::vec3(road[row].leftWall));
             if (float const room = wall - .5f - (step > 0.f ? from : -from); wall > 2.f && std::abs(step) > .01f && room > 0.f)
-                wanted = std::min(wanted, std::max(2.2f, room / std::abs(step)));
+                wanted = std::min(wanted, std::max(.5f, room / std::abs(step)));
         }
         held = held < 0.f || wanted < held ? wanted : std::min(wanted, held + 3.f * deltaTime);
         float const now = std::min(held, reach);
         view.eye = chest + out * (now / reach);
-        view.eye.y += (reach - now) * .35f; // closer in, look down more
+        // Closer in, look down more: with a wall right beside the car the view goes over the roof.
+        constexpr float Nearest = 3.6f;
+        view.eye.y += (reach - now) * .35f;
+        if (glm::vec2 const level{view.eye.x - chest.x, view.eye.z - chest.z}; glm::length(level) < Nearest)
+            view.eye.y = std::max(view.eye.y, chest.y + std::sqrt(Nearest * Nearest - glm::dot(level, level)));
+        // A bank that leans over, a low roof.
+        if (float const clear = _Sight(chest, view.eye + (view.eye - chest) * .1f); clear < 1.f) view.eye = chest + (view.eye - chest) * std::max(.3f, clear * 1.1f - .12f);
         return view;
     }
 

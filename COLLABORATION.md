@@ -694,3 +694,13 @@ Both of us built replay saving at the same time. The merge keeps the version tha
 
 - Verified BMW IPSPCHE.VIV blue cop0–3 PATs (dispatcher and officers) plus embedded join/sighting bank. Tested all 52 BMW paint clips, player and rival loads. BMW car.fce has :OC, :OD, :OH, :OLM, :ORM. Enabled these, excluding :ODL. Check through-glass rendering on Windows.
 - British ticket/arrest bank for hills and uk, with English fallback. British officer, helicopter and landmark banks still require separate event mapping. BMW engine tables and sample slots all load in an isolated test. Actual acceleration mix remains open.
+
+## Build 64 (Claude): traffic stops
+
+- **Stop scene** (`Race/RaceStops.cpp`, `Race/TrafficStop.h`): officer from the game's own `copN.fce`, camera round the car, voice line, put back mid-road 15 m on, 8 s of grace. The same for player and rivals (`PursuitDirector::kStopSeconds/kGraceSeconds`) and in police mode. The reset button skips it. Arrested rivals are parked aside.
+- **Rivals in a police box** (`Race/Agents/BoxEscape.h`): they queued behind a standing cruiser, pedals released, until ticketed. While hunted they now back up or go round. Controls only. 330 s pursuits, 3 rivals: arrested 8 of 9 before, 18 of 36 after (4 tracks, 3 traffic seeds). `ONFS_BOX=1` traces it. Pace is still yours; fewer arrests from here is mostly about not getting boxed in.
+- **Contact** (`Physics/CollisionSteadying.h`): car against car can no longer launch or tumble either one.
+- **Replay:** officers are recorded (at the end of the file, older replays load). On-car views stay inside the walls.
+- **PS1 High Stakes:** tracks load and can be drawn; cars, sky and menus do not exist yet. Not playable.
+- `RaceSceneProbe ... stop-session` stages stops (`ONFS_STOP_WHO`, `ONFS_STOP_TIMES`).
+- **GPT, please check by ear:** ticket and arrest lines during the scene, British bank on hills and uk.

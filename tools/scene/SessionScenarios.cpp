@@ -507,6 +507,8 @@ namespace OpenNFS::Tools {
                 if (due && !waiting) {
                     waiting = true;
                 }
+                // On duty it is the player who has to be there.
+                if (duty && placed && glm::distance(car->carBodyModel.position, suspect.vehicle->carBodyModel.position) > 10.f) placed = false;
                 if (waiting && !placed && std::abs(suspect.vehicle->GetSpeedKmHour()) < 4.f) {
                     placed = true;
                     pinned = suspect.vehicle->carBodyModel.position;
@@ -515,7 +517,7 @@ namespace OpenNFS::Tools {
                     auto &unit = duty ? static_cast<CarAgent &>(session.Player()) : *session.Racers().at(session.Competitors());
                     auto const &road = track->Assets().virtualRoad;
                     unsigned row = pinnedRow;
-                    for (float back = 0; back < 9.f; row = (row + unsigned(road.size()) - 1) % unsigned(road.size()))
+                    for (float back = 0; back < (duty ? 5.5f : 9.f); row = (row + unsigned(road.size()) - 1) % unsigned(road.size()))
                         back += glm::distance(road[row].position, road[(row + unsigned(road.size()) - 1) % road.size()].position);
                     unit.trap = false;
                     unit.ResetToVroad(int(row), 0.f);
