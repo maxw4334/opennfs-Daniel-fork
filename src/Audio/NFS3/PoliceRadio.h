@@ -48,6 +48,7 @@ namespace OpenNFS::NFS3 {
         bool clocked{};
         bool alternateEmpire{}; // shares only some of its road with the released track
         NearestPlace Place(unsigned row) const {
+            if (british) return BritishPlace(britishBank,row);
             if (!alternateEmpire) return LocatePlace(trackIndex,row);
             int const released=ReleasedEmpireRow(row);
             if (released<0) return {};
@@ -117,6 +118,25 @@ namespace OpenNFS::NFS3 {
             } catch (std::exception const &) {}
         }
         bool british{};
+        unsigned britishBank{};
+        void BritishPlaces(std::filesystem::path const &dir, std::string prefix, unsigned base) {
+            // Never substitute a legacy track's landmarks for a missing British bank.
+            for (unsigned i=64;i<128;++i) clips[base+i].reset();
+            try {
+                auto name=prefix+std::to_string(britishBank)+".BNK";
+                if (!std::filesystem::is_regular_file(dir/name))
+                    for (auto &ch : name) ch=char(std::tolower(static_cast<unsigned char>(ch)));
+                LibOpenNFS::Shared::EaSoundBank bank(dir/name);
+                auto load=[&](auto const &zones) {
+                    for (auto const &zone : zones) {
+                        auto &clip=clips[base+zone.id];
+                        if (!clip) clip.emplace(PcmSample::FromBank(bank,zone.id-64));
+                    }
+                };
+                if (britishBank==12) load(British12);
+                else load(British14);
+            } catch (std::exception const &) {} // Regional speech still works without location banks.
+        }
         // Map verified HS lines onto existing replay IDs. Commit the regional
         // set together so a missing officer cannot leave mismatched unit IDs.
         bool BritishRadio(std::filesystem::path const &dir) {
@@ -234,7 +254,14 @@ namespace OpenNFS::NFS3 {
             british=false;
             if (!speech.empty() && NFS4::BritishPolice(std::string(name))) {
                 for (auto folder : NFS4::BritishFolders)
-                    if (BritishRadio(speech/folder)) { british=true; break; }
+                    if (BritishRadio(speech/folder)) {
+                        british=true;
+                        britishBank=NFS4::OriginalTrackIndex(std::string(name))==0 ? 12 : 14;
+                        BritishPlaces(speech/folder,"DPTLOC",Dispatch);
+                        for (unsigned i=0;i<3;++i)
+                            BritishPlaces(speech/folder,std::string("C")+char('1'+i)+"TLOC",Officer+128*i);
+                        break;
+                    }
             }
             VehicleSpeech(Description,root,car,paint,extracted);
         }

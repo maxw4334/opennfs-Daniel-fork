@@ -110,4 +110,40 @@ namespace OpenNFS::NFS3 {
         }
         return best;
     }
+
+    // High Stakes PC, location tables at 0x5ad058 and 0x5ad188.
+    // TLOC slot zero is valid. Offset into the shared mixer's place range.
+    inline constexpr PoliceLocation British12[]{
+        {4, 8, PoliceLocation::Measured, 64 + 0},
+        {35, 64, PoliceLocation::Measured, 64 + 1},
+        {65, 130, PoliceLocation::Measured, 64 + 10},
+        {160, 350, PoliceLocation::Measured, 64 + 3},
+        {366, 452, PoliceLocation::Measured, 64 + 4},
+        {569, 572, PoliceLocation::Measured, 64 + 5},
+        {681, 682, PoliceLocation::Measured, 64 + 6},
+        {711, 743, PoliceLocation::Measured, 64 + 7},
+        {875, 889, PoliceLocation::Measured, 64 + 8},
+        {890, 925, PoliceLocation::Measured, 64 + 9},
+        {1066, 1069, PoliceLocation::Measured, 64 + 6},
+    };
+    inline constexpr PoliceLocation British14[]{
+        {32, 74, PoliceLocation::Measured, 64 + 0},
+        {116, 158, PoliceLocation::Measured, 64 + 1},
+        {249, 301, PoliceLocation::Measured, 64 + 2},
+        {330, 334, PoliceLocation::Measured, 64 + 1},
+        {348, 426, PoliceLocation::Measured, 64 + 3},
+        {515, 536, PoliceLocation::Measured, 64 + 4},
+        {537, 538, PoliceLocation::Measured, 64 + 5},
+        {540, 577, PoliceLocation::Measured, 64 + 4},
+        {627, 720, PoliceLocation::Measured, 64 + 6},
+        {767, 785, PoliceLocation::Measured, 64 + 7},
+    };
+    constexpr NearestPlace BritishPlace(unsigned bank, unsigned row) {
+        std::span<PoliceLocation const> zones;
+        if (bank == 12) zones = British12;
+        if (bank == 14) zones = British14;
+        for (auto const &p : zones)
+            if (row >= p.start && row < p.end) return {&p, 0, true};
+        return {};
+    }
 }

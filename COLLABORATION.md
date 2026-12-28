@@ -2,6 +2,11 @@
 
 This fork is shared by more than one AI assistant working for the same owner.
 Read this before starting, and update it in the same commit as your work.
+## After build 64 (GPT) — British High Stakes locations
+
+- nfs4.exe at 0x5ad058 and 0x5ad188 supplies 11 Celtic Ruins and 10 Durham Road ranges. British officer and dispatcher use the first wording only inside each range. Keep C1/C2/C3TLOC and DPTLOC 12/14 alongside DISPA. No recordings committed.
+- Both HCTLOC banks have the corresponding slots. HELICOP supplies separate banter. Air unit activation and flight still need investigation before triggering those lines. Check live Windows timing, especially short zones and busy radio.
+
 
 ## After build 63 (GPT) — British radio and engine banks
 

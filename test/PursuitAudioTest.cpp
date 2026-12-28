@@ -1,3 +1,10 @@
+#include "../src/Audio/NFS3/PoliceLocations.h"
+static_assert(OpenNFS::NFS3::BritishPlace(12,4).place->id == 64);
+static_assert(!OpenNFS::NFS3::BritishPlace(12,8));
+static_assert(OpenNFS::NFS3::BritishPlace(12,65).place->id == 74);
+static_assert(OpenNFS::NFS3::BritishPlace(14,537).place->id == 69);
+static_assert(!OpenNFS::NFS3::BritishPlace(14,538));
+
 #include "../src/Audio/SirenPlayback.h"
 #include "../src/Audio/SkidPlayback.h"
 #include <fstream>
