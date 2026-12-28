@@ -1,6 +1,8 @@
 #include "CarRenderer.h"
 #include <GLFW/glfw3.h>
+#include <algorithm>
 #include <cmath>
+#include <functional>
 #include <cstdio>
 #include "../Util/Utils.h"
 #include <map>
@@ -19,35 +21,7 @@ namespace OpenNFS {
                 return;
             }
         }
-        m_carShader.use();
-        m_carShader.loadFog(showroom ? FogParameters{} : fog);
-        m_carShader.setShowroom(showroom);
-        m_carShader.loadDepthBias(0.f);
-
-        // This shader state doesn't change during a car renderpass
-        m_carShader.loadProjectionViewMatrices(camera.projectionMatrix, camera.viewMatrix);
-        m_carShader.setPolyFlagged(car->carBodyModel.m_polygon_flags.empty());
-        m_carShader.loadCarColour(glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
-        m_carShader.loadPaintPalette(interior ? glm::vec4(-1.f) : car->assetData.metadata.paintAlphaCodes,
-                                    car->vehicleState.colourInterior, car->vehicleState.colourDriver);
-        if (!interior && car->assetData.metadata.paintAlphaCodes.x >= 0)
-            m_carShader.loadCarColour(car->vehicleState.colour, car->vehicleState.colourSecondary);
-        m_carShader.loadLights(trackLights);
-        m_carShader.loadEnvironmentMapTexture();
-
-        // Load CSM data for shadows
-        if (!showroom) {
-            m_carShader.loadCascadeData(dynamic_cast<GlobalLight const *>(trackLights.front())->cascadeData);
-            m_carShader.loadShadowMapTextureArray(shadowMapArrayID);
-        }
-
-        // Check if we're texturing the car from multiple textures, if we are, let the shader know with a uniform and bind texture array
-        m_carShader.setMultiTextured(car->renderInfo.isMultitexturedModel);
-        if (car->renderInfo.isMultitexturedModel) {
-            m_carShader.bindTextureArray(car->renderInfo.textureArrayID);
-        } else {
-            m_carShader.loadCarTexture(car->renderInfo.textureID);
-        }
+        Prepare(*car, camera, trackLights, shadowMapArrayID, showroom, fog, interior);
 
         if (interior) {
             m_carShader.setMultiTextured(false);
@@ -93,13 +67,10 @@ namespace OpenNFS {
         m_carShader.loadSpecular(car->rightRearWheelModel.specularDamper, 0, 0);
         car->rightRearWheelModel.Render();
 
-        m_carShader.loadDepthBias(0.f);
-        m_carShader.loadTransformationMatrix(car->carBodyModel.ModelMatrix);
-        m_carShader.loadSpecular(car->carBodyModel.specularDamper, car->carBodyModel.specularReflectivity,
-                                 car->carBodyModel.envReflectivity);
-        m_carShader.loadCarColour(car->vehicleState.colour,
-                                  car->vehicleState.colourSecondary); // The colour should only apply to the car body
+        PrepareBody(*car);
+        m_carShader.setGlass(HasGlass(*car) ? CarShader::Glass::LeaveOut : CarShader::Glass::WithBody);
         car->carBodyModel.Render();
+        m_carShader.setGlass(CarShader::Glass::WithBody);
 
         m_carShader.unbind();
         if (!showroom) {
@@ -161,6 +132,79 @@ namespace OpenNFS {
                 drawLamp(car->rightTailLight.position, -forward, glm::vec3(car->rightTailLight.colour), .14f);
             }
         }
+    }
+
+    void CarRenderer::Prepare(Car &car, BaseCamera const &camera, std::vector<BaseLight const *> const &trackLights,
+                              GLuint const shadowMapArrayID, bool const showroom, FogParameters const &fog, bool const interior) {
+        m_carShader.use();
+        m_carShader.loadFog(showroom ? FogParameters{} : fog);
+        m_carShader.setShowroom(showroom);
+        m_carShader.setGlass(CarShader::Glass::WithBody);
+        m_carShader.loadDepthBias(0.f);
+
+        // This shader state doesn't change during a car renderpass
+        m_carShader.loadProjectionViewMatrices(camera.projectionMatrix, camera.viewMatrix);
+        m_carShader.setPolyFlagged(car.carBodyModel.m_polygon_flags.empty());
+        m_carShader.loadCarColour(glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
+        m_carShader.loadPaintPalette(interior ? glm::vec4(-1.f) : car.assetData.metadata.paintAlphaCodes,
+                                    car.vehicleState.colourInterior, car.vehicleState.colourDriver);
+        if (!interior && car.assetData.metadata.paintAlphaCodes.x >= 0)
+            m_carShader.loadCarColour(car.vehicleState.colour, car.vehicleState.colourSecondary);
+        m_carShader.loadLights(trackLights);
+        m_carShader.loadEnvironmentMapTexture();
+
+        // Load CSM data for shadows
+        if (!showroom) {
+            m_carShader.loadCascadeData(dynamic_cast<GlobalLight const *>(trackLights.front())->cascadeData);
+            m_carShader.loadShadowMapTextureArray(shadowMapArrayID);
+        }
+
+        // Check if we're texturing the car from multiple textures, if we are, let the shader know with a uniform and bind texture array
+        m_carShader.setMultiTextured(car.renderInfo.isMultitexturedModel);
+        if (car.renderInfo.isMultitexturedModel) {
+            m_carShader.bindTextureArray(car.renderInfo.textureArrayID);
+        } else {
+            m_carShader.loadCarTexture(car.renderInfo.textureID);
+        }
+    }
+
+    void CarRenderer::PrepareBody(Car &car) {
+        m_carShader.loadDepthBias(0.f);
+        m_carShader.loadTransformationMatrix(car.carBodyModel.ModelMatrix);
+        m_carShader.loadSpecular(car.carBodyModel.specularDamper, car.carBodyModel.specularReflectivity, car.carBodyModel.envReflectivity);
+        m_carShader.loadCarColour(car.vehicleState.colour, car.vehicleState.colourSecondary); // The colour should only apply to the car body
+    }
+
+    void CarRenderer::RenderGlass(std::vector<std::shared_ptr<Car>> cars, BaseCamera const &camera,
+                                  std::vector<BaseLight const *> const &trackLights, GLuint const shadowMapArrayID,
+                                  bool const showroom, FogParameters const &fog) {
+        std::erase_if(cars, [&](auto const &car) { return !HasGlass(*car) || camera.interiorVehicle == car.get(); });
+        if (cars.empty()) return;
+        std::ranges::stable_sort(cars, std::greater{}, [&](auto const &car) { return glm::distance(car->carBodyModel.position, camera.position); });
+        GLboolean const blending = glIsEnabled(GL_BLEND);
+        GLboolean depthWrites{};
+        GLint source{}, target{}, sourceAlpha{}, targetAlpha{};
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthWrites);
+        glGetIntegerv(GL_BLEND_SRC_RGB, &source);
+        glGetIntegerv(GL_BLEND_DST_RGB, &target);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &sourceAlpha);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &targetAlpha);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); // the shader weights its colour itself
+        glDepthMask(GL_FALSE);
+        for (auto const &car : cars) {
+            Prepare(*car, camera, trackLights, shadowMapArrayID, showroom, fog, false);
+            PrepareBody(*car);
+            for (auto const side : {CarShader::Glass::FarSide, CarShader::Glass::NearSide}) {
+                m_carShader.setGlass(side);
+                car->carBodyModel.Render();
+            }
+        }
+        m_carShader.setGlass(CarShader::Glass::WithBody);
+        m_carShader.unbind();
+        glDepthMask(depthWrites);
+        glBlendFuncSeparate(source, target, sourceAlpha, targetAlpha);
+        if (!blending) glDisable(GL_BLEND);
     }
 
     CarRenderer::~CarRenderer() {

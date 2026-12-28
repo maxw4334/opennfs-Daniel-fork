@@ -329,6 +329,10 @@ namespace OpenNFS::Tools {
             ReportPillars(track, options.carName.c_str());
             return true;
         }
+        if (options.mode == "edges") {
+            ReportEdges(track, options.carName.c_str());
+            return true;
+        }
         if (options.mode == "shortcuts") {
             ReportShortcuts(track, options.carName.c_str());
             return true;

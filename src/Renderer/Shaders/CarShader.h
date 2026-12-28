@@ -15,6 +15,10 @@ namespace OpenNFS {
         explicit CarShader();
 
         void setShowroom(bool enabled) const;
+        // High Stakes marks the windows of a body: draw everything, all but the windows, or only the windows on the far
+        // or the near side of the car.
+        enum class Glass : unsigned { WithBody, LeaveOut, FarSide, NearSide };
+        void setGlass(Glass glass) const;
         void loadDepthBias(float metres) const;
         void loadPaintPalette(glm::vec4 codes, glm::vec4 interior, glm::vec4 driver) const;
         void loadCarColour(glm::vec4 colour, glm::vec4 colour_secondary = {0.0, 0.0, 0.0, 0.0}) const;
@@ -60,6 +64,7 @@ namespace OpenNFS {
         GLint cascadePlaneDistancesLocation;
         GLint shadowMapArrayLocation;
         GLint showroomLocation;
+        GLint glassLocation;
         GLint depthBiasLocation;
 
         GLuint envMapTextureID = 0;

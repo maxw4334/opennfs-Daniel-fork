@@ -828,6 +828,7 @@ namespace OpenNFS {
                     if (part == ":OC" || part == ":OD" || part == ":OH" || part == ":OLM" || part == ":ORM" ||
                         part == ":HI" || part == ":HD" || part == ":HHEAD" || part == ":HINTERIOR")
                         miscModels.back().Enable();
+                    seeThroughWindows |= part == ":OC" || part == ":HI" || part == ":HINTERIOR";
                 }
             }
             break;

@@ -10,6 +10,9 @@ namespace OpenNFS {
         loadEnvMapTextureData();
     }
 
+    void CarShader::setGlass(Glass const glass) const {
+        loadUint(glassLocation, unsigned(glass));
+    }
     void CarShader::setShowroom(bool enabled) const {
         loadUint(showroomLocation, enabled);
     }
@@ -139,6 +142,7 @@ namespace OpenNFS {
         cascadePlaneDistancesLocation = getUniformLocation("cascadePlaneDistances");
         shadowMapArrayLocation = getUniformLocation("shadowMapArray");
         showroomLocation = getUniformLocation("showroom");
+        glassLocation = getUniformLocation("glassPass");
         depthBiasLocation = getUniformLocation("depthBiasMetres");
     }
 

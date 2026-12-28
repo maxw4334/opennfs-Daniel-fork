@@ -69,6 +69,7 @@ namespace OpenNFS {
             m_floor.Render(activeCamera, floor, {center.x, center.z, extent.x, extent.z});
         }
         m_carRenderer.Render(m_currentCar, activeCamera, m_showroomLights, 0, true);
+        m_carRenderer.RenderGlass({m_currentCar}, activeCamera, m_showroomLights, 0, true);
     }
 
     bool VehicleSelection::IsFinished() const {

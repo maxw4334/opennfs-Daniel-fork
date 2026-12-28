@@ -36,6 +36,7 @@ uniform float reflectivity;
 uniform float envReflectivity;
 
 uniform bool showroom;
+uniform uint glassPass; // 0 the whole body, 1 all but its windows, 2 the windows on the far side, 3 on the near side
 uniform bool multiTextured;
 uniform bool polyFlagged;
 
@@ -111,7 +112,22 @@ float ShadowCalculationWithBlending(vec3 worldPos, float viewDepth) {
     return shadow * fade;
 }
 
+// Tinted glass: what is behind it shows through, less so at a flat angle where it reflects more.
+vec4 ThroughGlass(vec3 lit, vec3 reflection, vec3 normal, vec3 toCamera) {
+    float glancing = pow(1.0 - abs(dot(normal, toCamera)), 3.0);
+    float tint = mix(0.48, 0.85, glancing);
+    return vec4(lit * tint + reflection * mix(0.25, 0.9, glancing), tint);
+}
+
 void main(){
+    if (glassPass != 0u) {
+        // Semi-transparent (8) and a window (0x20). The first alone is also on things with nothing behind them, such as
+        // the F50's engine cover. Some windows have only the second: those are solid.
+        bool glass = (polyFlag & 0x28u) == 0x28u;
+        if (glass == (glassPass == 1u)) discard;
+        bool nearSide = dot(surfaceNormal, toCameraVector) >= 0.0;
+        if (glass && nearSide != (glassPass == 3u)) discard;
+    }
     vec4 carTexColor = multiTextured ? texture(textureArray, vec3(UV, texIndex)).rgba : texture(carTextureSampler, UV ).rgba;
     if (paintAlphaCodes.x >= 0.0) {
         // Imported palette selectors are material IDs, not opacity. Resolve
@@ -183,6 +199,7 @@ void main(){
         vec3 studioSpecular = totalSpecular * 0.9;
         vec3 lit = studioDiffuse * carTexColor.rgb + studioSpecular + envReflectivity * envTexColor.rgb * 0.35;
         color = vec4(lit / (vec3(1.0) + lit * 0.35), 1.0);
+        if (glassPass >= 2u) color = ThroughGlass(color.rgb, envTexColor.rgb * 0.35, unitNormal, unitVectorToCamera);
         return;
     }
 
@@ -191,5 +208,7 @@ void main(){
     vec3 lighting = (vec3(fill) + totalDiffuse + beams) * carTexColor.rgb + totalSpecular
                   + envReflectivity * envTexColor.rgb * .2 * sceneLight;
     color = vec4(lighting, 1.0);
-    color.rgb = ApplyTrackFog(color.rgb,clipSpaceZ);
+    if (glassPass >= 2u) color = ThroughGlass(lighting, envTexColor.rgb * .35 * sceneLight, unitNormal, unitVectorToCamera);
+    // Blended colour is already weighted by its alpha, and so must its fog be.
+    color.rgb = color.a * ApplyTrackFog(color.rgb / color.a, clipSpaceZ);
 }

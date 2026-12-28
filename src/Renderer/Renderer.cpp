@@ -406,6 +406,9 @@ namespace OpenNFS {
         for (auto &racer : racers) {
             m_carRenderer.Render(racer->vehicle, activeCamera, visibleLights, m_shadowMapRenderer.GetTextureArrayID(),false,m_fog);
         }
+        std::vector<std::shared_ptr<Car>> cars;
+        for (auto const &racer : racers) cars.push_back(racer->vehicle);
+        m_carRenderer.RenderGlass(std::move(cars), activeCamera, visibleLights, m_shadowMapRenderer.GetTextureArrayID(), false, m_fog);
         m_trackRenderer.RenderAdditive(activeCamera, m_track->textureArrayID, visibleEntities, m_fog);
         if (particles) m_particleRenderer.Render(activeCamera, *particles, m_fog);
         if (userParams.drawMinimap) {
@@ -515,6 +518,9 @@ namespace OpenNFS {
             for (size_t i = 1; i < racers.size(); ++i)
                 m_carRenderer.Render(racers[i]->vehicle, mirror, rearVisible.lights,
                                      m_shadowMapRenderer.GetTextureArrayID(), false, m_fog);
+            std::vector<std::shared_ptr<Car>> behind;
+            for (size_t i = 1; i < racers.size(); ++i) behind.push_back(racers[i]->vehicle);
+            m_carRenderer.RenderGlass(std::move(behind), mirror, rearVisible.lights, m_shadowMapRenderer.GetTextureArrayID(), false, m_fog);
             m_trackRenderer.RenderAdditive(mirror, m_track->textureArrayID, rearVisible.entities, m_fog);
             if (particles) m_particleRenderer.Render(mirror, *particles, m_fog);
         });

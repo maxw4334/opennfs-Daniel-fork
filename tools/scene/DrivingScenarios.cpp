@@ -619,6 +619,65 @@ namespace OpenNFS::Tools {
     }
 
     // High Stakes shortcuts: every stretch of ground outside the main road's limits, driven from one end to the other.
+    // Slides a car at a shallow angle onto both edges of every row. A wall scrapes; what takes nearly all the speed is
+    // either something to hit head on or a flaw in the ground. ONFS_PROBE_PHYSICS=nfs3 for the other model.
+    void ReportEdges(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
+        Config::get().race.automaticTransmission = true;
+        auto const *forced = std::getenv("ONFS_PROBE_PHYSICS");
+        bool const third = forced && std::string(forced) == "nfs3";
+        Config::get().race.physicsModel = third ? PhysicsModel::NFS3_PC : PhysicsModel::NFS4_PC;
+        PhysicsManager physics(track);
+        RacerAgent agent(RacerData{"Player", carName}, CarLoader::LoadCar(NFSVersion::NFS_4, carName), track, 0);
+        auto const car = agent.vehicle;
+        physics.RegisterVehicle(car);
+        physics.SetControlTick([&] { car->ApplyControls(VehicleControls{}); });
+        auto run = [&](int ticks) { for (int t = 0; t < ticks; ++t) physics.StepSimulation(1.f / 64, {agent.m_nearestTrackblockID}); };
+        agent.ResetToVroad(0, 0);
+        run(520);
+        auto const &road = track->Assets().virtualRoad;
+        float const angle = glm::radians(std::getenv("ONFS_EDGE_ANGLE") ? std::stof(std::getenv("ONFS_EDGE_ANGLE")) : 18.f);
+        // ONFS_EDGE_FROM: start at most this far from the middle, where the verge is wide.
+        float const inside = std::getenv("ONFS_EDGE_FROM") ? std::stof(std::getenv("ONFS_EDGE_FROM")) : 1e9f;
+        int driven = 0, stopped = 0;
+        for (std::size_t row = 0; row < road.size(); ++row)
+            for (int const side : {-1, 1}) {
+                auto const &point = road[row];
+                float const limit = glm::length(glm::vec3(side < 0 ? point.leftWall : point.rightWall));
+                if (limit < 3.f) continue;
+                glm::vec3 const forward = glm::normalize(glm::vec3(point.forward)), right = glm::normalize(glm::vec3(point.right));
+                glm::vec3 const way = glm::normalize(forward * std::cos(angle) + right * (float(side) * std::sin(angle)));
+                glm::vec3 const from = glm::vec3(point.position) + right * (float(side) * std::max(0.f, std::min(limit - 5.f, inside)));
+                agent.PlaceOnRoad(from, glm::conjugate(glm::toQuat(glm::lookAt(from, from - way, glm::vec3(0, 1, 0)))), unsigned(row));
+                run(2);
+                float const before = 43.f;
+                glm::vec3 const native{-way.x * before, way.y * before, way.z * before};
+                if (third) {
+                    auto state = car->NFS3CollisionState();
+                    state.motion.velocity = {native.x, native.y, native.z};
+                    car->ApplyNFS3CollisionState(state);
+                } else car->GetNFS4Simulation()->state.collision.body.velocity = {native.x, native.y, native.z};
+                float previous = before, worst = 0;
+                glm::vec3 where{};
+                for (int t = 0; t < 32; ++t) {
+                    run(2);
+                    float const now = glm::length(car->GetWorldVelocity());
+                    if (previous - now > worst) { worst = previous - now; where = car->carBodyModel.position; }
+                    previous = now;
+                }
+                ++driven;
+                if (worst < .5f * before) continue;
+                ++stopped;
+                std::size_t nearest = row;
+                for (std::size_t i = row; i < row + 16; ++i)
+                    if (glm::distance(glm::vec3(road[i % road.size()].position), where) < glm::distance(glm::vec3(road[nearest].position), where)) nearest = i % road.size();
+                auto const &spot = road[nearest];
+                std::printf("\nedge from row %zu %s: loses %.0f of %.0f m/s at row %zu, %.1f m across (walls -%.1f %.1f), at %.1f %.1f %.1f", row, side < 0 ? "left" : "right", worst, before, nearest,
+                            glm::dot(where - glm::vec3(spot.position), glm::normalize(glm::vec3(spot.right))), glm::length(glm::vec3(spot.leftWall)), glm::length(glm::vec3(spot.rightWall)), where.x, where.y, where.z);
+            }
+        std::printf("\nedges driven %d, stopped dead %d\n", driven, stopped);
+        physics.SetControlTick({});
+    }
+
     void ReportShortcuts(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
         Config::get().race.automaticTransmission = true;
         Config::get().race.physicsModel = PhysicsModel::NFS3_PC;

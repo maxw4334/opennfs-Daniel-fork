@@ -22,6 +22,7 @@ add_executable(AssetTool
     assets/CheckNFS2Track.cpp
     assets/CheckTrackEffects.cpp
     assets/CheckNFS4Car.cpp
+    assets/CheckNFS4Glass.cpp
     assets/ImportDisc.cpp
     ../src/Loaders/DiscImport.cpp
 )

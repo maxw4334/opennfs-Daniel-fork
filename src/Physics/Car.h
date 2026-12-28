@@ -200,6 +200,7 @@ namespace OpenNFS {
         GlobalLight leftTailLight;
         GlobalLight rightTailLight;
         std::vector<GLCarModel> miscModels;
+        bool seeThroughWindows{}; // High Stakes car with a cabin behind its glass
         GLCarModel leftFrontWheelModel;
         GLCarModel rightFrontWheelModel;
         GLCarModel leftRearWheelModel;

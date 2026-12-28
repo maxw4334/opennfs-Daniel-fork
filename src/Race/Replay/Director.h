@@ -176,6 +176,8 @@ namespace OpenNFS::Replay {
         Shot Frame(Subject const &car, Sight const &sight) const {
             auto const heart = Heart(car);
             auto const at = [&](float x, float y, float z) { return car.position + car.rotation * glm::vec3(x, y, z); };
+            // Aimed under the car, which puts it a little above the middle, clear of the controls along the bottom.
+            auto const low = at(0, -.75f, 0);
             Shot shot;
             switch (*m_current) {
             case View::Trackside: {
@@ -185,20 +187,20 @@ namespace OpenNFS::Replay {
                 break;
             }
             case View::Quarter:
-                shot.eye = at(3.4f, 1.5f, -4.6f);
-                shot.target = heart;
+                shot.eye = at(3.9f, 1.5f, -5.4f);
+                shot.target = low;
                 shot.lens = 42.f;
                 shot.onCar = true;
                 break;
             case View::Side:
                 shot.eye = at(-8.f, 1.6f, -1.8f);
-                shot.target = heart;
+                shot.target = low;
                 shot.lens = 42.f;
                 shot.onCar = true;
                 break;
             case View::Front:
                 shot.eye = at(1.2f, 1.9f, 7.8f);
-                shot.target = heart;
+                shot.target = low;
                 shot.lens = 42.f;
                 shot.onCar = true;
                 break;
@@ -223,7 +225,7 @@ namespace OpenNFS::Replay {
             }
             default: {
                 shot.eye = at(0, 1.9f, -7.f);
-                shot.target = at(0, .5f, 2.f);
+                shot.target = at(0, -.35f, 2.f);
                 shot.lens = 48.f;
                 break;
             }
@@ -242,7 +244,7 @@ namespace OpenNFS::Replay {
                     float const back = clearance(trailing);
                     if (back * glm::distance(heart,trailing) > free * glm::distance(heart,shot.eye)) {
                         shot.eye = trailing;
-                        shot.target = at(0,.5f,2.f);
+                        shot.target = at(0,-.35f,2.f);
                         shot.lens = 50.f;
                         free = back;
                     }
