@@ -1,6 +1,7 @@
 #include "EaSoundBank.h"
 #include "EaAdpcm.h"
 #include "MicroTalk.h"
+#include <algorithm>
 #include <fstream>
 #include <stdexcept>
 
@@ -11,6 +12,41 @@ namespace LibOpenNFS::Shared {
             std::uint32_t value=0;
             for (unsigned i=0; i<count; ++i) value|=std::uint32_t(bytes[position+i])<<(i*8);
             return value;
+        }
+
+        // PlayStation ADPCM: 16 bytes hold 28 samples. The second byte marks where a loop starts (4) and the end (1), with 2 to
+        // go back to that start.
+        constexpr unsigned PlayStationBlock=16, PlayStationFrames=28;
+        void FindPlayStationLoop(std::span<std::uint8_t const> bytes,EaAudioHeader &sound) {
+            auto const blocks=(std::uint64_t(sound.format.sampleFrames)+PlayStationFrames-1)/PlayStationFrames;
+            if (blocks*PlayStationBlock*sound.format.channels>bytes.size()-sound.dataOffset) throw std::runtime_error("Truncated PlayStation bank samples");
+            std::uint32_t start=0;
+            for (std::uint32_t block=0; block<blocks; ++block) {
+                unsigned const mark=bytes[sound.dataOffset+std::size_t(block)*PlayStationBlock+1];
+                if (mark&4) start=block*PlayStationFrames;
+                if (!(mark&1)) continue;
+                sound.format.sampleFrames=std::min<std::uint32_t>(sound.format.sampleFrames,(block+1)*PlayStationFrames);
+                if ((mark&2) && start<sound.format.sampleFrames) { sound.loopStart=start; sound.loopEnd=sound.format.sampleFrames; }
+                break;
+            }
+        }
+        std::vector<std::int16_t> DecodePlayStation(std::span<std::uint8_t const> bytes,EaAudioHeader const &sound,std::uint64_t channelBytes) {
+            static constexpr int Filters[5][2]{{0,0},{60,0},{115,-52},{98,-55},{122,-60}};
+            unsigned const channels=sound.format.channels;
+            std::vector<std::int16_t> result(std::size_t(sound.format.sampleFrames)*channels);
+            for (unsigned channel=0; channel<channels; ++channel) {
+                int last=0, previous=0;
+                for (std::uint32_t frame=0; frame<sound.format.sampleFrames; ++frame) {
+                    auto const block=sound.dataOffset+channel*channelBytes+std::size_t(frame/PlayStationFrames)*PlayStationBlock;
+                    unsigned const within=frame%PlayStationFrames, filter=std::min(bytes[block]>>4,4), shift=bytes[block]&15;
+                    int const nibble=(bytes[block+2+within/2]>>(within%2*4))&15;
+                    int const value=((((nibble^8)-8)*4096)>>shift)+(last*Filters[filter][0]+previous*Filters[filter][1])/64;
+                    previous=last;
+                    last=std::clamp(value,-32768,32767);
+                    result[std::size_t(frame)*channels+channel]=static_cast<std::int16_t>(last);
+                }
+            }
+            return result;
         }
     }
 
@@ -36,7 +72,10 @@ namespace LibOpenNFS::Shared {
             std::uint64_t const header=entry+std::uint64_t(relative);
             if (header<tableEnd || header>=m_bytes.size()) throw std::runtime_error("Invalid EA sound bank header offset");
             auto variants=ParseEaAudioHeaders(std::span(m_bytes).subspan(static_cast<std::size_t>(header)));
-            for (auto const &sound : variants) if (sound.dataOffset>=m_bytes.size()) throw std::runtime_error("Invalid EA sound bank sample offset");
+            for (auto &sound : variants) {
+                if (sound.dataOffset>=m_bytes.size()) throw std::runtime_error("Invalid EA sound bank sample offset");
+                if (sound.codec==EaAudioHeader::PlayStationAdpcm) FindPlayStationLoop(m_bytes,sound);
+            }
             m_sounds[slot]=std::move(variants);
             m_headerOffsets[slot]=static_cast<std::size_t>(header);
         }
@@ -64,6 +103,10 @@ namespace LibOpenNFS::Shared {
     std::vector<std::int16_t> EaSoundBank::Decode(std::size_t slot,std::size_t variant) const {
         if (slot>=m_sounds.size() || variant>=m_sounds[slot].size()) throw std::runtime_error("Empty EA sound bank slot");
         auto const &sound=m_sounds[slot][variant];
+        if (sound.codec==EaAudioHeader::PlayStationAdpcm) {
+            auto const declared=std::uint64_t(sound.properties.at(0x85));
+            return DecodePlayStation(m_bytes,sound,(declared+PlayStationFrames-1)/PlayStationFrames*PlayStationBlock);
+        }
         if (sound.codec==9) {
             if (sound.format.channels!=1) throw std::runtime_error("Unsupported stereo MicroTalk bank sample");
             std::size_t end=m_bytes.size();

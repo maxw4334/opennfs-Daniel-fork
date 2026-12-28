@@ -15,9 +15,10 @@ namespace LibOpenNFS::Shared {
         return std::bit_cast<std::int32_t>(value);
     }
     std::vector<EaAudioHeader> ParseEaAudioHeaders(std::span<std::uint8_t const> bytes) {
-        if (bytes.size()<4 || bytes[0]!='P' || bytes[1]!='T' || bytes[2] || bytes[3])
-            throw std::runtime_error("Expected PC EA audio PT header");
+        if (bytes.size()<4 || bytes[0]!='P' || bytes[1]!='T' || bytes[2]>1 || bytes[3])
+            throw std::runtime_error("Expected PC or PlayStation EA audio PT header");
         std::vector<EaAudioHeader> headers(1);
+        bool const playStation=bytes[2]==1;
         bool terminated=false;
         for (std::size_t cursor=4; cursor<bytes.size();) {
             auto &result=headers.back();
@@ -64,6 +65,7 @@ namespace LibOpenNFS::Shared {
         }
         if (!terminated) throw std::runtime_error("Unterminated EA audio header");
         for (auto &result : headers) {
+            if (playStation && !result.properties.contains(0x83)) result.codec=EaAudioHeader::PlayStationAdpcm;
             if (!result.format.sampleRate || !result.format.sampleFrames)
                 throw std::runtime_error("Incomplete EA audio header");
             // Some shipped ambient banks store the frame count as the last

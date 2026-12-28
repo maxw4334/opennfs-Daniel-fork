@@ -11,6 +11,7 @@ namespace LibOpenNFS::Shared {
         std::int32_t value{};
     };
     struct EaAudioHeader {
+        static constexpr std::uint32_t PlayStationAdpcm=0x100; // codec of PlayStation headers, which leave it out
         AudioFormat format{22050,1,0};
         std::uint32_t codec{},bitsPerSample{16},dataOffset{},loopStart{},loopEnd{};
         // Original numeric properties, including bank envelope/pitch controls.

@@ -40,24 +40,6 @@ namespace LibOpenNFS::NFS4::PS1 {
             return std::uint16_t(data[at] | data[at + 1] << 8);
         }
 
-        std::map<std::string, Bytes> ReadArchive(std::filesystem::path const &path) {
-            std::ifstream file(path, std::ios::binary);
-            Bytes const data((std::istreambuf_iterator<char>(file)), {});
-            if (data.size() < 16 || !std::equal(data.begin(), data.begin() + 4, "BIGF")) throw std::runtime_error("No car archive at " + path.string());
-            std::map<std::string, Bytes> files;
-            std::size_t at = 16;
-            for (std::uint32_t left = U32(data, 8, true); left; --left) {
-                std::size_t const start = U32(data, at, true), size = U32(data, at + 4, true);
-                auto const end = std::find(data.begin() + std::ptrdiff_t(at + 8), data.end(), 0);
-                if (end == data.end() || start > data.size() || size > data.size() - start) throw std::runtime_error("Damaged car archive: " + path.string());
-                std::string name(data.begin() + std::ptrdiff_t(at + 8), end);
-                std::ranges::transform(name, name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-                files.emplace(name, Bytes(data.begin() + std::ptrdiff_t(start), data.begin() + std::ptrdiff_t(start + size)));
-                at = std::size_t(end - data.begin()) + 1;
-            }
-            return files;
-        }
-
         struct Picture {
             unsigned width{}, height{}, left{}, top{}; // left, top: its place in video memory, which faces count from
             std::vector<std::uint8_t> index;           // 0-15 for each pixel
@@ -230,6 +212,32 @@ namespace LibOpenNFS::NFS4::PS1 {
             }
         }
     } // namespace
+
+    std::map<std::string, std::vector<std::uint8_t>> ReadArchive(std::filesystem::path const &path) {
+        std::ifstream file(path, std::ios::binary);
+        std::vector<std::uint8_t> const data((std::istreambuf_iterator<char>(file)), {});
+        bool const small = data.size() > 6 && data[0] == 0xc0 && data[1] == 0xfb;
+        if (!small && (data.size() < 16 || !std::equal(data.begin(), data.begin() + 4, "BIGF"))) throw std::runtime_error("No archive at " + path.string());
+        unsigned const width = small ? 3 : 4; // bytes of a place or size, the highest first
+        auto const number = [&](std::size_t at, unsigned count) {
+            if (count > data.size() || at > data.size() - count) throw std::runtime_error("Damaged archive: " + path.string());
+            std::size_t value = 0;
+            for (unsigned i = 0; i < count; ++i) value = value << 8 | data[at + i];
+            return value;
+        };
+        std::map<std::string, std::vector<std::uint8_t>> files;
+        std::size_t at = small ? 6 : 16;
+        for (std::size_t left = small ? number(4, 2) : number(8, 4); left; --left) {
+            std::size_t const start = number(at, width), size = number(at + width, width);
+            auto const name = data.begin() + std::ptrdiff_t(at + 2 * width), end = std::find(name, data.end(), 0);
+            if (end == data.end() || start > data.size() || size > data.size() - start) throw std::runtime_error("Damaged archive: " + path.string());
+            std::string lower(name, end);
+            std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+            files.emplace(lower, std::vector<std::uint8_t>(data.begin() + std::ptrdiff_t(start), data.begin() + std::ptrdiff_t(start + size)));
+            at = std::size_t(end - data.begin()) + 1;
+        }
+        return files;
+    }
 
     std::filesystem::path CarArchive(std::filesystem::path const &disc, std::string const &name) {
         auto const close = disc / ("zzz" + name + "h.viv");

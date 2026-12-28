@@ -27,7 +27,11 @@ namespace LibOpenNFS::NFS4::PS1 {
 
         struct Vertex { glm::vec3 position; std::uint8_t light; };
         struct Quad { std::uint16_t texture; std::array<std::uint16_t, 4> vertex; };
-        struct Mesh { std::vector<Vertex> vertices; std::vector<Quad> quads; };
+        struct Mesh {
+            std::vector<Vertex> vertices;
+            std::vector<Quad> quads;
+            bool scenery{true}; // the others are cones, barriers and spike strips, kept at the world's origin for the police
+        };
 
         std::vector<std::uint8_t> LoadFile(std::filesystem::path const &path) {
             std::ifstream file(path, std::ios::binary);
@@ -53,6 +57,7 @@ namespace LibOpenNFS::NFS4::PS1 {
             std::vector<Mesh> meshes(group.count);
             std::size_t at = 0;
             for (auto &mesh : meshes) {
+                mesh.scenery = Read<std::uint16_t>(group.data, at) == 0xffff;
                 unsigned const vertices = Read<std::uint8_t>(group.data, at + 2), quads = Read<std::uint8_t>(group.data, at + 3);
                 at += 4;
                 for (unsigned i = 0; i < vertices; ++i, at += 8) mesh.vertices.push_back(ReadVertex(group.data, at));
@@ -141,6 +146,7 @@ namespace LibOpenNFS::NFS4::PS1 {
                 width = std::max<unsigned>(width, texture.Width());
                 height = std::max<unsigned>(height, texture.Height());
                 textures[id] = TrackTextureAsset(id, texture.Width(), texture.Height(), texture.ToRGBA());
+                if (texture.Name().starts_with('#')) textures[id].blend = TrackBlend::Additive; // smoke, drifting cloud, beams of light
                 ++id;
             }
             for (auto &[_, texture] : textures) {
@@ -150,56 +156,152 @@ namespace LibOpenNFS::NFS4::PS1 {
             return textures;
         }
 
-        // ZTRxx.BIN: four sets of settings (day, night, weather, both), each 64 words from the fourth word on.
+        // ZTRxx.BIN: two words, then settings for day, night, wet day and wet night, 66 words each. NFS4.EXE draws a dome of
+        // five rings, sixteen columns round, over it a strip of sixteen pictures, and clears everything else to the ground's colour.
         std::shared_ptr<Shared::TrackSky> LoadSky(Track const &track, std::filesystem::path const &settings) {
             auto const bytes = LoadFile(settings);
+            constexpr std::size_t FirstWord = 2, SetWords = 66, WordBytes = 4;
             unsigned const set = (track.conditions.night ? 1 : 0) + (track.conditions.weather ? 2 : 0);
-            constexpr std::size_t FirstWord = 3, SetWords = 64, Words = 4;
-            auto const word = [&](std::size_t i) { return Read<std::int32_t>(bytes, (FirstWord + set * SetWords + i) * Words); };
-            enum : std::size_t { Rotation = 5, Bottom = 11, Top = 12, Panels = 17, SkyColours = 23, OppositeColours = 28 };
-            auto const colour = [&](std::size_t i) {
-                auto const value = std::uint32_t(word(i));
-                return glm::vec3(value & 255, value >> 8 & 255, value >> 16 & 255);
+            auto const word = [&](std::size_t i) { return Read<std::int32_t>(bytes, (FirstWord + set * SetWords + i) * WordBytes); };
+            auto const byte = [&](std::size_t i, std::size_t k) { return std::uint32_t(word(i + k / 4)) >> (k % 4 * 8) & 255u; };
+            auto const colour = [&](std::size_t i) { return glm::vec3(byte(i, 0), byte(i, 1), byte(i, 2)); };
+            enum : std::size_t {
+                HasStrip = 1, Turn = 11, Bottom = 12, Height = 13, StripSunBottom = 14, StripSunTop = 15, StripFarBottom = 16, StripFarTop = 17, Panels = 18,
+                CloudsOn = 22, Flags = 23, SunColours = 24, FarColours = 29, Ground = 34, SunAngle = 35, SunHeight = 36, StarCount = 39, StarLowest = 40,
+                StarHighest = 41, StarDarkest = 42, StarBrightest = 43, DomeHeight = 48, Tiles = 49, RingAngles = 54
             };
+            enum : unsigned { HasSun = 4, HasStars = 0x10, OwnRingAngles = 0x80, IsMoon = 0x100 };
+            constexpr float FullTurn = 65536.f, Tau = 2 * std::numbers::pi_v<float>, Neutral = 128.f;
+            constexpr unsigned Columns = 16, Rings = 5, FirstTile = 8;
+            unsigned const flags = unsigned(word(Flags));
             auto result = std::make_shared<Shared::TrackSky>();
             auto &horizon = result->horizon;
             horizon.mirror = false;
-            horizon.hasImage = true;
-            horizon.rotationRadians = float(word(Rotation)) * std::numbers::pi_v<float> / 180.f;
-            constexpr float HeightUnits = 256.f;
-            float const bottom = float(word(Bottom)) / HeightUnits, top = float(word(Top)) / HeightUnits;
-            horizon.baseHeight = bottom;
-            horizon.gradientHeight = std::max(top, 1.f);
+            horizon.radius = 32000.f;
+            horizon.rotationRadians = -float(word(Turn)) / FullTurn * Tau;
+            horizon.baseHeight = float(word(Bottom));
             horizon.gradientMiddle = 0;
+            horizon.gradientHeight = horizon.imageTop = std::max(float(word(Height)), 1.f);
             horizon.imageBottom = 0;
-            horizon.imageTop = std::max(top, 1.f);
-            horizon.skyBottom = horizon.earthTop = horizon.earthBottom = colour(SkyColours);
-            horizon.oppositeSkyBottom = colour(OppositeColours);
-            horizon.skyTop = colour(SkyColours + 3);
+            horizon.earthTop = horizon.earthBottom = colour(Ground);
 
-            // Sixteen panels go round; a byte each names the picture.
-            constexpr unsigned PanelCount = 16;
-            std::array<unsigned, PanelCount> panels{};
-            unsigned width = 0, height = 0;
-            for (unsigned i = 0; i < PanelCount; ++i) {
-                panels[i] = std::uint32_t(word(Panels + i / 4)) >> (i % 4 * 8) & 255;
-                if (auto const found = track.trackTextureAssets.find(panels[i]); found != track.trackTextureAssets.end()) {
-                    width = std::max(width, found->second.width);
-                    height = std::max(height, found->second.height);
+            // The dome, from the horizon up to straight overhead.
+            std::array<float, Rings> rings{};
+            for (unsigned r = 0; r < Rings; ++r)
+                rings[r] = (flags & OwnRingAngles) ? float(word(RingAngles + r)) / FullTurn * Tau : float(r) / float(Rings - 1) * Tau / 4;
+            bool const clouds = word(CloudsOn) == 1;
+            auto const texture = [&](unsigned index) -> TrackTextureAsset const * {
+                auto const found = track.trackTextureAssets.find(index);
+                return found == track.trackTextureAssets.end() || found->second.data.empty() ? nullptr : &found->second;
+            };
+            auto &dome = result->dome;
+            dome.width = 2048;
+            dome.height = 512;
+            dome.rgba.assign(std::size_t(dome.width) * dome.height * 4, 255);
+            float const sunward = Tau / 4 - float(word(SunAngle)) / FullTurn * Tau;
+            glm::vec3 lowest(0), highest(0);
+            for (unsigned y = 0; y < dome.height; ++y) {
+                float const up = (1.f - (float(y) + .5f) / float(dome.height)) * Tau / 4;
+                unsigned ring = 0;
+                while (ring + 2 < Rings && up > rings[ring + 1]) ++ring;
+                float const rise = glm::clamp((up - rings[ring]) / std::max(rings[ring + 1] - rings[ring], .001f), 0.f, 1.f);
+                for (unsigned x = 0; x < dome.width; ++x) {
+                    float const round = (float(x) + .5f) / float(dome.width);
+                    float column = (round - sunward / Tau) * float(Columns);
+                    column -= std::floor(column / float(Columns)) * float(Columns);
+                    float const away = std::min(column, float(Columns) - column) / (float(Columns) / 2);
+                    auto const at = [&](unsigned r) { return glm::mix(colour(SunColours + r), colour(FarColours + r), away); };
+                    auto shade = glm::mix(at(ring), at(ring + 1), rise);
+                    if (clouds) {
+                        // Tiles 4 to 7 are the same four pictures the other way round.
+                        unsigned const picture = byte(Tiles, ring * 4 + unsigned(column) % 4) & 7;
+                        if (auto const *tile = texture(FirstTile + picture % 4)) {
+                            float u = column - std::floor(column);
+                            if (picture > 3) u = 1.f - u;
+                            unsigned const tx = std::min(unsigned(u * float(tile->width)), unsigned(tile->width) - 1);
+                            unsigned const ty = std::min(unsigned((1.f - rise) * float(tile->height)), unsigned(tile->height) - 1);
+                            auto const *texel = &tile->data[(std::size_t(ty) * tile->width + tx) * 4];
+                            shade = shade * glm::vec3(texel[0], texel[1], texel[2]) / Neutral;
+                        }
+                    }
+                    shade = glm::clamp(shade, 0.f, 255.f);
+                    if (y + 1 == dome.height) lowest += shade / float(dome.width);
+                    if (y == dome.height / 2) highest += shade / float(dome.width);
+                    auto *pixel = &dome.rgba[(std::size_t(y) * dome.width + x) * 4];
+                    for (unsigned c = 0; c < 3; ++c) pixel[c] = std::uint8_t(shade[int(c)] + .5f);
                 }
             }
-            if (!width || !height) return result;
+            horizon.skyBottom = horizon.oppositeSkyBottom = lowest;
+            horizon.skyTop = highest;
+
+            if (flags & HasStars) {
+                // The console scatters them anew for every race.
+                std::uint32_t seed = 12345;
+                auto const random = [&] { seed = seed * 1103515245u + 12345u; return float(seed >> 16 & 0x7fff) / 32768.f; };
+                for (int i = 0; i < std::clamp(word(StarCount), 0, 4000); ++i) {
+                    float const up = glm::mix(float(word(StarLowest)), float(word(StarHighest)), random()) / (FullTurn / 4);
+                    auto const x = unsigned(random() * float(dome.width)) % dome.width;
+                    auto const y = unsigned(glm::clamp((1.f - up) * float(dome.height), 0.f, float(dome.height - 1)));
+                    auto const grey = std::uint8_t(glm::clamp(glm::mix(float(word(StarDarkest)), float(word(StarBrightest)), random()), 0.f, 255.f));
+                    std::fill_n(&dome.rgba[(std::size_t(y) * dome.width + x) * 4], 3, grey);
+                }
+            }
+            Shared::FshArchive effects;
+            if ((flags & HasSun) && effects.Load((settings.parent_path() / "zsfx.psh").string())) {
+                bool const moon = flags & IsMoon;
+                if (auto const *picture = effects.GetTexture(moon ? "MONF" : "GLAR")) {
+                    auto const pixels = picture->ToRGBA();
+                    float const up = std::atan2(float(word(SunHeight) + word(DomeHeight)), 1000.f);
+                    float const half = glm::radians(moon ? 3.5f : 8.f); // 32 and 64 of the console's 320 pixels across
+                    for (unsigned y = 0; y < dome.height; ++y) {
+                        float const v = ((1.f - (float(y) + .5f) / float(dome.height)) * Tau / 4 - up) / half;
+                        if (std::abs(v) >= 1.f) continue;
+                        for (unsigned x = 0; x < dome.width; ++x) {
+                            float const turn = std::remainder((float(x) + .5f) / float(dome.width) * Tau - sunward, Tau);
+                            float const u = turn * std::cos(up) / half;
+                            if (std::abs(u) >= 1.f) continue;
+                            auto const px = unsigned((u + 1) / 2 * float(picture->Width())), py = unsigned((1 - v) / 2 * float(picture->Height()));
+                            auto const *texel = &pixels[(std::size_t(std::min<unsigned>(py, picture->Height() - 1u)) * picture->Width() + std::min<unsigned>(px, picture->Width() - 1u)) * 4];
+                            if (!texel[3]) continue;
+                            auto *pixel = &dome.rgba[(std::size_t(y) * dome.width + x) * 4];
+                            for (unsigned c = 0; c < 3; ++c) pixel[c] = moon ? texel[c] : std::uint8_t(std::min(255, pixel[c] + texel[c]));
+                        }
+                    }
+                }
+            }
+
+            // Sixteen panels go round; a byte each names the picture. Shorter ones stand on the same ground.
+            std::array<TrackTextureAsset const *, Columns> panels{};
+            unsigned width = 0, height = 0;
+            for (unsigned i = 0; i < Columns; ++i) {
+                panels[i] = texture(byte(Panels, i) & 7);
+                if (panels[i]) {
+                    width = std::max<unsigned>(width, panels[i]->width);
+                    height = std::max<unsigned>(height, panels[i]->height);
+                }
+            }
+            horizon.hasImage = (word(HasStrip) & 0xffff) != 0 && width > 1 && height > 1 && word(Height) > 0;
+            if (!horizon.hasImage) return result;
             auto &image = result->panorama;
-            image.width = PanelCount * width;
+            image.width = Columns * width;
             image.height = height;
             image.rgba.resize(std::size_t(image.width) * height * 4);
-            for (unsigned panel = 0; panel < PanelCount; ++panel) {
-                auto const found = track.trackTextureAssets.find(panels[panel]);
-                if (found == track.trackTextureAssets.end() || found->second.width != width) continue;
-                auto const &source = found->second;
-                for (unsigned y = 0; y < source.height; ++y)
-                    std::copy_n(source.data.data() + std::size_t(y) * width * 4, width * 4,
-                                image.rgba.data() + (std::size_t(y + height - source.height) * image.width + panel * width) * 4);
+            for (unsigned x = 0; x < image.width; ++x) {
+                auto const *source = panels[x / width];
+                if (!source || source->width <= 1) continue;
+                float const column = (float(x) + .5f) / float(width), away = std::min(column, float(Columns) - column) / (float(Columns) / 2);
+                auto const bottom = glm::mix(colour(StripSunBottom), colour(StripFarBottom), away) / Neutral, top = glm::mix(colour(StripSunTop), colour(StripFarTop), away) / Neutral;
+                unsigned const from = x % width * source->width / width;
+                for (unsigned y = 0; y < source->height; ++y) {
+                    auto const *texel = &source->data[(std::size_t(y) * source->width + from) * 4];
+                    auto *pixel = &image.rgba[(std::size_t(y + height - source->height) * image.width + x) * 4];
+                    auto const shade = glm::mix(top, bottom, (float(y) + .5f) / float(source->height)) * glm::vec3(texel[0], texel[1], texel[2]);
+                    for (unsigned c = 0; c < 3; ++c) pixel[c] = std::uint8_t(std::min(shade[int(c)], 255.f));
+                    pixel[3] = texel[3] ? 255 : 0;
+                }
+                // See-through pixels take the colour below them, or the skyline would get a dark rim when it is smoothed.
+                for (unsigned y = height - 1; y-- > 0;)
+                    if (auto *pixel = &image.rgba[(std::size_t(y) * image.width + x) * 4]; !pixel[3]) std::copy_n(pixel + std::size_t(image.width) * 4, 3, pixel);
             }
             return result;
         }
@@ -325,7 +427,7 @@ namespace LibOpenNFS::NFS4::PS1 {
                     if (std::ranges::all_of(quad.vertex, [&](unsigned v) { return v < from.size(); })) builder.Add(from, quad, centre);
                 }
             };
-            addQuads(Quads, counted(6) + counted(7), vertices);
+            addQuads(Quads, counted(6) + counted(7) + counted(11), vertices); // what follows them is left-over memory
             if (!builder.Empty()) block.track.emplace_back(id, EntityType::ROAD, builder.Take());
 
             // Scenery that belongs to the block, then everything placed in it that never moves, as one mesh.
@@ -352,8 +454,8 @@ namespace LibOpenNFS::NFS4::PS1 {
                     for (auto const &quad : mesh->quads) builder.Add(mesh->vertices, quad, position);
                 } else if (type == Board) {
                     // Trees and the like: the console turns them to the camera. Two crossed ones look the same from every side.
-                    float const wide = Read<std::uint16_t>(placement, 20) / 256.f, tall = Read<std::uint16_t>(placement, 22) / 256.f;
-                    std::uint8_t const light = placement[24];
+                    float const tall = Read<std::uint16_t>(placement, 22) / 256.f, wide = Read<std::uint16_t>(placement, 24) / 256.f;
+                    std::uint8_t const light = placement[26];
                     bool const upright = mesh->quads.size() == 1;
                     for (int turn = 0; turn < (upright ? 2 : 1); ++turn)
                         for (auto const &quad : mesh->quads) {
@@ -425,12 +527,14 @@ namespace LibOpenNFS::NFS4::PS1 {
             glm::vec3 position;
             if (placement[2] == 3 || placement[2] == 7) addAnimated(track.globalObjects, placement);
             else if (placement[2] == 1)
-                if (auto const *mesh = placeMesh(placement, position); mesh && !mesh->quads.empty()) {
+                if (auto const *mesh = placeMesh(placement, position); mesh && mesh->scenery && !mesh->quads.empty()) {
                     for (auto const &quad : mesh->quads) builder.Add(mesh->vertices, quad, position);
                     if (!builder.Empty()) track.globalObjects.emplace_back(entityId++, EntityType::GLOBAL, builder.Take());
                 }
         }
 
+        for (auto &block : track.trackBlocks) Shared::SplitTrackMaterials(block.objects, track.trackTextureAssets);
+        Shared::SplitTrackMaterials(track.globalObjects, track.trackTextureAssets);
         track.nBlocks = std::uint32_t(track.trackBlocks.size());
         for (auto const &slice : road->slices) {
             auto position = slice.centre * Reflect;

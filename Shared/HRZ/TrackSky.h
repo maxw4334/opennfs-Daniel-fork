@@ -26,6 +26,7 @@ namespace LibOpenNFS::Shared {
         TrackSun sunSettings;
         TrackFog fog;
         SkyImage panorama, clouds, sun, reflection;
+        SkyImage dome; // The whole sky above the horizon: once round, and from straight up down to level. Empty: the gradient.
     };
 
     inline SkyImage SkyTexture(FshTexture const *texture) {
