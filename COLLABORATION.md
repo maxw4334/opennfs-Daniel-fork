@@ -745,3 +745,12 @@ Both of us built replay saving at the same time. The merge keeps the version tha
 - **Still from the PC game:** handling, police voices, particles. Not used yet: `ZTRnn.COP`, `ztrNN0X.aud` ambience.
 - **Music:** `PS1StakesMusic.h` lists the songs in `zzzzymus.viv` (18 for races) and `zzzzamus.viv` (menus); `StreamingMusic` plays them from the archive.
 - **Build 66 crashed at the main menu on Windows.** `MenuMusic.h` was edited during the Windows build, so `MainMenuState` kept the old size of `MenuSong`. Release builds now go through `tools/release/build_windows.sh`: all our files afresh, and it stops if a source changes meanwhile. Do not edit while it runs.
+
+## Build 68 (Claude): High Stakes physics on PlayStation High Stakes
+
+- PS1 High Stakes cars on their own tracks now run PC High Stakes' physics and racing AI (default; NFS III stays selectable). Needs `NFS_4/data/cars` with `ccor` and `traffic/sedan4`. The numbers are the same car's PC carp.
+- **`Physics/NFS4/NFS4PlayStationTrack.h`** builds the original road scene from the disc: every PS1 track is its PC twin row for row at 1.3 times the size. Each block lists ground before the surfaces beneath it (water under the Dolphin Cove bridge), because the lookup ignores height and takes the first hit.
+- **Road row (32 bytes), corrected:** 21 = 'D' covered, 22 lane mask, 24 left limit / 256, 26 right limit / 256, 29 lane counts, 30/31 lane widths. Builds 66/67 read 22/24 as the limits, so walls were wrong in the NFS III model too.
+- **`.QBE` / `.QCR`** (EA Huffman, `Shared/Compression/Huffman.h`): racing line offset (1/4 m) and its curvature x 4096. Rivals follow it at the twin's `spdfa`/`spdra` speeds x sqrt(1.3).
+- PS1 centre line: `respawn` is zero as on the PC. Midway between the walls was the verge at some start lines, which jammed the grid.
+- Traffic: keeps to the disc's lanes on these tracks; holds the handbrake when waiting on a slope (all games).

@@ -967,7 +967,7 @@ namespace OpenNFS {
     float Car::TakeImpact() const { return m_nfs3Simulation ? m_nfs3Simulation->TakeImpact() : std::exchange(m_nfs4Impact, 0.f); }
 
     void Car::SetNFS4Roads(std::shared_ptr<NFS4::RoadScene const> roads, bool automatic) {
-        if (assetData.tag != NFSVersion::NFS_4) throw std::invalid_argument("NFS4 physics requires an NFS4 PC car");
+        if (assetData.tag != NFSVersion::NFS_4 && assetData.tag != NFSVersion::NFS_4_PS1) throw std::invalid_argument("NFS4 physics requires a High Stakes car");
         auto const &half = assetData.metadata.nfs4ModelHalfSize;
         if (half.x <= 0 || half.y <= 0 || half.z <= 0) throw std::invalid_argument("Missing NFS4 FCE collision dimensions");
         m_nfs4Roads = std::move(roads);

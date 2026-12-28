@@ -3,6 +3,7 @@
 #include "../../src/Physics/NFS3/NFS3Simulation.h"
 #include "../../src/Physics/NFS3/NFS3HighStakesRoads.h"
 #include "../../src/Physics/NFS4/NFS4TrackAdapter.h"
+#include "../../src/Physics/NFS4/NFS4PlayStationTrack.h"
 #include "Scenarios.h"
 #include <algorithm>
 #include <chrono>
@@ -80,6 +81,32 @@ namespace OpenNFS::Tools {
             std::cout << "\n  open rows (" << gaps.size() << "):";
             for (std::size_t k = 0; k < std::min<std::size_t>(gaps.size(), 30); ++k) std::cout << ' ' << gaps[k];
             std::cout << std::endl;
+            {
+                // The same road for High Stakes' physics.
+                auto const scene = NFS4::RoadsFromPS1(data, rows);
+                std::size_t walls = 0, ends = 0, lost = 0, lineOff = 0, lineBarred = 0, masked = 0;
+                for (auto const &block : scene.blocks)
+                    for (auto const &polygon : block.polygons) {
+                        walls += polygon.wallEdges[1] + polygon.wallEdges[3];
+                        ends += polygon.wallEdges[0] + polygon.wallEdges[2];
+                    }
+                for (std::size_t i = 0; i < scene.rows.size(); ++i) {
+                    auto const &r = scene.rows[i];
+                    auto const drives = [&](float x) {
+                        NFS4::RoadContact c; c.row = unsigned(i);
+                        if (!NFS4::QueryRoad(scene, {r.position.x + r.basis[0] * x + r.basis[6] * .5f, 0, r.position.z + r.basis[2] * x + r.basis[8] * .5f}, c)) return false;
+                        auto const surface = scene.blocks[c.block].polygons[c.polygon].flags & 31;
+                        return surface != 0 && surface != 14;
+                    };
+                    lost += !drives(0);
+                    float const line = r.forwardRecoveryOffset;
+                    lineOff += !drives(line);
+                    lineBarred += line < 2 - r.leftWall || line > r.rightWall - 2;
+                    masked += !NFS4::RoadLaneAvailable(r, NFS4::RoadLane(r, line));
+                }
+                std::cout << "\n  High Stakes scene: " << scene.blocks.size() << " blocks, " << walls << " side walls, " << ends << " across the road; no ground under the centre in " << lost
+                          << " rows, under the racing line in " << lineOff << ", line at a wall " << lineBarred << ", in a closed lane " << masked << std::endl;
+            }
             if (auto const *wanted = std::getenv("ONFS_ROWS")) {
                 std::istringstream list(wanted);
                 for (std::string item; std::getline(list, item, ',');) {

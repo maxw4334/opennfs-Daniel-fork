@@ -1,4 +1,5 @@
 #pragma once
+#include <NFS4/PS1/RoadData.h>
 #include "../../Scene/Track.h"
 #include <NFS4/PC/CollisionData.h>
 #include <algorithm>
@@ -37,6 +38,13 @@ namespace OpenNFS {
                 ++found;
             }
             if (found) lane = sum / float(found);
+        } else if (auto const *disc = track.ps1HighStakesRoad.get(); disc && disc->slices.size() == n) {
+            float sum = 0;
+            for (std::size_t k = 0; k < 5; ++k) {
+                auto const &slice = disc->slices[(row + (against ? n - k : k)) % n];
+                sum += (float(against ? slice.leftLanes : slice.rightLanes) - .5f) * std::clamp(against ? slice.leftLaneWidth : slice.rightLaneWidth, 3.f, 8.f);
+            }
+            lane = sum / 5.f;
         }
         lane = std::min(lane, std::max(0.f, glm::length(against ? road[row].leftWall : road[row].rightWall) - 2.5f));
         return against ? -lane : lane;

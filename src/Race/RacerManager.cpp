@@ -26,7 +26,7 @@
 #include "../Physics/NFS4/NFS4CarpAdapter.h"
 #include "../Physics/NFS3/NFS3CarpAdapter.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
-#include "../Physics/NFS4/NFS4TrackAdapter.h"
+#include "../Physics/NFS4/NFS4PlayStationTrack.h"
 #include "Agents/RoadManners.h"
 
 using json = nlohmann::json;
@@ -66,15 +66,26 @@ namespace OpenNFS {
         }
         if (playerAgent->vehicle->GetNFS4Simulation()) {
             m_nfs4Rules = std::make_unique<NFS4::RaceRules>(2);
-            auto const &collision = *track->Assets().nfs4Collision;
-            auto const roads = NFS4::RoadsFromTrack(collision);
+            auto const *collision = track->Assets().nfs4Collision.get();
+            auto const *disc = track->Assets().ps1HighStakesRoad.get();
+            auto const &roads = *physicsManager.GetNFS4RoadScene();
+            std::string const place = disc ? PS1Stakes::PcPlace(track->Assets().name) : track->Assets().name;
+            auto const profile = [&](bool reversed) {
+                if (!disc) return NFS4::RaceProfileFromTrack(reversed ? collision->reverseSpeed : collision->forwardSpeed, roads, reversed);
+                LibOpenNFS::NFS4::SpeedFile speeds;
+                auto const file = std::filesystem::path(RESOURCE_PATH) / "NFS_4/data/tracks" / place / (reversed ? "spdra.bin" : "spdfa.bin");
+                // One or two tracks have a row more on one of the discs.
+                for (std::size_t const rows : {roads.rows.size(), roads.rows.size() - 1, roads.rows.size() + 1})
+                    if (LibOpenNFS::NFS4::LoadSpeedFile(file, rows, speeds)) break;
+                if (!reversed) LOG(INFO) << "Rivals follow the disc's racing line at " << (speeds.packedSpeeds.empty() ? "speeds from its bends" : "the PC game's speeds");
+                return NFS4::RaceProfileFromPS1(*disc, roads, speeds, reversed);
+            };
             // Reproducible startup state from the original image's separate AI
             // generator (0x005b2c44/48); race seed selection remains external.
             constexpr NFS4::AILaunchRandom initialLaunchRandom{0xf874af01u,1};
             m_nfs4Race = std::make_unique<NFS4::AIRaceSimulation>(
-                NFS4::RaceProfileFromTrack(collision.forwardSpeed,roads,false),
-                NFS4::RaceProfileFromTrack(collision.reverseSpeed,roads,true),initialLaunchRandom);
-            int const trackIndex = NFS4::OriginalTrackIndex(track->Assets().name);
+                profile(false),profile(true),initialLaunchRandom);
+            int const trackIndex = NFS4::OriginalTrackIndex(place);
             for (std::size_t index=0; index<racers.size(); ++index) {
                 auto &car = *racers[index]->vehicle;
                 auto *simulation = car.GetNFS4Simulation();

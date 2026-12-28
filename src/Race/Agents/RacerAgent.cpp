@@ -316,6 +316,8 @@ namespace OpenNFS {
         bool const facingAway = glm::dot(glm::normalize(delta + forward * .001f), forward) < 0.f;
         controls.throttleAxis = facingAway ? .35f : std::clamp((cruise - speed) / 4.f, 0.f, 1.f);
         controls.brakeAxis = speed > 3.f ? std::clamp((speed - cruise) / 6.f, 0.f, 1.f) : 0.f;
+        // Waiting behind something on a slope: hold it there, or it rolls away backwards.
+        if (civilian && cruise < .5f && speed < 3.f) { controls.throttleAxis = 0.f; controls.handbrake = true; }
         if (facingAway) controls.steeringAngle = lateral >= 0 ? maxSteer : -maxSteer; // turn round onto the patrol lane
         if (vehicle->OriginalPhysics() && vehicle->vehicleState.requestedGear == Gear::REVERSE) controls.gear = Gear::GEAR_1;
         vehicle->ApplyControls(controls);

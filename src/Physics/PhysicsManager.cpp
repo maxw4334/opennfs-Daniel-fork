@@ -13,6 +13,7 @@
 #include "NFS3/NFS3PS1Collision.h"
 #include "NFS3/NFS3Simulation.h"
 #include "NFS4/NFS4TrackAdapter.h"
+#include "NFS4/NFS4PlayStationTrack.h"
 #include <cctype>
 #include <Shared/HRZ/TrackSky.h>
 
@@ -301,8 +302,24 @@ namespace OpenNFS {
         if (!compatibility.supported) throw std::invalid_argument(compatibility.reason);
         car->SetCollisionWorld(m_pDynamicsWorld.get());
         if (car->physicsModel == PhysicsModel::NFS4_PC) {
-            if (!m_track->Assets().nfs4Collision) throw std::invalid_argument("NFS4 physics requires an NFS4 PC track");
-            if (!m_nfs4Roads) {
+            auto const &disc = m_track->Assets().ps1HighStakesRoad;
+            if (!m_track->Assets().nfs4Collision && !disc) throw std::invalid_argument("NFS4 physics requires a High Stakes track");
+            if (!m_nfs4Roads && disc) {
+                m_roadRows = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromPS1HighStakes(*disc));
+                m_nfs4Roads = std::make_shared<NFS4::RoadScene>(NFS4::RoadsFromPS1(*disc, *m_roadRows));
+                std::vector<std::uint32_t> entities;
+                m_nfs4RoadsideObjects = NFS4::RoadsideObjectsFromPS1(*disc, entities);
+                m_nfs4RoadsideState.Reset();
+                std::unordered_map<std::uint32_t, std::shared_ptr<Entity>> props;
+                for (auto const &block : m_track->perTrackblockEntities)
+                    for (auto const &entity : block)
+                        if (entity->Dynamic()) props.emplace(entity->ID(), entity);
+                for (unsigned i = 0; i < entities.size(); ++i)
+                    if (auto const found = props.find(entities[i]); found != props.end()) {
+                        found->second->AnchorProp(true);
+                        m_nfs4Props.emplace(i, found->second);
+                    }
+            } else if (!m_nfs4Roads) {
                 m_nfs4Roads = std::make_shared<NFS4::RoadScene>(NFS4::RoadsFromTrack(*m_track->Assets().nfs4Collision));
                 m_nfs4RoadsideObjects = NFS4::RoadsideObjectsFromTrack(*m_track->Assets().nfs4Collision);
                 m_nfs4RoadsideState.Reset();
