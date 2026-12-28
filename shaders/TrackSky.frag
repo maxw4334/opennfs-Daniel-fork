@@ -1,6 +1,8 @@
 in vec3 viewRay;
 out vec4 colour;
 uniform sampler2D panorama;
+uniform sampler2D dome; // Once round, from straight up down to level.
+uniform uint hasDome;
 uniform uint panoramaOnly;
 uniform vec2 horizonShape; // Radius, rotation in radians.
 uniform vec3 gradientShape; // Base height, relative middle, relative top.
@@ -36,6 +38,12 @@ void main() {
     } else {
         background = mix(earthBottom,earthTop,clamp(relativeHeight/max(gradientShape.y,0.001),0.0,1.0));
         background = ApplyTrackFog(background,fogDepth);
+    }
+    if (hasDome != 0u) {
+        // Its own angle, without the strip's turn. The columns meet without a seam.
+        float around = atan(direction.x,direction.z)/tau;
+        float up = asin(clamp(direction.y,-1.0,1.0))/(tau*0.25);
+        background = up > 0.0 ? textureLod(dome,vec2(around,1.0-up),0.0).rgb : earthTop;
     }
     if (skyFlags.x > 0.5) background = vec3(0.0);
     vec4 horizon=vec4(0.0);

@@ -23,9 +23,9 @@ namespace OpenNFS {
         void getAllUniformLocations() override;
         void customCleanup() override {}
         LibOpenNFS::Shared::HorizonSettings m_settings;
-        GLuint m_texture{}, m_vertexArray{};
+        GLuint m_texture{}, m_dome{}, m_vertexArray{};
         GLint m_inverseProjection{}, m_cameraRotation{}, m_shape{}, m_gradient{}, m_imageLimits{}, m_flags{};
-        GLint m_skyTop{}, m_skyBottom{}, m_oppositeSky{}, m_earthTop{}, m_earthBottom{}, m_panorama{};
+        GLint m_skyTop{}, m_skyBottom{}, m_oppositeSky{}, m_earthTop{}, m_earthBottom{}, m_panorama{}, m_domePicture{}, m_hasDome{};
         GLint m_stripForward{}, m_stripShape{};
         GLint m_panoramaOnly{};
         GLint m_cameraForward{};

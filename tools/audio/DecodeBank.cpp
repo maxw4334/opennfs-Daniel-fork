@@ -17,7 +17,7 @@ namespace OpenNFS::Tools::Audio {
                 auto const &sound = bank.Sounds()[slot].front();
                 std::cout << slot << '\t' << sound.codec << '\t' << sound.format.sampleRate << '\t' << sound.format.channels << '\t'
                           << sound.format.sampleFrames << '\t' << sound.loopStart << '\t' << sound.loopEnd << '\n';
-                if (sound.codec == 0 || sound.codec == 7 || sound.codec == 9) {
+                if (sound.codec == 0 || sound.codec == 7 || sound.codec == 9 || sound.codec == LibOpenNFS::Shared::EaAudioHeader::PlayStationAdpcm) {
                     auto const samples = bank.Decode(slot);
                     if (argc == 3) {
                         std::ofstream output(std::filesystem::path(argv[2]) / (std::to_string(slot) + ".pcm"), std::ios::binary);

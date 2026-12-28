@@ -78,18 +78,28 @@ namespace OpenNFS {
                 LOG(WARNING)<<"Rain impacts unavailable: "<<error.what();
             }
         }
-        if (Config::get().audio.effectsVolume > 0 && !HighStakesFiles(*currentCar).empty() && currentCar->physicsModel!=PhysicsModel::BULLET) {
+        if (Config::get().audio.effectsVolume > 0 && !EngineSoundFiles(*currentCar).empty() && currentCar->physicsModel!=PhysicsModel::BULLET) {
             try {
-                auto const carDirectory=HighStakesFiles(*currentCar);
+                auto const carDirectory=EngineSoundFiles(*currentCar);
                 auto const fallback=std::filesystem::path(RESOURCE_PATH)/"NFS_4/data/audio/sfx";
                 std::vector<std::filesystem::path> racerDirectories;
                 for (auto const &racer : m_racerManager.racers) {
                     auto const &car = *racer->vehicle;
-                    auto const own = HighStakesFiles(car);
+                    auto const own = EngineSoundFiles(car);
                     racerDirectories.push_back(own.empty() ? std::filesystem::path(CAR_PATH) / "NFS_3" / car.Folder() : own);
                 }
                 m_engineAudio=std::make_unique<NFS4::EnginePlayback>(carDirectory,fallback,racerDirectories);
                 m_nearbyAudioCandidates.reserve(m_racerManager.racers.size());
+                if (tag == NFSVersion::NFS_4_PS1 && carDirectory != HighStakesFiles(*currentCar)) {
+                    // Its horn lies in the same bank.
+                    constexpr std::size_t HornSlot = 3;
+                    try {
+                        auto horn = std::make_unique<PS1::Horn>(PcmSample::FromBank(LibOpenNFS::Shared::EaSoundBank(carDirectory / "careng.bnk"), HornSlot));
+                        m_hornOutput.reset();
+                        m_horn = std::move(horn);
+                        m_hornOutput = std::make_unique<AudioOutput>(*m_horn, 44100);
+                    } catch (std::exception const &error) { LOG(WARNING) << "Horn unavailable: " << error.what(); }
+                }
                 LOG(INFO) << "High Stakes engine bank: "
                           << NFS4::ResolveCarSoundBank(carDirectory, fallback, NFS4::SoundBank::Player).string()
                           << " coast=" << NFS4::EngineTable(carDirectory, fallback, "ctb").string()
@@ -134,8 +144,8 @@ namespace OpenNFS {
                 m_nfs3EngineAudio = std::make_unique<NFS3::EnginePlayback>(bank);
                 for (auto const &racer : m_racerManager.racers) {
                     if (racer == m_playerAgent) continue;
-                    auto nearbyBank = !HighStakesFiles(*racer->vehicle).empty()
-                        ? HighStakesFiles(*racer->vehicle) / "ocareng.bnk"
+                    auto nearbyBank = !EngineSoundFiles(*racer->vehicle).empty()
+                        ? EngineSoundFiles(*racer->vehicle) / "ocareng.bnk"
                         : std::filesystem::path(CAR_PATH) / "NFS_3" / racer->vehicle->assetPath / "ocar.bnk";
                     if (!std::filesystem::is_regular_file(nearbyBank))
                         nearbyBank = std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/genocar.bnk";
@@ -162,10 +172,11 @@ namespace OpenNFS {
         }
         if (Config::get().audio.effectsVolume > 0) {
             auto const directory = std::filesystem::path(RESOURCE_PATH) /
-                                   (m_track->Assets().nfsVersion == NFSVersion::NFS_4 || (stakesDisc && std::filesystem::exists(std::filesystem::path(RESOURCE_PATH) / "NFS_4/data/audio/sfx/gen.bnk")) ? "NFS_4/data/audio/sfx" : "NFS_3/gamedata/audio/sfx");
+                                   (m_track->Assets().nfsVersion == NFSVersion::NFS_4 ? "NFS_4/data/audio/sfx" : "NFS_3/gamedata/audio/sfx");
             try {
                 if (psTrack)
                     m_skidAudio = std::make_unique<SkidPlayback>(PS1::Bank(psRoot / "zgen.bnk").Load(SkidPlayback::AsphaltSkidSlot), m_racerManager.racers.size());
+                else if (stakesDisc) m_skidAudio = std::make_unique<SkidPlayback>(std::filesystem::path(RESOURCE_PATH) / "NFS_4_PS1/zgeneng.bnk", m_racerManager.racers.size(), SkidPlayback::PcSquealSlot);
                 else m_skidAudio = std::make_unique<SkidPlayback>(directory / "gen.bnk", m_racerManager.racers.size(),
                     SkidPlayback::PcSquealSlot);
                 m_skidOutput = std::make_unique<AudioOutput>(*m_skidAudio, SkidPlayback::OutputRate);

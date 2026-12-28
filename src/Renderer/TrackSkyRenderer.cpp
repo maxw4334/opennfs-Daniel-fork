@@ -10,22 +10,28 @@ namespace OpenNFS {
         if (sky.cloudSettings.type && !sky.clouds.rgba.empty()) m_clouds=std::make_unique<CloudRenderer>(sky);
         if (sky.sunSettings.enabled && !sky.sun.rgba.empty()) m_sun=std::make_unique<SunRenderer>(sky);
         glGenVertexArrays(1,&m_vertexArray);
-        if (!sky.panorama.rgba.empty()) {
-            glGenTextures(1,&m_texture);
+        auto const upload = [](LibOpenNFS::Shared::SkyImage const &image) {
+            GLuint texture{};
+            if (image.rgba.empty()) return texture;
+            glGenTextures(1,&texture);
             GLint previous;
             glGetIntegerv(GL_TEXTURE_BINDING_2D,&previous);
-            glBindTexture(GL_TEXTURE_2D,m_texture);
-            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,sky.panorama.width,sky.panorama.height,0,GL_RGBA,GL_UNSIGNED_BYTE,sky.panorama.rgba.data());
+            glBindTexture(GL_TEXTURE_2D,texture);
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,image.width,image.height,0,GL_RGBA,GL_UNSIGNED_BYTE,image.rgba.data());
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
             glBindTexture(GL_TEXTURE_2D,previous);
-        }
+            return texture;
+        };
+        m_texture = upload(sky.panorama);
+        m_dome = upload(sky.dome);
     }
 
     TrackSkyRenderer::~TrackSkyRenderer() {
         glDeleteTextures(1,&m_texture);
+        glDeleteTextures(1,&m_dome);
         glDeleteVertexArrays(1,&m_vertexArray);
     }
 
@@ -42,6 +48,8 @@ namespace OpenNFS {
         m_earthTop=getUniformLocation("earthTop");
         m_earthBottom=getUniformLocation("earthBottom");
         m_panorama=getUniformLocation("panorama");
+        m_domePicture=getUniformLocation("dome");
+        m_hasDome=getUniformLocation("hasDome");
         m_stripForward=getUniformLocation("stripForward");
         m_stripShape=getUniformLocation("stripShape");
         m_panoramaOnly=getUniformLocation("panoramaOnly");
@@ -77,6 +85,11 @@ namespace OpenNFS {
         glActiveTexture(GL_TEXTURE0);
         glGetIntegerv(GL_TEXTURE_BINDING_2D,&texture);
         glBindTexture(GL_TEXTURE_2D,m_texture);
+        GLint domeTexture;
+        glActiveTexture(GL_TEXTURE1);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D,&domeTexture);
+        glBindTexture(GL_TEXTURE_2D,m_dome);
+        glActiveTexture(GL_TEXTURE0);
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_LEQUAL);
         glDepthMask(GL_FALSE);
@@ -109,10 +122,15 @@ namespace OpenNFS {
         loadVec3(m_earthTop,s.earthTop/255.f);
         loadVec3(m_earthBottom,s.earthBottom/255.f);
         loadSampler2D(m_panorama,0);
+        loadSampler2D(m_domePicture,1);
+        loadUint(m_hasDome,m_dome ? 1u : 0u);
         glBindVertexArray(m_vertexArray);
         glDrawArrays(GL_TRIANGLES,0,3);
         glBindVertexArray(vertexArray);
         glUseProgram(program);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D,domeTexture);
+        glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D,texture);
         glActiveTexture(activeTexture);
         glDepthMask(depthWrite);
