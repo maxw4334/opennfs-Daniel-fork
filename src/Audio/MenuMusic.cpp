@@ -1,4 +1,5 @@
 #include "MenuMusic.h"
+#include "PS1StakesMusic.h"
 #include <algorithm>
 #include <set>
 
@@ -22,6 +23,20 @@ namespace OpenNFS {
             auto const name="menu"+std::to_string(i);
             add("NFS_4/"+name,"NFS4 - Menu "+std::to_string(i),resources/"NFS_4/data/audio/music"/(name+".asf"));
         }
+        auto const archive=resources/"NFS_4_PS1/zzzzamus.viv";
+        if (!std::filesystem::is_regular_file(archive)) return;
+        try {
+            for (auto const &[name, offset] : PS1Stakes::Songs(archive)) {
+                if (!name.starts_with("zmenu") && !name.starts_with("garage")) continue;
+                auto const dash=name.find('-');
+                if (dash==std::string::npos) continue;
+                auto title=name.substr(dash+1, name.find('-',dash+1)-dash-1);
+                bool start=true;
+                for (char &c:title) { if (start && c>='a' && c<='z') c=char(c-'a'+'A'); start=c==' '; }
+                auto const id="NFS_4_PS1/"+name.substr(0,name.find('-',dash+1));
+                m_songs.push_back({id,"NFS4 PS1 - "+title,archive,!excluded.contains(id),offset});
+            }
+        } catch (std::exception const &error) { m_error=error.what(); } // the other songs still play
     }
 
     void MenuMusic::SetEligible(std::size_t song, bool eligible) {
@@ -44,10 +59,16 @@ namespace OpenNFS {
             return;
         }
         if (m_failed) return;
-        std::vector<std::filesystem::path> playlist;
-        for (auto const &song:m_songs) if (song.eligible) playlist.push_back(song.path);
+        std::vector<StreamingMusic::Segment> playlist;
+        for (auto const &song:m_songs) if (song.eligible) playlist.push_back({song.path,song.offset,!song.offset});
         if (playlist.empty()) return;
-        try { m_player=std::make_unique<StreamingMusic>(std::move(playlist),volume); }
+        try { 
+            m_player=std::make_unique<StreamingMusic>(StreamingMusic::SegmentSelection{[playlist=std::move(playlist),song=std::size_t{}]() mutable {
+                auto segment=playlist[song];
+                song=(song+1)%playlist.size();
+                return segment;
+            }},volume);
+         }
         catch (std::exception const &error) { m_error=error.what(); m_failed=true; }
     }
 }

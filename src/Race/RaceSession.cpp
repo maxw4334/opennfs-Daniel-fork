@@ -960,7 +960,8 @@ namespace OpenNFS {
                 activeCamera.position = eye;
                 activeCamera.viewMatrix = glm::lookAt(eye, focus, glm::vec3(0, 1, 0));
             }
-            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4) {
+            if (m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4 ||
+                m_track->Assets().nfsVersion == NFSVersion::NFS_4_PS1) {
                 auto const best = m_clearance.Follow(focus, eye, deltaTime, m_inputManager.lookBehind,
                     [this](glm::vec3 a, glm::vec3 b) { return _Sight(a,b); });
                 if (best != eye) {

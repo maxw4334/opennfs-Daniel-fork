@@ -7,12 +7,14 @@
 #include "NFS4/BankAssets.h"
 #include "NFS4/CameraListener.h"
 #include "NFS4/MusicSelection.h"
+#include "PS1StakesMusic.h"
 #include "NFS4/NearbyVoice.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
 #include "../Race/NFS3/WheelEffects.h"
 #include "NFS3/TireSound.h"
 #include "../Race/NFS4/WheelEffects.h"
 #include "../Race/RaceTelemetry.h"
+#include <random>
 #include <Shared/HRZ/TrackSky.h>
 #include <bit>
 #include <cmath>
@@ -211,6 +213,14 @@ namespace OpenNFS {
                     m_music = std::make_unique<StreamingMusic>(NFS3::RaceMusicSelection(song,m_musicIntensity),
                         static_cast<float>(Config::get().audio.musicVolume));
                     LOG(INFO) << "Started PS1 race music " << song.string();
+                }
+                if (m_track->Assets().nfsVersion == NFSVersion::NFS_4_PS1) {
+                    auto const archive = std::filesystem::path(RESOURCE_PATH) / "NFS_4_PS1/zzzzymus.viv";
+                    if (std::filesystem::is_regular_file(archive)) {
+                        m_music = std::make_unique<StreamingMusic>(PS1Stakes::RaceSongs(archive, std::random_device{}()),
+                            static_cast<float>(Config::get().audio.musicVolume));
+                        LOG(INFO) << "Started PlayStation High Stakes race music";
+                    }
                 }
                 if (selectNext) {
                     m_music=std::make_unique<StreamingMusic>(std::move(selectNext),static_cast<float>(Config::get().audio.musicVolume));

@@ -6,6 +6,7 @@ namespace OpenNFS {
         std::string id, title;
         std::filesystem::path path;
         bool eligible{true};
+        std::uint64_t offset{}; // within an archive of songs
     };
 
     // Lives across menu states. Playback takes a snapshot so the decoding

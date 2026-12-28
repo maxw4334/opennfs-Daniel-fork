@@ -742,4 +742,5 @@ Both of us built replay saving at the same time. The merge keeps the version tha
 - **Sky (`ZTRnn.BIN`):** 2 words, then four sets of 66 (day, night, wet, wet night). A dome of five rings with stored angles, sunward and far colours, cloud tiles times colour / 128; over it 16 panels at radius 32000 from a base height with a *height*. Drawn from NFS4.EXE 800d0ae0 to 800d2538. `TrackSky::dome` is new and can be used by other games.
 - **Track objects:** billboards (type 9) hold angle, height, width, light from byte 20. Loose quads are counts 6 + 7 + 11; the rest of that list is left-over memory. Meshes whose first word is not ffff are cones, barriers and spike strips kept at the origin. Textures named `#...` add light.
 - **Sound:** `EaSoundBank` reads PlayStation ADPCM banks (platform 1). `EngineSoundFiles` unpacks `z<car>eng.viv`; slot 3 is the horn; `zgeneng.bnk` has the PC slots 40 to 47 for tyres.
-- **Still from the PC game:** handling, police voices, particles. Not used yet: `ZZZZYMUS.VIV` music, `ZTRnn.COP`, `ztrNN0X.aud` ambience.
+- **Still from the PC game:** handling, police voices, particles. Not used yet: `ZTRnn.COP`, `ztrNN0X.aud` ambience.
+- **Music:** `PS1StakesMusic.h` lists the songs in `zzzzymus.viv` (18 for races) and `zzzzamus.viv` (menus); `StreamingMusic` plays them from the archive.
