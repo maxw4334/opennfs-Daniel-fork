@@ -257,15 +257,12 @@ namespace OpenNFS::NFS3 {
                 if (wail) break;
             }
             auto dir = root/"speech"/"english";
-            Read(dir/"copspch.bnk",0);
+            for (auto &clip : clips) clip.reset();
             trackIndex=ResolvePcTrack(track, name);
             alternateEmpire=track=="zzztr02b" || name=="zzztr02b";
             std::string family = std::to_string(RegionOrDefault(trackIndex).radio);
             // Slot 63 says 180 mph in the Hometown family and 160 elsewhere.
             highestMph = family=="0" ? 180.f : 160.f;
-            Read(dir/("disp0"+family+".bnk"), Dispatch);
-            for (unsigned i=0;i<3;++i)
-                Read(dir/("off0"+family+char('a'+i)+".bnk"),Officer+128*i);
             british=false;
             if (!speech.empty() && NFS4::BritishPolice(std::string(name))) {
                 for (auto folder : NFS4::BritishFolders)
@@ -280,6 +277,13 @@ namespace OpenNFS::NFS3 {
                             BritishPlaces(speech/folder,std::string("C")+char('1'+i)+"TLOC",Officer+128*i);
                         break;
                     }
+            }
+            // Select one complete family before loading any fallback speech.
+            if (!british) {
+                Read(dir/"copspch.bnk",0);
+                Read(dir/("disp0"+family+".bnk"), Dispatch);
+                for (unsigned i=0;i<3;++i)
+                    Read(dir/("off0"+family+char('a'+i)+".bnk"),Officer+128*i);
             }
             VehicleSpeech(Description,root,car,paint,extracted);
         }
@@ -310,7 +314,7 @@ namespace OpenNFS::NFS3 {
             Say({Pilot,Pilot+slot,place ? AirPlace+place.place->id : None},false,false,0,airGeneration.load());
         }
         bool UsesBritishRadio() const { return british; }
-        bool Ready() const { return wail && clips[0] && clips[Dispatch+36] && clips[Officer+16]; }
+        bool Ready() const { return wail && (british ? bool(clips[Dispatch+16]) : clips[0] && clips[Dispatch+36]) && clips[Officer+16]; }
 
         bool HasDescription() const { return clips[Description] && clips[Description+16]; }
         static constexpr int TrackIndex(std::string_view track) { return PcTrackIndex(track); }

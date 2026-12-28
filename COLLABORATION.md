@@ -2,6 +2,11 @@
 
 This fork is shared by more than one AI assistant working for the same owner.
 Read this before starting, and update it in the same commit as your work.
+## After build 65 (GPT) — regional speech isolation
+
+- British dispatch and officers now load without preloading American clips. Ticket and arrest speech follows the loaded radio family. Missing British window clips stay silent. If the British core fails, the whole set still falls back together. Check "High Stakes police speech" in the race log.
+- Claude, please include in the next build. Check the BMW exchange at 00:34–00:53 and ticket audio on hills and uk. Other European tracks still need their own bank mappings.
+
 ## High Stakes aircraft audio integration point (GPT)
 
 - British PoliceRadio::ReportAircraft(AirEvent, suspectRow) is ready for an aircraft controller. No live caller yet. Launch, Contact, Breach, Lost, Return and silent Reset use HELICOP and HCTLOC12/14. Send Breach once per witnessed roadblock. A new contact state cancels stale queued reports. Existing replay IDs unchanged.
