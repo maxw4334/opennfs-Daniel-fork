@@ -5,6 +5,7 @@
 #include <imgui.h>
 #include <cfloat>
 #include "RaceSession.h"
+#include "../Preferences.h"
 #include "../Util/FrameTrace.h"
 #include "RoadblockPlan.h"
 #include "../Camera/RoadCamera.h"
@@ -132,6 +133,7 @@ namespace OpenNFS {
                 m_results.racers.back().arrested = m_duty->Arrested(index - 1);
             }
         }
+        _Announce();
         if (!m_finishing && !m_duty && !m_results.racers.empty() && m_results.racers.front().standing.finished) {
             m_finishing = true;
             m_playerAgent->FinishRace();
@@ -140,6 +142,31 @@ namespace OpenNFS {
         }
     }
 
+
+    void RaceSession::_Announce() {
+        if (m_duty || m_results.racers.empty()) return; // the police car is not in the race
+        auto const &own = m_results.racers.front();
+        std::string const track = std::to_string(int(m_track->Assets().nfsVersion)) + ":" + m_track->Assets().name + (m_pursuit ? " (Hot Pursuit)" : "");
+        try {
+            if (!m_records) m_records = std::make_unique<TrackRecords>(Preferences::Records());
+            if (own.lapTicks.size() > m_lapsAnnounced && !own.arrested) {
+                m_lapsAnnounced = own.lapTicks.size();
+                auto const lap = m_records->Of(track).lap;
+                if (!own.standing.finished) m_audio->Announce(Announcer::AtLap(own.lapTicks, own.standing.lapCount, lap ? std::optional(lap->ticks) : std::nullopt));
+            }
+            if (own.standing.finished && !own.arrested && !m_placed) {
+                m_placed = m_records->Add(track, m_playerAgent->vehicle->assetData.id, own.standing.elapsedTicks, own.standing.bestLapTicks.value_or(0));
+                m_audio->Announce(Announcer::AtFinish(own.standing.position, own.standing.fieldSize, *m_placed));
+                m_records->Save();
+            }
+        } catch (std::exception const &error) { LOG(WARNING) << "Track records: " << error.what(); }
+        if (m_placed && m_records) {
+            auto const table = m_records->Of(track);
+            m_results.topTen = m_placed->rank;
+            if (table.lap) m_results.lapRecordTicks = table.lap->ticks;
+            if (!table.races.empty()) m_results.bestTimeTicks = table.races.front().ticks;
+        }
+    }
 
     void RaceSession::_LoadPoliceAudio() {
         auto &racers = m_racerManager.racers;
@@ -915,7 +942,8 @@ namespace OpenNFS {
             }
         } else if (!m_paused) m_clearance = {};
         if (!m_paused) _Record(deltaTime);
-        if (m_cameras.FinishComplete()) m_finished = true;
+        if (!m_paused) m_audio->UpdateAnnouncer(deltaTime);
+        if (m_cameras.FinishComplete() && !m_audio->Announcing()) m_finished = true; // let the announcer end the sentence
 
         // Set the active camera dependent upon user input and update Frustum
         activeCamera.UpdateFrustum();

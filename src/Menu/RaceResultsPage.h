@@ -53,6 +53,9 @@ namespace OpenNFS {
                     if (!laps.empty()) laps += "     ";
                     laps += std::format("Lap {}: {}", i + 1, RaceTimeText(racer.lapTicks[i]));
                 }
+                if (results.topTen) laps += std::format("     No. {} of your ten best here", results.topTen);
+                if (results.bestTimeTicks && results.lapRecordTicks)
+                    laps += std::format("     Track best {}, lap {}", RaceTimeText(*results.bestTimeTicks), RaceTimeText(*results.lapRecordTicks));
                 ui.SetText("resultLaps", laps);
             }
         }

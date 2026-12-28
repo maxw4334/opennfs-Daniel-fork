@@ -16,6 +16,7 @@
 #include "OrbitalManager.h"
 #include "RaceField.h"
 #include "RaceResults.h"
+#include "TrackRecords.h"
 #include "CircuitTiming.h"
 #include "../UI/RacePauseMenu.h"
 #include "../UI/ReplayBar.h"
@@ -145,6 +146,10 @@ namespace OpenNFS {
         std::unique_ptr<RaceFieldTiming> m_fieldTiming;
         std::unique_ptr<CircuitTiming> m_circuitTiming;
         RaceResults m_results;
+        void _Announce(); // laps, the finish and the track's records
+        std::unique_ptr<TrackRecords> m_records;
+        std::size_t m_lapsAnnounced{};
+        std::optional<TrackRecords::Placed> m_placed;
         bool m_finishing{};
         std::vector<double> m_roadDistances;
         double m_fieldSeconds{};

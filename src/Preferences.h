@@ -33,7 +33,8 @@ namespace OpenNFS::Preferences {
         return root / "OpenNFS/settings.json";
     }
 
-    // Saved replays live beside the settings, outside the game's folder: a new build finds them again.
+    // Track records and saved replays live beside the settings, outside the game's folder: a new build finds them again.
+    inline std::filesystem::path Records() { return Path().parent_path() / "records.txt"; }
     inline std::filesystem::path Replays() { return Path().parent_path() / "Replays"; }
 
     inline nlohmann::json Read(std::filesystem::path const &path) {

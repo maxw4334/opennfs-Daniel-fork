@@ -20,5 +20,7 @@ namespace OpenNFS {
         bool hotPursuit{};
         bool onDuty{};        // the player was the police: arrests and tickets are the ones they made
         int arrests{};
+        int topTen{};          // 1 to 10: the player's place among their own best times on this track
+        std::optional<int> lapRecordTicks, bestTimeTicks;
     };
 }

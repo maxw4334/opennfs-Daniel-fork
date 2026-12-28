@@ -40,6 +40,7 @@ namespace OpenNFS {
                 LOG(WARNING) << "PC horn unavailable: " << error.what();
             }
         }
+        LoadAnnouncer();
         auto const psRoot = std::filesystem::path(RESOURCE_PATH) / "NFS_3_PS1";
         bool const psTrack = m_track->Assets().nfsVersion == NFSVersion::NFS_3_PS1;
         if (psTrack && Config::get().audio.effectsVolume > 0) {
@@ -370,6 +371,7 @@ namespace OpenNFS {
 
     void RaceAudio::PlaySound(Replay::Sound const &sound, std::span<Replay::CarMoment const> cars, BaseCamera const &camera) {
         if (sound.kind == Replay::Sound::Kind::Countdown) PlayCountdown(sound.slot);
+        if (sound.kind == Replay::Sound::Kind::Announcer && m_announcerSpeech) (void)m_announcerSpeech->Play(sound.slot);
         if (sound.kind == Replay::Sound::Kind::Impact && m_skidAudio && sound.car < cars.size())
             m_skidAudio->ImpactSound(sound.strength, Heard(cars[sound.car].position[0], camera).first);
     }
@@ -503,6 +505,48 @@ namespace OpenNFS {
         for (auto const &sound : sounds)
             (void)m_rainSounds->PlayImpact(sound.sample, sound.volume, static_cast<std::uint16_t>(sound.pan));
     }
+    // The game of the track first; the PS1 disc has no such lines, so there it is the PC game's, the same voice.
+    void RaceAudio::LoadAnnouncer() {
+        if (Config::get().audio.effectsVolume <= 0) return;
+        auto const version = m_track->Assets().nfsVersion;
+        auto const root = std::filesystem::path(RESOURCE_PATH);
+        std::filesystem::path const stakes = root / "NFS_4/data/audio/speech/english", third = root / "NFS_3/gamedata/audio/speech/english";
+        if (version != NFSVersion::NFS_3 && version != NFSVersion::NFS_3_PS1 && version != NFSVersion::NFS_4) return;
+        for (auto const &folder : version == NFSVersion::NFS_4 ? std::array{stakes, third} : std::array{third, stakes}) {
+            try {
+                LibOpenNFS::Shared::EaSoundBank const laps(folder / "lapeng.bnk"), finish(folder / "pgnorm.bnk");
+                std::vector<PcmSample> samples;
+                for (std::size_t i = 0; i < Announcer::Slots.size(); ++i) {
+                    auto const &line = Announcer::Slots[i];
+                    samples.push_back(PcmSample::FromBank(line.bank[0] == 'l' ? laps : finish, line.slot));
+                    auto const &format = samples.back().Format();
+                    m_announcerSeconds[i] = float(format.sampleFrames) / float(format.sampleRate);
+                }
+                m_announcerSpeech = std::make_unique<OneShotBank>(std::move(samples));
+                m_announcerOutput = std::make_unique<AudioOutput>(*m_announcerSpeech, OneShotBank::OutputRate);
+                return;
+            } catch (std::exception const &error) {
+                m_announcerSpeech.reset();
+                LOG(WARNING) << "Announcer unavailable: " << error.what();
+            }
+        }
+    }
+
+    void RaceAudio::Announce(std::vector<Announcer::Line> const &lines) {
+        if (m_announcerSpeech) m_announcements.insert(m_announcements.end(), lines.begin(), lines.end());
+    }
+
+    void RaceAudio::UpdateAnnouncer(float seconds) {
+        m_announcerBusy = std::max(0.f, m_announcerBusy - seconds);
+        if (m_announcerBusy > 0 || m_announcements.empty() || !m_announcerSpeech) return;
+        auto const slot = unsigned(m_announcements.front());
+        m_announcements.erase(m_announcements.begin());
+        if (!m_announcerSpeech->Play(slot)) return;
+        LOG(INFO) << "Announcer: " << Announcer::Slots[slot].bank << " " << Announcer::Slots[slot].slot;
+        m_announcerBusy = m_announcerSeconds[slot] + .15f;
+        if (m_recording) m_recording->Note({.kind = Replay::Sound::Kind::Announcer, .slot = slot});
+    }
+
     void RaceAudio::PlayCountdown(unsigned sound) {
         if (m_countdownSpeech && !m_countdownSpeech->Play(sound)) LOG(WARNING) << "Countdown speech request dropped";
         if (m_recording) m_recording->Note({.kind = Replay::Sound::Kind::Countdown, .slot = sound});

@@ -314,7 +314,7 @@ namespace OpenNFS {
                     if (m_siren && speech) m_siren->radio.Again(sound.words, sound.kind == Kind::Radio ? sound.wordCount : 0);
                 } else if (sound.kind == Kind::Radar) {
                     if (m_radarSound) (void)m_radarSound->Play(sound.slot, sound.strength);
-                } else if (sound.kind != Kind::Countdown || speech) m_audio->PlaySound(sound, cars, show.camera);
+                } else if ((sound.kind != Kind::Countdown && sound.kind != Kind::Announcer) || speech) m_audio->PlaySound(sound, cars, show.camera);
             });
             if (m_siren) {
                 if (!speech) m_siren->radio.Again({}, 0);

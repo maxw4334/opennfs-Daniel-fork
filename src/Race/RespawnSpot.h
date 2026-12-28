@@ -11,13 +11,14 @@ namespace OpenNFS {
 
     // Whether a car fits here with open road in front of it: on drivable floor, off walls, pillars and fixed objects.
     // Positions are in world space; NFS III's road data mirrors X.
-    inline bool ClearForCar(std::span<NFS3::RoadRow const> rows, std::size_t row, glm::vec3 at, glm::vec3 heading, float ahead, float half = 1.5f) {
+    inline bool ClearForCar(std::span<NFS3::RoadRow const> rows, std::size_t row, glm::vec3 at, glm::vec3 heading, float ahead, float half = 1.5f,
+                            float start = -3.f) {
         heading.y = 0;
         heading = glm::normalize(heading);
         glm::vec3 const side{heading.z, 0, -heading.x};
         NFS3::RoadContact from;
         from.row = row;
-        for (float along = -3.f; along <= ahead; along += 1.5f)
+        for (float along = start; along <= ahead; along += 1.5f)
             for (float const across : {0.f, -half, half}) {
                 glm::vec3 const p = at + heading * along + side * across;
                 NFS3::Vector3 const point{-p.x, p.y, p.z};

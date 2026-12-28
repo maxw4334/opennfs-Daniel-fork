@@ -7,6 +7,7 @@
 #include "NFS4/StartingGridEngine.h"
 #include "NFS4/TrackPlayback.h"
 #include "OneShotBank.h"
+#include "../Race/Announcer.h"
 #include "SkidPlayback.h"
 #include "StreamingMusic.h"
 #include "../Race/RacerManager.h"
@@ -43,6 +44,10 @@ namespace OpenNFS {
         void UpdateWeather(unsigned intensity, std::span<WeatherEffects::RainDropSound const> sounds);
         void SetHorn(bool held) { if (m_horn) m_horn->held.store(held); }
         void PlayCountdown(unsigned sound);
+        // One line after the other; UpdateAnnouncer starts the next when the last has ended.
+        void Announce(std::vector<Announcer::Line> const &lines);
+        void UpdateAnnouncer(float seconds);
+        [[nodiscard]] bool Announcing() const { return m_announcerBusy > 0 || !m_announcements.empty(); }
         void SetPaused(bool paused);
         void SetMusicPaused(bool paused) { if (m_music) m_music->SetPaused(paused); }
         // Replays: what a car sounds like now, and all cars as they sounded then, heard from the replay's camera.
@@ -79,6 +84,12 @@ namespace OpenNFS {
         std::unique_ptr<OneShotBank> m_countdownSpeech;
         // Destroy the device before its source, so no callback outlives samples.
         std::unique_ptr<AudioOutput> m_countdownOutput;
+        std::unique_ptr<OneShotBank> m_announcerSpeech;
+        std::unique_ptr<AudioOutput> m_announcerOutput;
+        std::array<float, std::size_t(Announcer::Line::Count)> m_announcerSeconds{};
+        std::vector<Announcer::Line> m_announcements;
+        float m_announcerBusy{};
+        void LoadAnnouncer();
         std::unique_ptr<NFS3::RainPlayback> m_rainSounds;
         std::unique_ptr<AudioOutput> m_rainOutput;
         std::unique_ptr<SkidPlayback> m_skidAudio;

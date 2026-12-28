@@ -200,9 +200,11 @@ namespace OpenNFS {
             m_patrolRow = targetRow;
             auto const here = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
             glm::vec3 const beyond = glm::normalize(glm::vec3(target.forward)) * float(step);
-            float const half = civilian ? std::max(1.5f, vehicle->assetData.metadata.nfs3ModelHalfSize.x + .6f) : 1.5f; // lorries are wide
+            float const body = vehicle->assetData.metadata.nfs3ModelHalfSize.x;
+            float const wide = civilian ? std::max(1.5f, body + .6f) : 1.5f; // lorries are wide
+            float const narrow = std::min(wide, body > .5f ? body + .25f : 1.25f);
             // Clear all the way from the car to the spot, and on along the road from there.
-            auto clear = [&](float shift, float length) {
+            auto clear = [&](float shift, float length, float half) {
                 glm::vec3 const spot = usual + right * shift, way = spot - here;
                 float const distance = glm::length(glm::vec2(way.x, way.z));
                 for (auto const &car : stopped)
@@ -215,16 +217,29 @@ namespace OpenNFS {
             float const now = m_patrolShift;
             // Back to the usual lane when it is open, else a line near both the one being driven and the usual one: going
             // by the first alone, a car could end up on the far side of the road for good.
-            bool found = clear(0.f, 24.f);
+            bool found = clear(0.f, 24.f, wide);
             if (found) m_patrolShift = 0.f;
             else {
-                std::array<float, 29> lines;
-                for (std::size_t i = 0; i < lines.size(); ++i) lines[i] = float(i) - 14.f;
+                std::array<float, 45> lines; // a split road's other half can be 20 m away
+                for (std::size_t i = 0; i < lines.size(); ++i) lines[i] = float(i) - 22.f;
                 std::ranges::sort(lines, {}, [&](float line) { return std::abs(line - now) + .8f * std::abs(line); });
-                for (float const length : {24.f, 6.f})
+                // Where the road narrows on one side and then the other, no line along it fits: then just to the spot,
+                // and through a gap little wider than the car.
+                for (auto const &[length, half] : {std::pair{24.f, wide}, {6.f, wide}, {0.f, wide}, {6.f, narrow}, {0.f, narrow}})
                     for (float const line : lines)
-                        if (!found && clear(line, length)) { m_patrolShift = line; found = true; }
-                if (!found) m_patrolShift = now * .5f;
+                        if (!found && clear(line, length, half)) { m_patrolShift = line; found = true; }
+                if (!found) {
+                    // Slowly along whichever stays clear the furthest.
+                    float best = 0.f;
+                    m_patrolShift = now * .5f;
+                    for (float const line : lines) {
+                        glm::vec3 const way = usual + right * line - here;
+                        float const distance = glm::length(glm::vec2(way.x, way.z));
+                        float reached = 1.5f;
+                        while (reached < distance && ClearForCar(*rows, std::size_t(row), here, way, reached, narrow, reached)) reached += 1.5f;
+                        if (reached > best + .1f) { best = reached; m_patrolShift = line; }
+                    }
+                }
             }
             m_patrolBlocked = !found;
             if (std::getenv("ONFS_PATROL_TRACE")) std::printf("patrol %u row %d shift %.0f -> %.0f %s\n", m_racerID, row, now, m_patrolShift, found ? "" : "nothing clear");

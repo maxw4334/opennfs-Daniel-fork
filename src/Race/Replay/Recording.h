@@ -23,7 +23,7 @@ namespace OpenNFS::Replay {
     };
     // A sound that starts once. Loops (engines, tyres, sirens) come from the moments instead.
     struct Sound {
-        enum class Kind : std::uint8_t { Countdown, Radar, Impact, Radio, RadioCut };
+        enum class Kind : std::uint8_t { Countdown, Radar, Impact, Radio, RadioCut, Announcer };
         double time{};
         Kind kind{};
         unsigned slot{}, car{}; // bank slot; car that was hit
