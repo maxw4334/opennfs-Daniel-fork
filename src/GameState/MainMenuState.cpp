@@ -147,7 +147,7 @@ namespace OpenNFS {
             {"onTraffic", [this] {
                 auto setup = Config::get().race;
                 setup.ResolvePhysics(m_context.loadedAssets.carTag, m_context.loadedAssets.trackTag);
-                if (setup.physicsModel == PhysicsModel::NFS3_PC) Config::get().race.traffic = std::max(0, m_uiManager->GetSelection("traffic"));
+                if (setup.physicsModel != PhysicsModel::BULLET) Config::get().race.traffic = std::max(0, m_uiManager->GetSelection("traffic"));
                 RefreshSummary();
             }},
             {"onOpponents", [this] { Config::get().race.nRacers = m_uiManager->GetSelection("opponents"); RefreshSummary(); }},
@@ -280,8 +280,8 @@ namespace OpenNFS {
         // Changing the car or track must not leave an incompatible simulation selected.
         config.race.ResolvePhysics(selection.carTag, selection.trackTag);
         std::vector<std::string> physicsOptions{"Physics: Bullet"};
-        // The one that would be used: High Stakes' own for its cars on its tracks, except in Hot Pursuit.
-        if (nfs3Pair || nfs4Pair) physicsOptions.push_back(nfs4Pair && !config.race.hotPursuit ? "Physics: High Stakes" : "Physics: NFS3");
+        // The one that would be used: High Stakes' own for its cars on its tracks.
+        if (nfs3Pair || nfs4Pair) physicsOptions.push_back(nfs4Pair ? "Physics: High Stakes" : "Physics: NFS3");
         m_uiManager->SetOptions("physics", std::move(physicsOptions), config.race.physicsModel != PhysicsModel::BULLET ? 1 : 0);
         m_uiManager->SetEnabled("physics", nfs3Pair || nfs4Pair);
 
@@ -289,7 +289,7 @@ namespace OpenNFS {
             float const skill = config.race.aiSkill;
             m_uiManager->SetOptions("difficulty", {"Difficulty: Easy", "Difficulty: Normal", "Difficulty: Hard"},
                                     skill < .475f ? 0 : skill < .825f ? 1 : 2);
-            m_uiManager->SetEnabled("difficulty", config.race.physicsModel == PhysicsModel::NFS3_PC);
+            m_uiManager->SetEnabled("difficulty", config.race.physicsModel == PhysicsModel::NFS3_PC || (config.race.hotPursuit && config.race.physicsModel == PhysicsModel::NFS4_PC));
         }
         m_uiManager->SetEnabled("transmission", true);
         m_uiManager->SetText("physicsNotice", config.race.physicsModel == PhysicsModel::NFS3_PC ? "NFS3 physics for player and opponents." :
@@ -344,7 +344,7 @@ namespace OpenNFS {
             m_uiManager->SetText("title", m_context.hotPursuit ? "Hot Pursuit" : "Quick race");
         auto setup = Config::get().race;
         setup.ResolvePhysics(selection.carTag, selection.trackTag);
-        bool const policed = setup.physicsModel == PhysicsModel::NFS3_PC;
+        bool const policed = setup.physicsModel != PhysicsModel::BULLET;
         bool const duty = m_context.hotPursuit && Config::get().race.policePlayer;
         m_uiManager->SetText("modeHint", !m_context.hotPursuit ? "" : !policed ? "No police here: needs the original physics."
             : !duty ? "Police on patrol. 3 busts = arrest."

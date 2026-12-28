@@ -69,6 +69,8 @@ namespace OpenNFS::Tools {
             if (auto const *skill = std::getenv("ONFS_AI_SKILL")) config.race.aiSkill = std::stof(skill);
             if (auto const *forced = std::getenv("ONFS_PROBE_PHYSICS"); forced && std::string(forced) == "nfs3")
                 config.race.physicsModel = PhysicsModel::NFS3_PC;
+            if (auto const *forced = std::getenv("ONFS_PROBE_PHYSICS"); forced && std::string(forced) == "nfs4")
+                Config::get().race.physicsModel = PhysicsModel::NFS4_PC;
             if (options.Bullet() || options.Particles())
                 config.race.automaticTransmission = true;
             m_glfw = glfwInit();

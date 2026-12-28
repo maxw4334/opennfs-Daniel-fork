@@ -110,7 +110,7 @@ namespace OpenNFS::NFS4 {
             LimitAirborneRotation(body.angularVelocity);
         }
         if (!parameters.skipSceneResponse) {
-            state.handlingFrame = HandlingFrame(body.basis,normal,body.normalInBody.y,parameters.playerVehicle);
+            state.handlingFrame = HandlingFrame(body.basis,normal,body.normalInBody.y,parameters.playerVehicle||parameters.playerHandling);
             state.wheelContacts = WheelContactPoints(body,state.handlingFrame,normal,state.roadHeight);
             auto const &row = scene.rows.at(contact.row);
             Vector3 const relative{body.position.x-row.position.x,body.position.y-row.position.y,body.position.z-row.position.z};

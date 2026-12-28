@@ -89,7 +89,30 @@ namespace OpenNFS::Tools {
         }
         // Cars that end up past 80 degrees, and where.
         std::vector<char> over;
+        std::array<float, 4> driven{}; // metres, player and rivals
         void Rolls(RaceSession const &session, float seconds) {
+            for (std::size_t i = 0; i < driven.size() && i < session.Racers().size(); ++i)
+                driven[i] += glm::length(session.Racers()[i]->vehicle->GetWorldVelocity()) / 60.f;
+            // ONFS_FOLLOW=index: how one car gets into trouble.
+            if (static auto const *who = std::getenv("ONFS_FOLLOW"); who && std::size_t(std::atoi(who)) < session.Racers().size()) {
+                auto const &racer = *session.Racers()[std::size_t(std::atoi(who))];
+                auto const &point = session.TrackAssets().virtualRoad[racer.RoadRow()];
+                auto const &basis = racer.vehicle->GetVehicleRigidBody()->getWorldTransform().getBasis();
+                auto const v = racer.vehicle->GetWorldVelocity();
+                auto const *stakes = racer.vehicle->GetNFS4Simulation();
+                if (int(seconds * 60 + .5f) % 6 == 0) {
+                    float nearest = 1e9f; std::size_t other = 0;
+                    for (std::size_t i = 0; i < session.Racers().size(); ++i)
+                        if (auto const &car = session.Racers()[i]; car.get() != &racer)
+                            if (float const d = glm::distance(car->vehicle->carBodyModel.position, racer.vehicle->carBodyModel.position); d < nearest) nearest = d, other = i;
+                    std::printf("near car %zu %.1f m ", other, nearest);
+                }
+                if (int(seconds * 60 + .5f) % 6 == 0)
+                    std::printf("car %.1f s row %u across %.1f up %.2f roof %.2f nose up %.2f %.0f km/h rising %.1f steer %.2f gas %.2f brake %.2f air %d surface %u clear %.2f\n", seconds, racer.RoadRow(),
+                        glm::dot(racer.vehicle->carBodyModel.position - glm::vec3(point.position), glm::vec3(point.right)), racer.vehicle->carBodyModel.position.y - point.position.y, basis.getColumn(1).y(), basis.getColumn(2).y(),
+                        glm::length(v) * 3.6f, v.y, racer.vehicle->vehicleState.steeringInput.value_or(0), racer.vehicle->vehicleState.throttlePedal, racer.vehicle->vehicleState.brakePedal,
+                        stakes ? stakes->state.road.landing.airborneTicks : -1, stakes ? stakes->state.preparedRoad.surface : 0, stakes ? stakes->state.collision.body.clearance : 0.f);
+            }
             over.resize(session.Racers().size());
             for (std::size_t i = 0; i < over.size(); ++i) {
                 auto const &racer = *session.Racers()[i];
@@ -296,6 +319,7 @@ namespace OpenNFS::Tools {
             RaceSession session(window, logger, {}, track, car, assets);
             RacerAgent driver(RacerData{"Officer", options.carName}, car, track, 9);
             driver.vehicle = car;
+            car->ownDriver = true;
             driver.MakePolice();
             float close = 0, chasing = 0;
             session.Player().autopilot = [&] {
@@ -419,6 +443,7 @@ namespace OpenNFS::Tools {
             RaceSession session(window, logger, {}, track, car, assets);
             RacerAgent driver(RacerData{"Driver", options.carName}, car, track, 6);
             driver.vehicle = car;
+            car->ownDriver = true;
             session.Player().autopilot = [&] { driver.Simulate(1.f / 60); };
             int const seconds = std::getenv("ONFS_SESSION_SECONDS") ? std::atoi(std::getenv("ONFS_SESSION_SECONDS")) : 40;
             auto frame = [&](float dt) {
@@ -735,6 +760,7 @@ namespace OpenNFS::Tools {
             RaceSession session(window, logger, {}, track, car, assets);
             RacerAgent driver(RacerData{"Driver", options.carName}, car, track, 6);
             driver.vehicle = car;
+            car->ownDriver = true;
             session.Player().autopilot = [&] {
                 driver.traffic.clear();
                 for (std::size_t i = 1; i < session.Racers().size(); ++i) {
@@ -823,6 +849,7 @@ namespace OpenNFS::Tools {
             police.Print();
             if (plain) std::cout << "Race: rivals " << int((run[1] + run[2] + run[3] + run[4] + run[5]) / 5) << " m each, slowest " << int(*std::min_element(run.begin() + 1, run.begin() + 6))
                                  << " m, crashes " << crashes << std::endl;
+            std::printf("Driven: player %.0f m, rivals %.0f %.0f %.0f\n", police.driven[0], police.driven[1], police.driven[2], police.driven[3]);
             std::cout << "Chase: " << frame / 60 << " s, " << int(moved) << " m, tickets " << session.PursuitTickets() << (session.Arrested() ? " arrested" : "")
                       << ", jams " << jams << ", longest standstill " << longest << " s" << std::endl;
             return true;

@@ -138,6 +138,26 @@ namespace OpenNFS {
         void SetNFS3Roads(std::shared_ptr<std::vector<NFS3::RoadRow> const> roads, bool automatic = false);
         void SetNFS4Roads(std::shared_ptr<NFS4::RoadScene const> roads, bool automatic = false);
         void PrepareNFS4Input();
+
+        // What drivers and Hot Pursuit need from either original simulation; nothing happens on Bullet.
+        [[nodiscard]] bool OriginalPhysics() const { return m_nfs3Simulation || m_nfs4Simulation; }
+        // The road as NFS III keeps it, whichever physics drives on it (for finding clear ground); may be null.
+        [[nodiscard]] std::vector<NFS3::RoadRow> const *RoadRows() const { return m_roadRows.get(); }
+        void SetRoadRows(std::shared_ptr<std::vector<NFS3::RoadRow> const> rows) { m_roadRows = std::move(rows); }
+        void SetRaceClock(int tick, int start) { m_raceTick = tick; m_raceStart = start; }
+        [[nodiscard]] bool RaceRunning() const; // false in the countdown
+        [[nodiscard]] int TicksToStart() const;
+        void SetDrivePower(float scale, float brakes = 1.f);
+        void SetYawAssist(float radiansPerSecond); // world, positive left
+        void SetPursuitSpeed(float metresPerSecond, float gain);
+        void SetLeastPull(float metresPerSecond2);
+        void SetAssistedGrip(bool assisted);
+        [[nodiscard]] bool AssistedGrip() const;
+        void SetFlatTyres(bool flat);
+        void SetUndamaged(bool undamaged); // High Stakes only: NFS III has no damage
+        // The hardest knock since it was last taken, m/s.
+        [[nodiscard]] float PeakImpact() const;
+        float TakeImpact() const;
         [[nodiscard]] NFS4::SimulationVehicle *GetNFS4Simulation() const { return m_nfs4Simulation.get(); }
         [[nodiscard]] NFS3::Simulation *GetNFS3Simulation() { return m_nfs3Simulation.get(); }
         [[nodiscard]] NFS3::Simulation const *GetNFS3Simulation() const { return m_nfs3Simulation.get(); }
@@ -169,6 +189,7 @@ namespace OpenNFS {
         RangefinderInfo rangefinderInfo{};
         RenderInfo renderInfo{};
         PhysicsModel physicsModel{};
+        bool ownDriver{}; // steered by our RacerAgent under High Stakes physics too, not by that game's racing AI
 
         // Local maximum of the body mesh, before ModelMatrix translation.
         float roofHeight{};
@@ -209,5 +230,9 @@ namespace OpenNFS {
         std::unique_ptr<NFS3::Simulation> m_nfs3Simulation{};
         std::shared_ptr<NFS4::RoadScene const> m_nfs4Roads;
         std::unique_ptr<NFS4::SimulationVehicle> m_nfs4Simulation;
+        std::shared_ptr<std::vector<NFS3::RoadRow> const> m_roadRows;
+        int m_raceTick{}, m_raceStart{512};
+        mutable float m_nfs4Impact{};
+        glm::vec2 m_nfs4Moving{};
     };
 } // namespace OpenNFS

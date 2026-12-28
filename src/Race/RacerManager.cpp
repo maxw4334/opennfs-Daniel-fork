@@ -40,13 +40,13 @@ namespace OpenNFS {
             this->_PlaceStartingGrid();
             competitors = racers.size();
         }
-        if (!replay && Config::get().race.hotPursuit && playerAgent->vehicle->GetNFS3Simulation()) this->_SpawnPolice(physicsManager);
-        if (!replay && Config::get().race.traffic && playerAgent->vehicle->GetNFS3Simulation()) this->_SpawnTraffic(physicsManager);
-        if (playerAgent->vehicle->GetNFS3Simulation()) {
-            physicsManager.SetNFS3ControlTick([this] {
+        if (!replay && Config::get().race.hotPursuit && playerAgent->vehicle->OriginalPhysics()) this->_SpawnPolice(physicsManager);
+        if (!replay && Config::get().race.traffic && playerAgent->vehicle->OriginalPhysics()) this->_SpawnTraffic(physicsManager);
+        if (playerAgent->vehicle->OriginalPhysics()) {
+            physicsManager.SetControlTick([this] {
                 if (!m_simulationEnabled) return;
                 for (auto const &racer : racers)
-                    if (racer->Type() == AgentType::AI && racer->vehicle->GetNFS3Simulation()) {
+                    if (racer->Type() == AgentType::AI && (racer->vehicle->GetNFS3Simulation() || racer->vehicle->ownDriver)) {
                         auto &driver = static_cast<RacerAgent &>(*racer);
                         driver.traffic.clear();
                         for (auto const &other : racers) {
@@ -77,18 +77,20 @@ namespace OpenNFS {
                 if (!simulation) throw std::logic_error("NFS4 race contains an incompatible vehicle");
                 bool const player = racers[index] == playerAgent;
                 simulation->parameters.road.playerVehicle = player;
-                m_nfs4Rules->Register(*simulation);
+                simulation->parameters.road.playerHandling = car.ownDriver;
+                bool const racing = replay || index < competitors; // patrols and traffic are no part of the ranking
+                if (racing) m_nfs4Rules->Register(*simulation);
                 NFS4::AIRaceDecisionParameters policy;
                 policy.lane.track = trackIndex;
-                policy.fieldSize = policy.racerCount = int(racers.size());
-                m_nfs4Race->Register(*simulation,player ? std::nullopt :
+                policy.fieldSize = policy.racerCount = int(racing ? std::min(competitors, racers.size()) : racers.size());
+                m_nfs4Race->Register(*simulation,player || car.ownDriver ? std::nullopt :
                     std::optional{NFS4::AIControllerFromCarp(car.assetData.physicsData)},policy);
             }
             auto callbacks = m_nfs4Race->Callbacks();
             callbacks.statistics = [this](auto const &road, auto const &context) { m_nfs4Rules->RecordStatistics(road, context); };
             callbacks.finishTick = [this](auto const &context) {
                 m_nfs4Rules->FinishTick(context);
-                for (unsigned i = 0; i < racers.size(); ++i)
+                for (unsigned i = 0; i < competitors; ++i)
                     m_nfs4Race->Driver(i).decision.position = m_nfs4Rules->Standing(i).position;
             };
             physicsManager.SetNFS4RaceCallbacks(std::move(callbacks));
@@ -96,7 +98,7 @@ namespace OpenNFS {
     }
 
     RacerManager::~RacerManager() {
-        m_physicsManager.SetNFS3ControlTick({});
+        m_physicsManager.SetControlTick({});
         m_physicsManager.SetNFS4RaceCallbacks({});
     }
 
@@ -104,7 +106,7 @@ namespace OpenNFS {
         m_simulationEnabled = enabled;
         if (!enabled) return;
         for (auto &racer : racers) {
-            if (racer->Type() == AgentType::AI && racer->vehicle->GetNFS3Simulation()) continue;
+            if (racer->Type() == AgentType::AI && (racer->vehicle->GetNFS3Simulation() || racer->vehicle->ownDriver)) continue;
             racer->Simulate(seconds);
         }
     }
@@ -188,6 +190,7 @@ namespace OpenNFS {
                 }
                 paints.push_back(paintOf(racer->vehicle->vehicleState.colour));
             }
+            racer->vehicle->ownDriver = Config::get().race.hotPursuit; // High Stakes' racing AI knows nothing of tickets
             physicsManager.RegisterVehicle(racer->vehicle);
             racers.emplace_back(racer);
         }
@@ -208,6 +211,7 @@ namespace OpenNFS {
             auto &model = models[{member.game, member.car}];
             if (!model) model = CarLoader::LoadCar(NFSVersion(member.game), member.car);
             auto agent = std::make_shared<RacerAgent>(RacerData{member.name, member.car}, model, m_currentTrack, std::uint32_t(i));
+            agent->vehicle->ownDriver = true;
             physicsManager.RegisterVehicle(agent->vehicle);
             bool const everyday = i >= replay.cast.size() - replay.traffic;
             if (everyday) { agent->civilian = true; ++trafficCars; }
@@ -286,9 +290,12 @@ namespace OpenNFS {
         for (unsigned i = 0; i < kPatrols + kRoadblockUnits; ++i) {
             bool const roadblock = i >= kPatrols;
             std::shared_ptr<Car> car;
-            for (std::size_t attempt = 0; attempt < models.size() && !car; ++attempt) {
-                bool const own = attempt == 0 && !discModels.empty() && fs::is_regular_file(ownFile(discModels[i % 8]), ec);
-                auto const &id = own ? discModels[i % 8] : attempt == 0 ? models[i % 8] : models[(8 + attempt - 1) % models.size()];
+            bool const stakesOnly = racers.front()->vehicle->physicsModel == PhysicsModel::NFS4_PC; // its physics takes its own cars
+            for (std::size_t attempt = 0; attempt < (stakesOnly ? discModels.size() : models.size()) && !car; ++attempt) {
+                auto const &wanted = stakesOnly ? discModels[(i + attempt) % 8] : discModels.empty() ? models[i % 8] : discModels[i % 8];
+                bool const own = (stakesOnly || attempt == 0) && !discModels.empty() && fs::is_regular_file(ownFile(wanted), ec);
+                if (stakesOnly && !own) continue;
+                auto const &id = own ? wanted : attempt == 0 ? models[i % 8] : models[(8 + attempt - 1) % models.size()];
                 try {
                     auto &loaded = patterns[id];
                     if (!loaded) loaded = CarLoader::LoadCar(own ? ownVersion : NFSVersion::NFS_3, id);
@@ -305,6 +312,7 @@ namespace OpenNFS {
             if (!car) return;
             auto cop = std::make_shared<RacerAgent>(RacerData{"Police", car->assetData.id}, car, m_currentTrack, uint32_t(racers.size()));
             bool const reverse = !roadblock && i % 2 == 1; // every other patrol drives against the race
+            cop->vehicle->ownDriver = true;
             physicsManager.RegisterVehicle(cop->vehicle);
             // Interleave reserve units with patrols, as they also cruise between roadblocks.
             unsigned const slot = roadblock ? 2 * (i - kPatrols) + 1 : i + std::min(i, kRoadblockUnits);
@@ -320,9 +328,9 @@ namespace OpenNFS {
             glm::quat const orientation{glm::conjugate(glm::toQuat(glm::lookAt(position, position - heading, point.normal)))};
             cop->PlaceOnRoad(position, orientation, row);
             // Empire City: one started with its nose against a pillar, every race. Move such a car along to an open place.
-            if (auto const *simulation = cop->vehicle->GetNFS3Simulation(); simulation && simulation->Roads().size() == road.size() &&
-                !ClearForCar(simulation->Roads(), row, position, heading, 20.f))
-                if (auto const spot = FindRespawn(road, simulation->Roads(), row, 0.f, {}, !reverse);
+            if (auto const *rows = cop->vehicle->RoadRows(); rows && rows->size() == road.size() &&
+                !ClearForCar(*rows, row, position, heading, 20.f))
+                if (auto const spot = FindRespawn(road, *rows, row, 0.f, {}, !reverse);
                     spot && placement.Clear(spot->row, spot->position)) {
                     auto const &there = road[spot->row];
                     glm::vec3 const way = reverse ? -there.forward : there.forward;
@@ -335,8 +343,8 @@ namespace OpenNFS {
                 ++roadblockUnits;
             }
             // Every third patrol waits in one of the original speed traps instead, the nearest to its share of the lap.
-            if (auto const *simulation = cop->vehicle->GetNFS3Simulation();
-                policeScript && !roadblock && i % 3 == 2 && !Config::get().race.OnPoliceDuty() && simulation && simulation->Roads().size() == road.size()) {
+            if (auto const *rows = cop->vehicle->RoadRows();
+                policeScript && !roadblock && i % 3 == 2 && !Config::get().race.OnPoliceDuty() && rows && rows->size() == road.size()) {
                 PoliceScript::Trap const *best{};
                 unsigned nearest = unsigned(road.size()) / (kPatrols + 1);
                 for (auto const &trap : policeScript->traps) {
@@ -344,7 +352,7 @@ namespace OpenNFS {
                     unsigned const apart = trap.row > row ? trap.row - row : row - trap.row;
                     if (apart >= nearest || glm::distance(trap.position, glm::vec3(road[trap.row].position)) > 26.f) continue;
                     if (std::ranges::any_of(trapRows, [&](unsigned other) { return std::max(other, trap.row) - std::min(other, trap.row) < 30; })) continue;
-                    if (!ClearForCar(simulation->Roads(), trap.row, trap.position, trap.facing, 12.f)) continue;
+                    if (!ClearForCar(*rows, trap.row, trap.position, trap.facing, 12.f)) continue;
                     best = &trap;
                     nearest = apart;
                 }
@@ -428,6 +436,7 @@ namespace OpenNFS {
             bool const reverse = i % 2 == 1;
             auto agent = std::make_shared<RacerAgent>(RacerData{"Traffic", car->assetData.id}, car, m_currentTrack, uint32_t(racers.size()));
             if (auto const &colours = car->assetData.metadata.colours; !colours.empty()) agent->vehicle->SetColour(colours[random() % colours.size()]);
+            agent->vehicle->ownDriver = true;
             physicsManager.RegisterVehicle(agent->vehicle);
             auto const &point = road[*row];
             glm::vec3 right{point.right.x, 0, point.right.z};
@@ -436,9 +445,9 @@ namespace OpenNFS {
             glm::vec3 const heading = reverse ? -point.forward : point.forward;
             unsigned at = *row;
             // A pillar or island in that lane: the nearest clear place along the road.
-            if (auto const *simulation = agent->vehicle->GetNFS3Simulation(); simulation && simulation->Roads().size() == road.size() &&
-                !ClearForCar(simulation->Roads(), at, position, heading, 15.f))
-                if (auto const spot = FindRespawn(road, simulation->Roads(), at, 5.f, {}, !reverse)) { position = spot->position; at = spot->row; }
+            if (auto const *rows = agent->vehicle->RoadRows(); rows && rows->size() == road.size() &&
+                !ClearForCar(*rows, at, position, heading, 15.f))
+                if (auto const spot = FindRespawn(road, *rows, at, 5.f, {}, !reverse)) { position = spot->position; at = spot->row; }
             agent->PlaceOnRoad(position, glm::quat{glm::conjugate(glm::toQuat(glm::lookAt(position, position - heading, point.normal)))}, at);
             agent->MakeTraffic(reverse, (55.f + float(random() % 26)) / 3.6f);
             racers.emplace_back(agent);
@@ -456,7 +465,7 @@ namespace OpenNFS {
         }
         auto const grid = BuildStartingGrid(m_currentTrack->Assets().virtualRoad,
                                             static_cast<unsigned>(racers.size()), width, length);
-        bool const duty = Config::get().race.OnPoliceDuty() && racers.size() > 1 && racers.front()->vehicle->GetNFS3Simulation();
+        bool const duty = Config::get().race.OnPoliceDuty() && racers.size() > 1 && racers.front()->vehicle->OriginalPhysics();
         if (duty) {
             _PlaceOnDuty();
             gridView = grid[racers.size() - 1].position;

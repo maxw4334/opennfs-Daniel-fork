@@ -107,6 +107,9 @@ namespace OpenNFS::NFS4 {
         bool active{true}, raceStarted{true};
         bool gravityDisabled{}, reducedGravity{}, skipSceneResponse{}, ceilingBlocked{};
         bool playerVehicle{}, preserveAirborneHandling{};
+        // Not in the original: an AI car with the player's handling, whose frame has to be square. With the AI's quick
+        // one each step's way into the frame and back lifts the car a little, enough to fly off a crest.
+        bool playerHandling{};
         float steepNormalThreshold{kSteepNormalThreshold};
         AerodynamicState aerodynamics{};
         LandingParameters landing{};

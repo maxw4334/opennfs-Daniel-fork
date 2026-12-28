@@ -9,6 +9,13 @@
 
 // How a car that is not racing uses the road: its lane, and how fast it takes the bends.
 namespace OpenNFS {
+    // Where the lanes on one side of a High Stakes row end, in metres from the middle (4 m if it does not say).
+    inline float LaneEdge(LibOpenNFS::NFS4::VRoadBlock const &row, bool left) {
+        float const width = row.unknown1[left ? 0 : 1];
+        auto const count = std::bit_cast<std::int32_t>(row.unknown2[left ? 1 : 2]);
+        return width > 1.f && width < 20.f && count > 0 && count < 7 ? width * float(count) : 4.f;
+    }
+
     // Metres right of the road's middle for a car keeping right; negative against the race. High Stakes stores the
     // lanes of every row, 4 to 6 m wide and one or two each way. NFS III's are not decoded: 3.5 m suits its roads.
     inline float KeepRight(LibOpenNFS::Track const &track, std::size_t row, bool against) {

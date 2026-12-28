@@ -53,7 +53,7 @@ namespace OpenNFS {
     bool CarAgent::Unstick(float least, std::span<glm::vec3 const> others, bool along) {
         auto const &road = m_track->Assets().virtualRoad;
         std::span<NFS3::RoadRow const> rows;
-        if (auto const *simulation = vehicle->GetNFS3Simulation()) rows = simulation->Roads();
+        if (auto const *known = vehicle->RoadRows()) rows = *known;
         auto const spot = FindRespawn(road, rows, m_nearestVroadID, least, others, along);
         if (!spot) return false;
         auto const &point = road[spot->row];

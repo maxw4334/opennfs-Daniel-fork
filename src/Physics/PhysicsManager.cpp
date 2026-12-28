@@ -144,6 +144,8 @@ namespace OpenNFS {
             for (auto const &car : m_activeVehicles)
                 if (car->GetNFS4Simulation()) vehicles.push_back(car->GetNFS4Simulation());
             while (m_nfs4Accumulator >= tick) {
+                for (auto const &car : m_activeVehicles) car->SetRaceClock(int(m_nfs4Context.tick), m_nfs4Context.raceStartTick);
+                if ((m_nfs4Context.tick & 1u) == 0 && m_controlTick) m_controlTick();
                 for (auto const &car : m_activeVehicles)
                     if (car->GetNFS4Simulation()) car->BeginStep();
                 NFS4::SimulationScene const scene{
@@ -177,7 +179,7 @@ namespace OpenNFS {
             m_nfs3Accumulator += std::max(0.0f, dt);
             constexpr float tick = NFS3::kPositionStepSeconds;
             while (m_nfs3Accumulator >= tick) {
-                if ((m_nfs3Tick & 1u) == 0 && m_nfs3ControlTick) m_nfs3ControlTick();
+                if ((m_nfs3Tick & 1u) == 0 && m_controlTick) m_controlTick();
                 for (auto const &car : m_activeVehicles) {
                     if (car->physicsModel == PhysicsModel::NFS3_PC) car->BeginStep();
                     else car->FinishStep(m_pDynamicsWorld.get(), tick);
@@ -303,7 +305,10 @@ namespace OpenNFS {
                 for (auto const &[index, entity] : m_nfs4Props)
                     entity->AnchorProp(true);
             }
-            car->SetNFS4Roads(m_nfs4Roads, m_activeVehicles.empty() && Config::get().race.automaticTransmission);
+            // Our own drivers use the automatic gearbox; the original's shift for themselves.
+            car->SetNFS4Roads(m_nfs4Roads, m_activeVehicles.empty() ? Config::get().race.automaticTransmission : car->ownDriver);
+            if (!m_roadRows) m_roadRows = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromHighStakes(*m_track->Assets().nfs4Collision));
+            car->SetRoadRows(m_roadRows);
             auto &collision = car->GetNFS4Simulation()->state.collision;
             collision.id = static_cast<std::uint32_t>(m_activeVehicles.size() + 1);
             collision.playerIndex = static_cast<std::uint32_t>(m_activeVehicles.size());

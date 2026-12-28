@@ -439,9 +439,9 @@ namespace OpenNFS {
                 float const strength = TyreSound(car);
                 auto const offset = car.carBodyModel.position - activeCamera.position;
                 float const distance = glm::length(offset);
-                if (auto sim = car.GetNFS3Simulation()) {
-                    float const impact = sim->TakeImpact();
-                    if (index == 0 && impact > 1.2f && m_track->Assets().nfsVersion == NFSVersion::NFS_4) {
+                if (car.OriginalPhysics()) {
+                    float const impact = car.TakeImpact();
+                    if (auto const sim = car.GetNFS3Simulation(); sim && index == 0 && impact > 1.2f && m_track->Assets().nfsVersion == NFSVersion::NFS_4) {
                         auto const &hit = sim->Contact();
                         LOG(INFO) << "HS impact " << m_track->Assets().tag << " row=" << hit.row
                                   << " polygon=" << hit.polygon << " edges=" << hit.outsideEdges

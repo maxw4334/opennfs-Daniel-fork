@@ -1,8 +1,10 @@
 #include "NFS4Simulation.h"
 #include "NFS4Recovery.h"
 #include "../Shared/OriginalFloat.h"
-#include <stdexcept>
+#include <algorithm>
 #include <bit>
+#include <cmath>
+#include <stdexcept>
 
 namespace OpenNFS::NFS4 {
     void MirrorSimulation(SimulationState &state, SimulationState const *target) {
@@ -25,6 +27,57 @@ namespace OpenNFS::NFS4 {
         state.raceProgress.totalRowsTravelled = target->raceProgress.totalRowsTravelled;
         contact.block = contact.row / 8;
         state.handling.input.direction.brakeInput = target->handling.input.direction.brakeInput;
+    }
+
+    namespace {
+        Vector3 InverseTransform(Vector3 const &v, Matrix3 const &m) {
+            return {v.x * m[0] + v.y * m[1] + v.z * m[2], v.x * m[3] + v.y * m[4] + v.z * m[5], v.x * m[6] + v.y * m[7] + v.z * m[8]};
+        }
+    }
+    void ApplyDriverHelp(VehicleHandlingState &state, DriverHelp const &help, Matrix3 const &frame, float before, float slope) {
+        constexpr float step = 1.0f / 32.0f;
+        auto velocity = InverseTransform(state.input.velocity, frame);
+        auto spin = InverseTransform(state.input.angularVelocity, frame);
+        float const throttle = state.input.throttle, brake = state.input.brake;
+        auto const startVelocity = velocity, startSpin = spin;
+        unsigned const gear = state.input.gears.gear;
+        float const way = gear == 0 ? -1.f : 1.f;
+        float gained = velocity.z - before;
+        if (throttle > 0 && brake <= 0 && gear != 1 && gained * way > 0) {
+            velocity.z += gained * (help.drivePower - 1.f);
+            gained *= help.drivePower;
+        }
+        if (brake > 0 && gained * before < 0) {
+            float const slowed = before + gained * help.brakePower;
+            velocity.z = slowed * before < 0 ? 0.f : slowed; // to a stop, not backwards
+        }
+        if (help.leastPull > 0 && throttle > 0 && gear != 1 && !state.input.handbrake) {
+            // Full help up to 8 m/s, none from 16.
+            float const fade = std::clamp(2.f - std::abs(before) / 8.f, 0.f, 1.f);
+            float const least = (help.leastPull + std::max(0.f, -slope * way)) * throttle * fade * step;
+            if (gained * way < least) velocity.z = before + least * way;
+        }
+        if (help.yawAssist != 0 && std::abs(velocity.z) > 1) {
+            spin.y += (help.yawAssist - spin.y) * .4f;
+            // The tyres hold the line: sideways slip turns into motion along the nose instead of a slide.
+            float const planar = std::hypot(velocity.x, velocity.z);
+            velocity.x *= .75f;
+            velocity.z = std::copysign(std::sqrt(std::max(0.f, planar * planar - velocity.x * velocity.x)), velocity.z);
+        }
+        if (constexpr float Limp = 12.5f; help.flatTyres && std::abs(velocity.z) > Limp)
+            velocity.z = std::copysign(std::max(Limp, std::abs(velocity.z) - 9.f * step), velocity.z);
+        if (velocity.z > 2.f && velocity.z < help.pursuitSpeed && !state.input.handbrake)
+            velocity.z = std::min(help.pursuitSpeed, velocity.z + help.pursuitGain * step);
+        state.localVelocity = velocity;
+        state.localAngularVelocity = spin;
+        // Only the changes go back: the frame leans with the road but not its nose, so there and back is not the same
+        // velocity, and at speed the difference lifts the car off a road that is merely uneven.
+        auto const add = [&frame](Vector3 &world, Vector3 const &now, Vector3 const &then) {
+            auto const change = Transform({now.x - then.x, now.y - then.y, now.z - then.z}, frame);
+            world = {world.x + change.x, world.y + change.y, world.z + change.z};
+        };
+        add(state.input.velocity, velocity, startVelocity);
+        add(state.input.angularVelocity, spin, startSpin);
     }
 
     namespace {
@@ -184,8 +237,18 @@ namespace OpenNFS::NFS4 {
             }
             state.handling.input.velocity = body.velocity;
             state.handling.input.angularVelocity = body.angularVelocity;
-            if (!callbacks.handling || !callbacks.handling(vehicle,scene,context,state.handling))
+            auto const &help = vehicle.parameters.help;
+            if (help.assistedGrip) p.grip.assistedGrip = p.tires.assistedGrip = true;
+            if (help.flatTyres) p.tires.gripLoss = std::max(p.tires.gripLoss, .4f);
+            if (!callbacks.handling || !callbacks.handling(vehicle,scene,context,state.handling)) {
+                auto const &frame = p.handlingFrame;
+                float const before = InverseTransform(body.velocity, frame).z;
                 StepPlayerHandling(state.handling, parameters);
+                bool const onRoad = !airborne && !p.disableTires && p.grip.roadNormalY >= .5f && context.raceRunning &&
+                                    body.normalInBody.y > .5f; // on its roof a car gets no help
+                // Gravity along the nose: the frame's forward direction rises by its y.
+                if (help.Any() && onRoad) ApplyDriverHelp(state.handling, help, frame, before, -9.8f * frame[7]);
+            }
             state.damage.engine = state.handling.powertrain.engineDamage;
             body.velocity = state.handling.input.velocity;
             body.angularVelocity = state.handling.input.angularVelocity;
@@ -254,7 +317,8 @@ namespace OpenNFS::NFS4 {
         body.normalInBody = RoadNormalInBody(basis, normal);
         body.clearance = RoadClearance(body, scene, state.preparedRoad.contact, state.preparedRoad.frame.point, normal);
         body.planarSpeed = 0;
-        state.road.handlingFrame = HandlingFrame(basis, normal, body.normalInBody.y, vehicle.parameters.road.playerVehicle);
+        state.road.handlingFrame = HandlingFrame(basis, normal, body.normalInBody.y,
+            vehicle.parameters.road.playerVehicle || vehicle.parameters.road.playerHandling);
         state.road.roadHeight = RoadHeight(position, state.preparedRoad.frame.basis, state.preparedRoad.frame.point);
         state.road.wheelContacts = WheelContactPoints(body, state.road.handlingFrame, normal, state.road.roadHeight);
         state.handling.powertrain.rpm = vehicle.parameters.handling.vehicle.powertrain.idleRPM;
@@ -363,6 +427,7 @@ namespace OpenNFS::NFS4 {
                 if (UpdateRolloverRecovery(state.recoveryCountdown,body,recovery)) recover(vehicle);
                 ApplyCollisionDamage(state.damage,body,state.collision.event,
                     {state.collisionStep.cooldown,p.handling.vehicle.powertrain.raceMode,p.scriptedAI,p.rearEngine,p.scriptState});
+                if (p.help.undamaged) state.damage = {};
                 state.handling.powertrain.engineDamage = state.damage.engine;
                 state.collision.event.impact = 0;
                 state.collision.event.otherObject = 0;

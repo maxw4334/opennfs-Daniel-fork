@@ -33,12 +33,12 @@ namespace OpenNFS {
 
         // Original NFS4 decisions and handling run at simulation priorities,
         // independently of rendering frequency and this legacy controller.
-        if (vehicle->physicsModel == PhysicsModel::NFS4_PC)
+        if (vehicle->physicsModel == PhysicsModel::NFS4_PC && !vehicle->ownDriver)
             return;
 
         // Countdown time must not count as a stuck car. Keep policy ownership
         // outside the physics model so the original AI can replace this follower.
-        if (auto const *simulation = vehicle->GetNFS3Simulation(); simulation && !simulation->RaceRunning()) {
+        if (vehicle->OriginalPhysics() && !vehicle->RaceRunning()) {
             // Every driver plans the whole track once. Done on first use, that fell in the middle of a race each
             // time another patrol joined a chase: a 20-30 ms frame.
             if (!m_rehearsed) {
@@ -47,7 +47,7 @@ namespace OpenNFS {
             }
             // The countdown holds the brake and neutral. Build revs before
             // first gear engages, just as a player holding the pedal can.
-            if (simulation->TickCount() >= 448) {
+            if (vehicle->TicksToStart() <= 64) {
                 VehicleControls launch{};
                 launch.throttleAxis = .78f + .035f * float((m_racerID * 3) % 7);
                 vehicle->ApplyControls(launch);
@@ -66,7 +66,7 @@ namespace OpenNFS {
             vehicle->ApplyControls(parked);
             return;
         }
-        if (auto *simulation = vehicle->GetNFS3Simulation(); simulation && (m_police || civilian)) simulation->SetYawAssist(0.f);
+        if (m_police || civilian) vehicle->SetYawAssist(0.f);
         if (m_police && m_giveWay && !m_chase) {
             auto const &body = vehicle->GetVehicleRigidBody()->getWorldTransform();
             auto offset = *m_giveWay - Utils::bulletToGlm(body.getOrigin());
@@ -124,12 +124,12 @@ namespace OpenNFS {
         // behind, 25% once on the car (owner: cops must out-accelerate the player to catch up).
         // Patrols and rivals keep the original power.
         if (m_police)
-            if (auto *simulation = vehicle->GetNFS3Simulation()) {
+            if (vehicle->OriginalPhysics()) {
                 float power = 1.f;
                 if (target) power = glm::distance(vehicle->carBodyModel.position, *target) > 40.f ? 1.f + 1.3f * PoliceStrength : 1.f + .45f * PoliceStrength;
-                simulation->SetDrivePower(power, target ? 1.6f : 1.f);
+                vehicle->SetDrivePower(power, target ? 1.6f : 1.f);
                 m_chasePower = power;
-                if (!target) simulation->SetPursuitSpeed(0, 0);
+                if (!target) vehicle->SetPursuitSpeed(0, 0);
             }
     }
 
@@ -139,10 +139,9 @@ namespace OpenNFS {
         // shake. (Rivals in the race stay on the player's physics.)
         m_police = true;
         m_driver = std::make_unique<TrackFollowingDriver>(1.f);
-        if (auto *simulation = vehicle->GetNFS3Simulation()) {
-            simulation->SetAssistedGrip(true);
-            simulation->SetLeastPull(4.f);
-        }
+        vehicle->SetAssistedGrip(true);
+        vehicle->SetLeastPull(4.f);
+        vehicle->SetUndamaged(true); // ramming is their job
     }
 
     void RacerAgent::MakeTraffic(bool reverse, float cruise) {
@@ -150,7 +149,8 @@ namespace OpenNFS {
         m_patrolReverse = reverse;
         m_cruise = cruise;
         // Loaded lorries could not pull away uphill.
-        if (auto *simulation = vehicle->GetNFS3Simulation()) simulation->SetLeastPull(2.5f);
+        vehicle->SetLeastPull(2.5f);
+        vehicle->SetUndamaged(true);
     }
 
     void RacerAgent::_Patrol() {
@@ -196,7 +196,7 @@ namespace OpenNFS {
         }
         // Round pillars, islands and barriers standing in that lane (Empire City): the nearest clear line to the one
         // being driven. Without this patrols ran into one pillar after another and were put back each time.
-        if (auto const *simulation = vehicle->GetNFS3Simulation(); simulation && (targetRow != m_patrolRow || lookAgain) && simulation->Roads().size() == road.size()) {
+        if (auto const *rows = vehicle->RoadRows(); rows && (targetRow != m_patrolRow || lookAgain) && rows->size() == road.size()) {
             m_patrolRow = targetRow;
             auto const here = Utils::bulletToGlm(vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
             glm::vec3 const beyond = glm::normalize(glm::vec3(target.forward)) * float(step);
@@ -209,8 +209,8 @@ namespace OpenNFS {
                     for (float t = 0; t <= 1.f; t += .1f)
                         if (glm::distance(glm::vec2(car.x, car.z), glm::vec2(here.x, here.z) + glm::vec2(way.x, way.z) * t) < 2.6f ||
                             glm::distance(glm::vec2(car.x, car.z), glm::vec2(spot.x, spot.z) + glm::vec2(beyond.x, beyond.z) * (length * t)) < 2.6f) return false;
-                return distance > 1.f && ClearForCar(simulation->Roads(), std::size_t(row), here, way, distance, half) &&
-                       ClearForCar(simulation->Roads(), std::size_t(targetRow), spot, beyond, length, half);
+                return distance > 1.f && ClearForCar(*rows, std::size_t(row), here, way, distance, half) &&
+                       ClearForCar(*rows, std::size_t(targetRow), spot, beyond, length, half);
             };
             float const now = m_patrolShift;
             // Back to the usual lane when it is open, else a line near both the one being driven and the usual one: going
@@ -250,18 +250,18 @@ namespace OpenNFS {
         float const turning = 2.f * std::abs(lateral) / std::max(glm::dot(delta, delta), 1.f);
         float const cruise = std::min({m_cruise, gapLimit, BendSpeed(road, std::size_t(row), step, grip), std::max(4.f, std::sqrt(grip * 1.3f / std::max(turning, 1e-4f)))});
         // The physics gives lorries so little lock that they could not follow a bend at walking pace.
-        if (auto *simulation = vehicle->GetNFS3Simulation(); simulation && civilian)
-            simulation->SetYawAssist(speed > 1.f && glm::dot(delta, forward) > 0.f ? std::clamp(2.f * lateral / std::max(glm::dot(delta, delta), 1.f) * speed, -.9f, .9f) : 0.f);
+        if (civilian)
+            vehicle->SetYawAssist(speed > 1.f && glm::dot(delta, forward) > 0.f ? std::clamp(2.f * lateral / std::max(glm::dot(delta, delta), 1.f) * speed, -.9f, .9f) : 0.f);
         bool const facingAway = glm::dot(glm::normalize(delta + forward * .001f), forward) < 0.f;
         controls.throttleAxis = facingAway ? .35f : std::clamp((cruise - speed) / 4.f, 0.f, 1.f);
         controls.brakeAxis = speed > 3.f ? std::clamp((speed - cruise) / 6.f, 0.f, 1.f) : 0.f;
         if (facingAway) controls.steeringAngle = lateral >= 0 ? maxSteer : -maxSteer; // turn round onto the patrol lane
-        if (vehicle->Model() == PhysicsModel::NFS3_PC && vehicle->vehicleState.requestedGear == Gear::REVERSE) controls.gear = Gear::GEAR_1;
+        if (vehicle->OriginalPhysics() && vehicle->vehicleState.requestedGear == Gear::REVERSE) controls.gear = Gear::GEAR_1;
         vehicle->ApplyControls(controls);
     }
 
     bool RacerAgent::_PoliceUnstick(float seconds) {
-        if (auto *simulation = vehicle->GetNFS3Simulation()) simulation->SetPursuitSpeed(0, 0); // set again by _Drive
+        vehicle->SetPursuitSpeed(0, 0); // set again by _Drive
         float const PinnedSeconds = m_chase ? .4f : .75f;
         constexpr float BackingSeconds = 1.5f, PinnedKmh = 4.f;
         float const dt = std::clamp(seconds, 0.f, .25f);
@@ -306,9 +306,9 @@ namespace OpenNFS {
             float const maxSteer = vehicle->assetData.physicsData.steeringClamp;
             VehicleControls controls;
             controls.steeringAngle = lateral >= 0.f ? -maxSteer : maxSteer;
-            if (auto *simulation = vehicle->GetNFS3Simulation(); simulation && m_chase && !aligned)
-                simulation->SetYawAssist(lateral >= 0.f ? 1.6f : -1.6f);
-            if (vehicle->Model() == PhysicsModel::NFS3_PC) {
+            if (m_chase && !aligned)
+                vehicle->SetYawAssist(lateral >= 0.f ? 1.6f : -1.6f);
+            if (vehicle->OriginalPhysics()) {
                 controls.gear = Gear::REVERSE;
                 controls.accelerate = true;
                 controls.throttleAxis = .8f;
@@ -368,20 +368,20 @@ namespace OpenNFS {
 
     void RacerAgent::_Drive(bool rehearse) {
         DriverObservation observation;
-        if (auto const *simulation = vehicle->GetNFS3Simulation()) {
+        if (auto const *roads = vehicle->RoadRows()) {
             observation.driverId = m_racerID;
             observation.traffic = traffic;
             if (!m_obstaclesGathered) {
                 m_obstaclesGathered = true;
                 std::set<void const *> seen;
-                for (auto const &row : simulation->Roads()) {
+                for (auto const &row : *roads) {
                     if (!row.obstacles || !seen.insert(row.obstacles.get()).second) continue;
                     // NFS3 physics space mirrors OpenNFS world space on X.
                     for (auto const &object : *row.obstacles)
                         m_obstacles.emplace_back(-object.position.x, object.position.y, object.position.z, object.radius + (object.type == NFS3::TrackObstacle::Pillar ? 1.5f : 0.f)); // bends are cut
                 }
                 // Solid or non-road floor polygons inside the walls (closed-off lanes, islands).
-                auto const &rows = simulation->Roads();
+                auto const &rows = *roads;
                 m_blockedSpans.resize(rows.size());
                 for (std::size_t r = 0; r < rows.size(); ++r) {
                     auto const &row = rows[r];
@@ -390,7 +390,19 @@ namespace OpenNFS {
                     auto paved = [](unsigned surface) {
                         return surface == 1 || surface == 4 || surface == 7 || surface == 10 || surface == 11 || surface == 12;
                     };
-                    bool const hasPaving = std::any_of(row.polygons.begin(), row.polygons.end(),
+                    // High Stakes numbers its surfaces differently (10 is Atlantica's grass) but says where the lanes are.
+                    auto const &stakes = m_track->Assets().nfs4Collision;
+                    float const lanes[2]{stakes ? LaneEdge(stakes->virtualRoad.at(r), true) : 0.f, stakes ? LaneEdge(stakes->virtualRoad.at(r), false) : 0.f};
+                    auto middleOf = [&](auto const &polygon) {
+                        float sum = 0;
+                        for (auto const &v : polygon.vertices) sum += ((v.x - cx) * row.frame[0] + (v.z - cz) * row.frame[2]) * .25f;
+                        return sum;
+                    };
+                    std::array<bool, 16> laneSurface{};
+                    if (stakes)
+                        for (auto const &polygon : row.polygons)
+                            if (float const at = middleOf(polygon); at > -lanes[0] && at < lanes[1]) laneSurface[polygon.flags & 0xf] = true;
+                    bool const hasPaving = stakes || std::any_of(row.polygons.begin(), row.polygons.end(),
                                                        [&](auto const &p) { return paved(p.flags & 0xf) && p.frame[4] >= .7f; });
                     for (auto const &polygon : row.polygons) {
                         unsigned const surface = polygon.flags & 0xf;
@@ -400,7 +412,9 @@ namespace OpenNFS {
                         // Unpaved verges (Aquatica row 409: a grass shoulder with roadside objects) are
                         // avoided where the row has paving; the policy's 1.9 m margin is cut to ~1 m for flat ones.
                         static bool const allowVerges = std::getenv("ONFS_AI_VERGES") != nullptr;
-                        bool const verge = !allowVerges && !solid && hasPaving && !paved(surface);
+                        float const off = stakes ? middleOf(polygon) : 0.f;
+                        bool const roadway = stakes ? laneSurface[surface] || (off > -lanes[0] && off < lanes[1]) : paved(surface);
+                        bool const verge = !allowVerges && !solid && hasPaving && !roadway;
                         if (!solid && !verge) continue;
                         float lo = 1e9f, hi = -1e9f;
                         glm::vec2 loPoint{}, hiPoint{};
@@ -423,7 +437,7 @@ namespace OpenNFS {
                 }
             }
             observation.obstacles = m_obstacles;
-            observation.assistedGrip = simulation->AssistedGrip();
+            observation.assistedGrip = vehicle->AssistedGrip();
             if (m_blockedSpans.size() == m_track->Assets().virtualRoad.size()) observation.blockedSpans = m_blockedSpans;
         }
         observation.state = m_recovery.State();
@@ -440,7 +454,7 @@ namespace OpenNFS {
         observation.forward = Utils::bulletToGlm(vehicle->GetVehicle()->getForwardVector());
         observation.road = m_track->Assets().virtualRoad;
         std::copy_n(vehicle->rangefinderInfo.rangefinders, observation.clearance.size(), observation.clearance.begin());
-        observation.explicitReverseGear = vehicle->Model() == PhysicsModel::NFS3_PC;
+        observation.explicitReverseGear = vehicle->OriginalPhysics();
         observation.currentGear = vehicle->vehicleState.requestedGear;
         if (m_chase) {
             observation.chaseTarget = m_chase;
@@ -462,13 +476,13 @@ namespace OpenNFS {
             targetVroadPosition = decision.targetPosition;
         }
         if (m_police && m_chase)
-            if (auto *simulation = vehicle->GetNFS3Simulation()) {
-                simulation->SetYawAssist(decision.yawRate);
-                simulation->SetPursuitSpeed(decision.pursuitSpeed, decision.pursuitGain);
+            if (vehicle->OriginalPhysics()) {
+                vehicle->SetYawAssist(decision.yawRate);
+                vehicle->SetPursuitSpeed(decision.pursuitSpeed, decision.pursuitGain);
                 // The extra chase power is for straights: feed it out of the car as it corners, or it runs wide.
                 float const lateral = std::abs(decision.yawRate * observation.speedKmh / 3.6f);
                 float const straight = std::clamp(1.f - lateral / 15.f, 0.f, 1.f);
-                simulation->SetDrivePower(1.f + (m_chasePower - 1.f) * straight, 1.6f);
+                vehicle->SetDrivePower(1.f + (m_chasePower - 1.f) * straight, 1.6f);
             }
         vehicle->ApplyControls(decision.controls);
     }

@@ -319,10 +319,9 @@ namespace OpenNFS {
                     visible|=1u<<i;
                     if (d<range) { nearest=int(i); range=d; }
                 }
-                auto const *sim = m_playerAgent->vehicle->GetNFS3Simulation();
                 m_siren->radio.Update(deltaTime,nearest,range,cars.front().kmh,
                                       m_pursuit->Tickets(),m_pursuit->Arrested(),pursuing,
-                                      sim && sim->PeakImpact()>7.f, false, visible,
+                                      m_playerAgent->vehicle->PeakImpact()>7.f, false, visible,
                                       m_playerAgent->RoadRow());
                 for (std::size_t r = 1; r < first; ++r) {
                     int unit = -1;
@@ -434,7 +433,7 @@ namespace OpenNFS {
         if (m_roadblockChase > 0.f) return;
         // Spikes act through the original physics; without it officers only ask for roadblocks.
         auto const step = m_support.Update(deltaTime, m_chasedSeconds, m_nearestChaser >= 0, radio && !radio->Idle(),
-                                           player.GetNFS3Simulation() != nullptr);
+                                           player.OriginalPhysics());
         bool const wantsStrip = step.kind == PursuitSupport::Kind::SpikeStrip;
         if (step.order == PursuitSupport::Order::Ask) {
             if (radio) radio->AskSupport(wantsStrip, m_nearestChaser);
@@ -541,7 +540,7 @@ namespace OpenNFS {
             m_flat[i].seconds -= deltaTime;
             if (_TicketsOf(i) != m_flat[i].tickets) m_flat[i].seconds = 0.f; // ticketed: on fresh tyres
             if (m_flat[i].seconds <= 0.f)
-                if (auto *simulation = racers[i]->vehicle->GetNFS3Simulation()) simulation->SetFlatTyres(false);
+                racers[i]->vehicle->SetFlatTyres(false);
         }
         if (!m_strip) return;
         std::vector<glm::vec3> now;
@@ -550,10 +549,9 @@ namespace OpenNFS {
             for (std::size_t i = m_duty ? 1 : 0; i < field; ++i) {
                 float const halfWidth = std::max(.6f, racers[i]->vehicle->assetData.metadata.nfs3ModelHalfSize.x);
                 auto const pass = m_strip->Crossed(m_stripBefore[i], now[i], halfWidth);
-                auto *simulation = racers[i]->vehicle->GetNFS3Simulation();
-                if (pass == SpikeStrip::Pass::None || !simulation) continue;
+                if (pass == SpikeStrip::Pass::None) continue;
                 if (pass == SpikeStrip::Pass::Hit) {
-                    simulation->SetFlatTyres(true);
+                    racers[i]->vehicle->SetFlatTyres(true);
                     float const away = glm::distance(now[i], now[0]);
                     if (m_radarSound && away < 150.f) _Chirp(2, std::clamp(1.f - away / 150.f, 0.f, 1.f));
                     m_flat[i] = {Limping, _TicketsOf(i)};
@@ -638,14 +636,14 @@ namespace OpenNFS {
         own.vehicleState.emergencyLights = m_sirenOn;
         int const suspect = m_duty->Suspect();
         // Help to catch up, for the police only: with the siren on and the throttle down, on the way to a suspect.
-        if (auto *simulation = own.GetNFS3Simulation()) {
+        if (own.OriginalPhysics()) {
             float const range = suspect < 0 ? 0.f : glm::distance(m_dutyRacers[std::size_t(suspect)].position, position);
             bool const throttle = std::max(m_inputManager.throttleAxis, m_inputManager.accelerate ? 1.f : 0.f) > .5f || m_playerAgent->autopilot;
             bool const straight = std::abs(m_inputManager.steeringAxis) < .35f && !m_inputManager.left && !m_inputManager.right;
             bool const help = racing && throttle && straight && range > 25.f;
-            simulation->SetDrivePower(m_sirenOn ? 1.3f : 1.f, 1.25f);
-            simulation->SetLeastPull(4.f);
-            simulation->SetPursuitSpeed(help ? std::min(95.f, m_dutyRacers[std::size_t(suspect)].kmh / 3.6f + std::min(18.f, range * .15f)) : 0.f, help ? 4.f : 0.f);
+            own.SetDrivePower(m_sirenOn ? 1.3f : 1.f, 1.25f);
+            own.SetLeastPull(4.f);
+            own.SetPursuitSpeed(help ? std::min(95.f, m_dutyRacers[std::size_t(suspect)].kmh / 3.6f + std::min(18.f, range * .15f)) : 0.f, help ? 4.f : 0.f);
         }
         // Units on a racer, nearest first: one goes for the rear corner, the next gets in front.
         m_policeTargets = orders.target;
@@ -897,12 +895,13 @@ namespace OpenNFS {
         if (!m_paused && &activeCamera == &m_cameras.Driving() &&
             (drivingView == DrivingView::Near || drivingView == DrivingView::Far || m_inputManager.lookBehind) &&
             (m_track->Assets().nfsVersion == NFSVersion::NFS_3 ||
-             m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle->GetNFS3Simulation())) {
+             m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle->OriginalPhysics())) {
             auto const &target = m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle;
             auto const focus = target->carBodyModel.position + glm::vec3(0, .5f, 0);
             auto eye = activeCamera.position;
-            if (auto const *simulation = target->GetNFS3Simulation()) {
-                eye = KeepChaseViewOnRoad(focus, eye, simulation->Roads(), simulation->Contact().row);
+            if (auto const *rows = target->RoadRows()) {
+                auto const row = target->GetNFS3Simulation() ? target->GetNFS3Simulation()->Contact().row : std::size_t(m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->RoadRow());
+                eye = KeepChaseViewOnRoad(focus, eye, *rows, row);
                 activeCamera.position = eye;
                 activeCamera.viewMatrix = glm::lookAt(eye, focus, glm::vec3(0, 1, 0));
             }

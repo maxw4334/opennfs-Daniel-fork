@@ -33,8 +33,8 @@ namespace OpenNFS {
         OpponentSettings opponents;
         bool automaticTransmission{true}, raceWeather{}, raceNight{};
         float aiSkill{.65f}; // opponents: 0 = easy, .65 = normal, 1 = hard
-        bool hotPursuit{};   // police patrol the course (NFS III physics)
-        int traffic{1};      // everyday cars on the road: 0 none, 1 light, 2 heavy (NFS III physics)
+        bool hotPursuit{};   // police patrol the course (either original physics)
+        int traffic{1};      // everyday cars on the road: 0 none, 1 light, 2 heavy (either original physics)
         bool policePlayer{}; // Hot Pursuit from the other side: the player drives a police car
         bool OnPoliceDuty() const { return hotPursuit && policePlayer; }
         bool preferOriginalPhysics{true};
@@ -44,8 +44,6 @@ namespace OpenNFS {
             if (!preferOriginalPhysics) return;
             for (auto model : {PhysicsModel::NFS3_PC, PhysicsModel::NFS4_PC})
                 if (CheckPhysicsCompatibility(model, car, track).supported) physicsModel = model;
-            // Police drive with NFS III physics, and everybody in a race has to share one.
-            if (hotPursuit && physicsModel == PhysicsModel::NFS4_PC) physicsModel = PhysicsModel::NFS3_PC;
         }
     };
     struct UserSettings {

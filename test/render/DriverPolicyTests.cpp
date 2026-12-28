@@ -27,9 +27,9 @@ int main() {
     require(race.physicsModel == PhysicsModel::NFS3_PC);
     race.ResolvePhysics(NFSVersion::NFS_2, NFSVersion::NFS_4);
     require(race.physicsModel == PhysicsModel::BULLET);
-    race.hotPursuit = true; // the police need it
+    race.hotPursuit = true; // police drive with either game's physics
     race.ResolvePhysics(NFSVersion::NFS_4, NFSVersion::NFS_4);
-    require(race.physicsModel == PhysicsModel::NFS3_PC);
+    require(race.physicsModel == PhysicsModel::NFS4_PC);
     race.hotPursuit = false;
     race.ResolvePhysics(NFSVersion::NFS_3, NFSVersion::NFS_3);
     require(race.physicsModel == PhysicsModel::NFS3_PC);

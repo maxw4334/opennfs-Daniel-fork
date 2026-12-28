@@ -61,7 +61,7 @@ namespace OpenNFS::Tools {
         physics.RegisterVehicle(racer->vehicle);
         racer->ResetToIndexInTrackblock(0, 1, 0);
         unsigned resets = 0, furthestBlock = 0;
-        physics.SetNFS3ControlTick([&] {
+        physics.SetControlTick([&] {
             auto const before = racer->State();
             racer->Simulate();
             resets += before != RacerState::RESETTING && racer->State() == RacerState::RESETTING;
@@ -109,7 +109,7 @@ namespace OpenNFS::Tools {
                 }
             }
         }
-        physics.SetNFS3ControlTick({});
+        physics.SetControlTick({});
         std::cout << "AI opening-minute run: furthest block " << furthestBlock << ", resets " << resets << '\n';
         std::cout << "AI pace: " << seconds << " s, rows " << progress << " of " << rowsPerLap << " per lap ("
                   << float(progress) / rowsPerLap << " laps), average " << progress * 6.f / seconds * 3.6f << " km/h, peak " << peak
@@ -157,7 +157,7 @@ namespace OpenNFS::Tools {
             e.cop->MakePolice(true);
         }
         int tick = 0;
-        physics.SetNFS3ControlTick([&] {
+        physics.SetControlTick([&] {
             for (auto &e : all) e.cop->Simulate();
         });
         std::vector<uint32_t> blocks;
@@ -204,7 +204,7 @@ namespace OpenNFS::Tools {
             }
             physics.StepSimulation(1.f / 64, blocks);
         }
-        physics.SetNFS3ControlTick({});
+        physics.SetControlTick({});
         float sum = 0, worst = 0;
         int failed = 0, impacts = 0;
         for (auto const &e : all) {
@@ -257,14 +257,14 @@ namespace OpenNFS::Tools {
             }
             plans.push_back(std::move(*plan));
         }
-        physics.SetNFS3ControlTick([&] { for (auto &e : all) e.cop->Simulate(); });
+        physics.SetControlTick([&] { for (auto &e : all) e.cop->Simulate(); });
         std::vector<uint32_t> blocks;
         for (int tick = 0; tick < 64 * 4; ++tick) {
             blocks.clear();
             for (auto &e : all) blocks.push_back(e.cop->m_nearestTrackblockID);
             physics.StepSimulation(1.f / 64, blocks);
         }
-        physics.SetNFS3ControlTick({});
+        physics.SetControlTick({});
         int bad = 0;
         for (std::size_t b = 0; b < plans.size(); ++b) {
             float moved = 0, upright = 1, apart = 100;
@@ -297,7 +297,7 @@ namespace OpenNFS::Tools {
             physics.RegisterVehicle(all.back()->vehicle);
             all.back()->ResetToVroad(n * k / 8, 0);
         }
-        physics.SetNFS3ControlTick([&] { for (auto &e : all) e->Simulate(); });
+        physics.SetControlTick([&] { for (auto &e : all) e->Simulate(); });
         std::vector<uint32_t> blocks;
         constexpr int Burst = 512 + 64 * 12, Fixed = Burst + 64 * 11;
         for (int tick = 0; tick < Fixed + 64 * 10; ++tick) {
@@ -313,7 +313,7 @@ namespace OpenNFS::Tools {
             }
             physics.StepSimulation(1.f / 64, blocks);
         }
-        physics.SetNFS3ControlTick({});
+        physics.SetControlTick({});
     }
 
     // Can a cop catch someone driving well in a fast car? Sixteen cops each chase a point driven round the lap at
@@ -354,7 +354,7 @@ namespace OpenNFS::Tools {
             e.cop->ResetToVroad(row, 0);
             e.cop->MakePolice(false);
         }
-        physics.SetNFS3ControlTick([&] { for (auto &e : all) e.cop->Simulate(); });
+        physics.SetControlTick([&] { for (auto &e : all) e.cop->Simulate(); });
         std::vector<uint32_t> blocks;
         for (int tick = 0; tick < Total; ++tick) {
             blocks.clear();
@@ -381,7 +381,7 @@ namespace OpenNFS::Tools {
             }
             physics.StepSimulation(1.f / 64, blocks);
         }
-        physics.SetNFS3ControlTick({});
+        physics.SetControlTick({});
         int caught = 0, impacts = 0, close = 0;
         float seconds = 0;
         for (auto const &e : all) {
@@ -419,7 +419,7 @@ namespace OpenNFS::Tools {
             e.cop->ResetToVroad(row, 0);
             e.cop->MakePolice(false);
         }
-        physics.SetNFS3ControlTick([&] { for (auto &e : all) { e.rival->Simulate(); e.cop->Simulate(); } });
+        physics.SetControlTick([&] { for (auto &e : all) { e.rival->Simulate(); e.cop->Simulate(); } });
         std::vector<uint32_t> blocks;
         static char const *trace = std::getenv("ONFS_PIT_TRACE");
         for (int tick = 0; tick < Total; ++tick) {
@@ -455,7 +455,7 @@ namespace OpenNFS::Tools {
             }
             physics.StepSimulation(1.f / 64, blocks);
         }
-        physics.SetNFS3ControlTick({});
+        physics.SetControlTick({});
         int spins = 0, done = 0, cops = 0, contacts = 0;
         for (auto const &e : all) {
             std::printf("rival spun %d times (first %.1f s), contacts %d, cop spun %d\n", e.spins, e.first / 64.f, e.contact, e.copSideways);
@@ -475,7 +475,7 @@ namespace OpenNFS::Tools {
         physics.RegisterVehicle(car);
         agent.ResetToVroad(0, 0);
         auto &simulation = *car->GetNFS3Simulation();
-        physics.SetNFS3ControlTick([&] {
+        physics.SetControlTick([&] {
             agent.Simulate();
             simulation.SetPursuitSpeed(62.f, 4.f);
         });
@@ -521,7 +521,7 @@ namespace OpenNFS::Tools {
         VehicleControls go;
         go.throttleAxis = 1.f;
         go.accelerate = true;
-        physics.SetNFS3ControlTick([&] { car->ApplyControls(go); });
+        physics.SetControlTick([&] { car->ApplyControls(go); });
         auto run = [&](int ticks) {
             for (int t = 0; t < ticks; ++t) physics.StepSimulation(1.f / 64, {agent.m_nearestTrackblockID});
         };
@@ -553,7 +553,7 @@ namespace OpenNFS::Tools {
                 }
             }
         }
-        physics.SetNFS3ControlTick({});
+        physics.SetControlTick({});
         std::printf("Resets: %d of %zu rows blocked in the middle; %d tried: stuck %d -> %d, not clear %d, moved %.0f to %.0f m\n",
                     blocked, road.size(), tried, stuck[0], stuck[1], unclear, shortest, longest);
     }
@@ -568,7 +568,7 @@ namespace OpenNFS::Tools {
         RacerAgent agent(RacerData{"Player", carName}, CarLoader::LoadCar(NFSVersion::NFS_3, carName), track, 0);
         auto const car = agent.vehicle;
         physics.RegisterVehicle(car);
-        physics.SetNFS3ControlTick([&] { car->ApplyControls(VehicleControls{}); });
+        physics.SetControlTick([&] { car->ApplyControls(VehicleControls{}); });
         auto run = [&](int ticks) {
             for (int t = 0; t < ticks; ++t) physics.StepSimulation(1.f / 64, {agent.m_nearestTrackblockID});
         };
@@ -615,7 +615,7 @@ namespace OpenNFS::Tools {
                 }
             std::printf("\npillar row %u %s: %d of %d got inside, closest %.1f m from its middle, lost %d\n", row, side == 0 ? "middle" : side < 0 ? "left" : "right", inside, tries, closest, lost);
         }
-        physics.SetNFS3ControlTick({});
+        physics.SetControlTick({});
     }
 
     // High Stakes shortcuts: every stretch of ground outside the main road's limits, driven from one end to the other.
@@ -626,7 +626,7 @@ namespace OpenNFS::Tools {
         RacerAgent agent(RacerData{"Player", carName}, CarLoader::LoadCar(NFSVersion::NFS_4, carName), track, 0);
         auto const car = agent.vehicle;
         physics.RegisterVehicle(car);
-        physics.SetNFS3ControlTick([&] { car->ApplyControls(VehicleControls{}); });
+        physics.SetControlTick([&] { car->ApplyControls(VehicleControls{}); });
         auto run = [&](int ticks) { for (int t = 0; t < ticks; ++t) physics.StepSimulation(1.f / 64, {agent.m_nearestTrackblockID}); };
         agent.ResetToVroad(0, 0);
         run(520);
@@ -733,7 +733,7 @@ namespace OpenNFS::Tools {
             }
         }
         std::printf("\nshortcuts driven %d ways, %d through\n", driven, through);
-        physics.SetNFS3ControlTick({});
+        physics.SetControlTick({});
     }
 
     // Standing starts at full throttle, uphill and down, both ways round the track: does the car pull away?
@@ -749,7 +749,7 @@ namespace OpenNFS::Tools {
         VehicleControls go;
         go.throttleAxis = 1.f;
         go.accelerate = true;
-        physics.SetNFS3ControlTick([&] { car->ApplyControls(go); });
+        physics.SetControlTick([&] { car->ApplyControls(go); });
         auto run = [&](int ticks) {
             for (int t = 0; t < ticks; ++t) physics.StepSimulation(1.f / 64, {agent.m_nearestTrackblockID});
         };
@@ -784,7 +784,7 @@ namespace OpenNFS::Tools {
                     std::printf("no start: row %u %s, grade %.0f%%, moved %.1f m\n", r, way ? "back" : "on", grade * 100, moved);
                 }
             }
-        physics.SetNFS3ControlTick({});
+        physics.SetControlTick({});
         std::printf("Climbs: %s, %d starts (%d uphill over 6%%): %d stuck, %d of them uphill\n", carName, tried, steep, stuck, steepStuck);
     }
 

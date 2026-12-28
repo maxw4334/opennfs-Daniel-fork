@@ -119,6 +119,12 @@ namespace OpenNFS {
             if (m_automaticTransmission)
                 vehicleState.requestedGear = static_cast<Gear>(state.handling.input.direction.requestedGear);
             auto const &body = state.collision.body;
+            // A knock changes the speed faster than tyres and brakes do (under 1 m/s in this time).
+            if (glm::vec2 const moving{body.velocity.x, body.velocity.z}; true) {
+                float const change = glm::distance(moving, m_nfs4Moving);
+                if (RaceRunning() && change > 1.f) m_nfs4Impact = std::max(m_nfs4Impact, change);
+                m_nfs4Moving = moving;
+            }
             btMatrix3x3 worldBasis;
             for (int column = 0; column < 3; ++column)
                 for (int row = 0; row < 3; ++row)
@@ -256,13 +262,11 @@ namespace OpenNFS {
                 std::max(-assetData.physicsData.steeringClamp, std::min(finalSteering, assetData.physicsData.steeringClamp));
         } break;
         case PhysicsModel::NFS3_PC:
+        case PhysicsModel::NFS4_PC:
             // Legacy path following requests a Bullet wheel angle (positive
             // left). Translate at the vehicle boundary into original controls.
             vehicleState.steeringInput = std::clamp(-targetAngle / std::max(assetData.physicsData.steeringClamp, .01f), -1.f, 1.f);
             vehicleState.steerLeft = vehicleState.steerRight = false;
-            break;
-        case PhysicsModel::NFS4_PC:
-            LOG(WARNING) << "Absolute steering mode unavailable with NFS4 PC Physics Model";
             break;
         }
     }
@@ -370,8 +374,20 @@ namespace OpenNFS {
             vehicle->output = {};
         }
         if (m_nfs3Simulation) m_nfs3Simulation->Reset({-position.x, position.y, position.z}, OriginalBasis(positionTransform.getBasis()));
-        if (m_nfs4Simulation) NFS4::ResetSimulation(*m_nfs4Simulation, *m_nfs4Roads,
-            {-position.x, position.y, position.z}, OriginalBasis(positionTransform.getBasis()));
+        if (m_nfs4Simulation) {
+            // Being put back on the road costs neither laps nor repairs the car; the row it lands on is no lap crossing.
+            auto const kept = m_nfs4Simulation->state;
+            bool const racing = RaceRunning();
+            NFS4::ResetSimulation(*m_nfs4Simulation, *m_nfs4Roads,
+                {-position.x, position.y, position.z}, OriginalBasis(positionTransform.getBasis()), racing ? kept.preparedRoad.contact.row : 0);
+            if (racing) {
+                auto &state = m_nfs4Simulation->state;
+                state.damage = kept.damage;
+                state.raceProgress = kept.raceProgress;
+                state.recoveryRequests = kept.recoveryRequests;
+                m_nfs4Moving = {};
+            }
+        }
 
         // Update mesh positions to match new chassis transform
         this->UpdateMeshesToTransform(positionTransform);
@@ -932,6 +948,45 @@ namespace OpenNFS {
     void Car::SetPhysicsVehicle(std::unique_ptr<btRaycastVehicle> &&vehicle) {
         m_vehicle = std::move(vehicle);
     }
+    bool Car::RaceRunning() const {
+        return m_nfs3Simulation ? m_nfs3Simulation->RaceRunning() : !m_nfs4Simulation || m_raceTick >= m_raceStart;
+    }
+    int Car::TicksToStart() const {
+        return m_nfs3Simulation ? 512 - int(std::min<std::uint64_t>(m_nfs3Simulation->TickCount(), 512)) : m_nfs4Simulation ? std::max(0, m_raceStart - m_raceTick) : 0;
+    }
+    void Car::SetDrivePower(float scale, float brakes) {
+        if (m_nfs3Simulation) m_nfs3Simulation->SetDrivePower(scale, brakes);
+        if (m_nfs4Simulation) { m_nfs4Simulation->parameters.help.drivePower = scale; m_nfs4Simulation->parameters.help.brakePower = brakes; }
+    }
+    void Car::SetYawAssist(float radiansPerSecond) {
+        if (m_nfs3Simulation) m_nfs3Simulation->SetYawAssist(radiansPerSecond);
+        if (m_nfs4Simulation) m_nfs4Simulation->parameters.help.yawAssist = -radiansPerSecond / SIMD_2_PI;
+    }
+    void Car::SetPursuitSpeed(float metresPerSecond, float gain) {
+        if (m_nfs3Simulation) m_nfs3Simulation->SetPursuitSpeed(metresPerSecond, gain);
+        if (m_nfs4Simulation) { m_nfs4Simulation->parameters.help.pursuitSpeed = metresPerSecond; m_nfs4Simulation->parameters.help.pursuitGain = gain; }
+    }
+    void Car::SetLeastPull(float metresPerSecond2) {
+        if (m_nfs3Simulation) m_nfs3Simulation->SetLeastPull(metresPerSecond2);
+        if (m_nfs4Simulation) m_nfs4Simulation->parameters.help.leastPull = metresPerSecond2;
+    }
+    void Car::SetAssistedGrip(bool assisted) {
+        if (m_nfs3Simulation) m_nfs3Simulation->SetAssistedGrip(assisted);
+        if (m_nfs4Simulation) m_nfs4Simulation->parameters.help.assistedGrip = assisted;
+    }
+    bool Car::AssistedGrip() const {
+        return m_nfs3Simulation ? m_nfs3Simulation->AssistedGrip() : m_nfs4Simulation && m_nfs4Simulation->parameters.help.assistedGrip;
+    }
+    void Car::SetFlatTyres(bool flat) {
+        if (m_nfs3Simulation) m_nfs3Simulation->SetFlatTyres(flat);
+        if (m_nfs4Simulation) m_nfs4Simulation->parameters.help.flatTyres = flat;
+    }
+    void Car::SetUndamaged(bool undamaged) {
+        if (m_nfs4Simulation) m_nfs4Simulation->parameters.help.undamaged = undamaged;
+    }
+    float Car::PeakImpact() const { return m_nfs3Simulation ? m_nfs3Simulation->PeakImpact() : m_nfs4Impact; }
+    float Car::TakeImpact() const { return m_nfs3Simulation ? m_nfs3Simulation->TakeImpact() : std::exchange(m_nfs4Impact, 0.f); }
+
     void Car::SetNFS4Roads(std::shared_ptr<NFS4::RoadScene const> roads, bool automatic) {
         if (assetData.tag != NFSVersion::NFS_4) throw std::invalid_argument("NFS4 physics requires an NFS4 PC car");
         auto const &half = assetData.metadata.nfs4ModelHalfSize;
@@ -968,7 +1023,8 @@ namespace OpenNFS {
         m_automaticTransmission = automatic;
         vehicleState.requestedGear = automatic ? Gear::GEAR_1 : Gear::NEUTRAL;
         m_nfs3Simulation = std::make_unique<NFS3::Simulation>(
-            NFS3::ParametersFromCarp(assetData.physicsData, automatic ? NFS3::Transmission::Automatic : NFS3::Transmission::Manual, body.inverseYawInertia), body, std::move(roads), true);
+            NFS3::ParametersFromCarp(assetData.physicsData, automatic ? NFS3::Transmission::Automatic : NFS3::Transmission::Manual, body.inverseYawInertia), body, roads, true);
+        m_roadRows = std::move(roads);
         auto const &transform = m_carChassis->getWorldTransform();
         auto const &position = transform.getOrigin();
         m_nfs3Simulation->Reset({-position.x(), position.y(), position.z()}, OriginalBasis(transform.getBasis()));

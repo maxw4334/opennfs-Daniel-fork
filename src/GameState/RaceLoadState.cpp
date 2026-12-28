@@ -86,7 +86,7 @@ namespace OpenNFS {
         case 1:
         {
             auto const &race = Config::get().race;
-            bool const duty = race.OnPoliceDuty() && race.physicsModel == PhysicsModel::NFS3_PC;
+            bool const duty = race.OnPoliceDuty() && race.physicsModel != PhysicsModel::BULLET;
             // Someone in an ordinary car gets a pursuit car: the disc's own on PS1, else a PC one.
             auto id = duty ? DutyCar(assets.carTag, assets.car) : assets.car;
             bool const borrow = duty && assets.carTag == NFSVersion::NFS_3_PS1 && !IsPoliceCar(assets.carTag, id);

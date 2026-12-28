@@ -13,7 +13,24 @@ namespace OpenNFS::NFS4 {
         bool handbrake{};
     };
 
+    // Not in the original: what Hot Pursuit needs on top of a car's own handling. The same help, in the same units, as
+    // NFS III physics gives (NFS3::VehicleEnvironment). The defaults leave the handling alone.
+    struct DriverHelp {
+        float drivePower{1}, brakePower{1}; // police
+        float yawAssist{};                  // turns/s about the road normal; police and traffic
+        float pursuitSpeed{}, pursuitGain{}; // m/s and m/s2, police
+        float leastPull{};                  // m/s2 from a standstill, uphill too; police and traffic
+        bool assistedGrip{}, undamaged{};   // police; police and traffic
+        bool flatTyres{};                   // anyone who drove over a spike strip
+        [[nodiscard]] bool Any() const {
+            return drivePower != 1 || brakePower != 1 || yawAssist != 0 || pursuitSpeed > 0 || leastPull > 0 || flatTyres;
+        }
+    };
+    // After one 32 Hz handling step from `before` (local forward speed).
+    void ApplyDriverHelp(VehicleHandlingState &state, DriverHelp const &help, Matrix3 const &frame, float before, float slope);
+
     struct SimulationParameters {
+        DriverHelp help{};
         PlayerHandlingParameters handling{};
         RoadStepParameters road{};
         std::array<float,3> weatherGripLoss{};

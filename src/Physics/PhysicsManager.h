@@ -36,8 +36,8 @@ namespace OpenNFS {
         void SetNFS4RaceCallbacks(NFS4::SimulationCallbacks callbacks) { m_nfs4Callbacks = std::move(callbacks); }
         void SetRaceStartTick(int tick) { m_nfs4Context.raceStartTick = tick; }
         void SetNFS4PostTick(std::function<void(NFS4::SimulationContext const &)> callback) { m_nfs4PostTick=std::move(callback); }
-        // Decisions run at 32 Hz before the 64 Hz integration step.
-        void SetNFS3ControlTick(std::function<void()> callback) { m_nfs3ControlTick = std::move(callback); }
+        // Our own drivers' decisions, at 32 Hz before the 64 Hz integration step of either original simulation.
+        void SetControlTick(std::function<void()> callback) { m_controlTick = std::move(callback); }
         void SetNFS3PostTick(std::function<void()> callback) { m_nfs3PostTick = std::move(callback); }
         [[nodiscard]] std::optional<Entity *> CheckForPicking(double x, double y, glm::mat4 const &viewMatrix,
                                                               glm::mat4 const &projectionMatrix) const;
@@ -53,13 +53,14 @@ namespace OpenNFS {
         double m_nfs3Accumulator{};
         std::uint64_t m_nfs3Tick{};
         std::shared_ptr<NFS4::RoadScene const> m_nfs4Roads;
+        std::shared_ptr<std::vector<NFS3::RoadRow> const> m_roadRows; // the same road as NFS III keeps it, for the drivers
         double m_nfs4Accumulator{};
         NFS4::SimulationContext m_nfs4Context;
         NFS4::OriginalRandom m_nfs4Random;
         NFS4::SimulationCallbacks m_nfs4Callbacks;
         std::function<void(NFS4::SimulationContext const &)> m_nfs4PostTick;
         std::function<void()> m_nfs3PostTick;
-        std::function<void()> m_nfs3ControlTick;
+        std::function<void()> m_controlTick;
         std::vector<std::vector<NFS4::RoadsideObject>> m_nfs4RoadsideObjects;
         NFS4::RoadsideState m_nfs4RoadsideState;
         NFS4::AnimatedScenery m_nfs4Scenery;
