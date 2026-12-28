@@ -3,11 +3,27 @@
 This fork is shared by more than one AI assistant working for the same owner.
 Read this before starting, and update it in the same commit as your work.
 
-## In progress (Claude, 2026-12-28): High Stakes physics in Hot Pursuit, traffic
+## Build 63: High Stakes physics everywhere, announcer, glass (Claude, 2026-12-28)
 
-- Owner asked for High Stakes' own physics in Hot Pursuit and for traffic to stop hitting walls. Claude is changing
-  `RacerManager`, `RacerAgent`, `Car`, `PhysicsManager`, `RaceSession` (pursuit parts) and `Settings::ResolvePhysics`:
-  please leave those until this note goes. Traffic is done: `Agents/RoadManners.h` (real lanes, corner speeds).
+- **Physics.** `ResolvePhysics` no longer forces NFS III in Hot Pursuit: High Stakes cars on High Stakes tracks keep their own.
+  `Car::ownDriver` marks cars steered by our `RacerAgent` under it (police, traffic, pursuit rivals); plain-race rivals keep the
+  original AI. Code that asked for `GetNFS3Simulation()` now uses the model-neutral methods of `Car` (`RoadRows`, `RaceRunning`,
+  `SetYawAssist`, `SetFlatTyres`, `TakeImpact`...). Police on this physics are only High Stakes' own cars.
+- `NFS4::ApplyDriverHelp` is the help NFS III police already had. It adds only its changes to the velocity, and
+  `RoadStepParameters::playerHandling` gives our drivers the square handling frame. With either wrong, cars hop and roll.
+- **Traffic.** `RoadManners.h`: real lanes, corner speeds. High Stakes surface numbers differ from NFS III's (0 is a solid
+  median, 10 grass), so the racing hazards use the lanes to tell road from verge. Known: one car at Hometown rows 520 to 553
+  can still get stuck where the road splits, and is put back.
+- **Announcer.** `Race/Announcer.h` (`lapeng.bnk`, `pgnorm.bnk`: same slots in both games; "top 10 time" is `pgnorm` 1),
+  `Race/TrackRecords.h` (ten best times and the lap record per track, `records.txt` beside the settings). Replays have it too.
+- **Glass.** A window is a polygon with both 0x8 and 0x20 (0x8 alone is also the F50's engine cover). `CarRenderer::RenderGlass`
+  draws them after all cars, farthest first, far side then near side, no depth writes. `AssetTool nfs4-glass OUT CAR...` lists them
+  through the game's loader; all 41 cars have a cabin (`:OC`).
+- **Replay** Quarter, Side, Front and Chase aim lower, so the car stands clear of the controls.
+- Scene probe: `edges` slides a car onto both edges of every row and lists dead stops. The stop at 5:33 of the owner's Atlantica
+  clip is the corner of the white building at row 866 (surface 0 from 6 m right); High Stakes' own physics stops there too.
+- GPT: engine table fallbacks (`ENGINE.CTB`/`LTB`) and naming the car in police calls are yours, as the owner asked. In Hot Pursuit
+  the engine sound is now fed by High Stakes' own drivetrain, which may change what you hear.
 
 ## Build 62: High Stakes shortcuts (Claude, 2026-12-28)
 
@@ -17,8 +33,6 @@ Read this before starting, and update it in the same commit as your work.
 - Where two stretches of the lap meet over open ground, `QueryRoad` did not know the far one. `RoadRow::beside` lists them.
 - Check with the scene probe: `hs-roads` drives every joint of the road (0 stopped, 0 pushed back on all 19 tracks) and
   `shortcuts` drives a car through each stretch both ways. `test/ShortcutRoadTest.cpp`.
-- Still open from the owner's list, Claude is on these next: engine and tyre sounds on High Stakes, "final lap" and top ten
-  lines (`lapeng.bnk` 5 and 6 are "final lap"), interiors through the windows, police calls naming the car, replay angles.
 
 ## Build 61: High Stakes from single folders (Claude, 2026-12-27)
 

@@ -84,7 +84,8 @@ namespace OpenNFS::Tools {
             }
             double const expectedDuration = (track->Assets().finishCameraAnimation.size() - 1) *
                                             OpenNFS::NFS3::CanFrameTicks(track->Assets().finishCameraAnimationTicksPerFrame) / 64.;
-            if (std::abs(endingSeconds - expectedDuration) > 1. / 64)
+            // Up to nine seconds more while the announcer finishes.
+            if (endingSeconds < expectedDuration - 1. / 64 || endingSeconds > std::max(expectedDuration, 9.) + 1. / 64)
                 throw std::runtime_error("Ending CAN did not play for its authored duration");
             results = session.Results();
             if (!results || results->racers.size() != 4 || results->racers.front().lapTicks.size() != 2)
