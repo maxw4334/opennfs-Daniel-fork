@@ -37,6 +37,7 @@ namespace OpenNFS {
     MainMenuState::MainMenuState(GameContext &context) : m_context(context), m_inputManager(context.window) {}
 
     void MainMenuState::OnEnter() {
+        RacePhysics().clear();
         glfwSetWindowUserPointer(m_context.window.get(), &m_inputManager);
         m_nextState = GameState::MainMenu;
         m_pendingPage.clear();
@@ -127,6 +128,7 @@ namespace OpenNFS {
             {"onRearView", [this] { Config::get().display.rearViewMirror = m_uiManager->GetSelection("rearView") == 0; }},
             {"onMinimap", [this] { Config::get().display.legacyMinimap = m_uiManager->GetSelection("minimap") == 1; }},
             {"onHudInstruments", [this] { Config::get().display.analogHud = m_uiManager->GetSelection("hudInstruments") == 1; }},
+            {"onPoliceRadio", [this] { Config::get().audio.englishPolice = m_uiManager->GetSelection("policeRadio") == 1; }},
             {"onHudUnits", [this] { Config::get().display.metricHud = m_uiManager->GetSelection("hudUnits") == 0; }},
             {"onMusicSong", [this] { m_musicSelection = m_uiManager->GetSelection("musicSong"); RefreshSummary(); }},
             {"onMusicEligible", [this] {
@@ -252,6 +254,7 @@ namespace OpenNFS {
         m_uiManager->SetOptions("minimap", {"Map: NFS3", "Map: Legacy"}, Config::get().display.legacyMinimap ? 1 : 0);
         m_uiManager->SetOptions("debugTools", {"Debug tools: Off", "Debug tools: On"}, Config::get().display.debugOverlay ? 1 : 0);
         m_uiManager->SetOptions("rearView", {"Mirror: On", "Mirror: Off"}, Config::get().display.rearViewMirror ? 0 : 1);
+        m_uiManager->SetOptions("policeRadio", {"Police radio: Local", "Police radio: English"}, Config::get().audio.englishPolice ? 1 : 0);
         m_uiManager->SetOptions("hudUnits", {"Speed: km/h", "Speed: mph"}, Config::get().display.metricHud ? 0 : 1);
         if (m_context.menuMusic) {
             auto const &songs = m_context.menuMusic->Songs();
@@ -293,10 +296,7 @@ namespace OpenNFS {
             m_uiManager->SetEnabled("difficulty", config.race.physicsModel == PhysicsModel::NFS3_PC || (config.race.hotPursuit && config.race.physicsModel == PhysicsModel::NFS4_PC));
         }
         m_uiManager->SetEnabled("transmission", true);
-        m_uiManager->SetText("physicsNotice", config.race.physicsModel == PhysicsModel::NFS3_PC ? "NFS3 physics for player and opponents." :
-            config.race.physicsModel == PhysicsModel::NFS4_PC ? "High Stakes physics for player and opponents." :
-            nfs3Pair || nfs4Pair ? "Bullet physics for player and opponents." :
-            std::string("Using Bullet: ") + CheckPhysicsCompatibility(PhysicsModel::NFS3_PC, selection.carTag, selection.trackTag).reason);
+        m_uiManager->SetText("physicsNotice", "Physics in use: " + PhysicsInUse(config.race.physicsModel, selection.carTag, selection.trackTag));
         if (m_uiManager->GetElementWithID("opponentCars")) {
             if (m_opponentCatalogVersion != selection.carTag) {
                 m_opponentCatalog = LoadOpponentCatalog(selection.carTag);

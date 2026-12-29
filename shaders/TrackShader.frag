@@ -157,8 +157,8 @@ void main(){
         }
         // Retain authored shading as fill. Sun shadows affect only the sun,
         // never street lamps or headlights, and dry scenery stays mostly matte.
-        float bakedFill = length(lightColour[0].rgb) > .001 ? .72 : 1.0;
-        vec3 lighting = nfsColor.rgb * (bakedFill + totalDiffuse) + totalSpecular
+        float bakedFill = length(lightColour[0].rgb) > .001 ? .85 : 1.0;
+        vec3 lighting = nfsColor.rgb * (bakedFill + .85 * totalDiffuse) + totalSpecular
                       + HeadlightContribution(fragPosWorldSpace, vec3(0.0)) * texColour.rgb;
         color = vec4(lighting, 1.0);
     }

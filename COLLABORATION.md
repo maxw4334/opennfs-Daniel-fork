@@ -2,6 +2,21 @@
 
 This fork is shared by more than one AI assistant working for the same owner.
 Read this before starting, and update it in the same commit as your work.
+## Build 69: Route Adonf (Claude, 2026-12-29)
+
+- **Police radio.** `Audio/NFS4/DiscSpeech.h` reads the PlayStation disc's `zzzzz{eng,fre,ger}.viv` (groups of recordings by key,
+  same keys in every language) and `PoliceRadio::DiscRadio` puts them on the usual slots, all or nothing, so replays still work.
+  French on france/ztr03, German on germany/ztr06, English on coastal, park and snowy; `LocalRadio` decides. British tracks are
+  untouched: Celtic Ruins and Durham Road keep GPT's path. Setting "Police radio: Local / English" (`englishPolice`). The US game itself speaks English everywhere.
+- **Places** for those five tracks come from the table in the PlayStation `nfs4.exe` (0x80112df8); PS1 and PC rows are the same.
+- **Missing scenery on the PS1 tracks.** Group 0x24 of a `.GRP` holds cliffs and hills that belong to no block. Now placed.
+- **Signs.** `PartSignsFromBacks` (LibOpenNFS): the back of a road sign lies exactly on its face; parted by 1.5 cm.
+- **Physics in use** is shown in the menu, on the full F3 overlay and in the log, with the reason for a fallback (`PhysicsInUse`).
+  PC and PS1 High Stakes cars and tracks can be mixed on High Stakes physics.
+- Spike strips are yellow and black with a cone at either end; dust no longer sinks into the road; dark cars and shade are lighter by day.
+- Checked and right as they are: the hot air balloon (both versions), the lake behind the wall at row 670 of france.
+- Not done: police cars that are knocked into the air after hitting traffic; the arrested car standing in the police car's flank.
+
 ## After build 65 (GPT) — regional speech isolation
 
 - British dispatch and officers now load without preloading American clips. Ticket and arrest speech follows the loaded radio family. Missing British window clips stay silent. If the British core fails, the whole set still falls back together. Check "High Stakes police speech" in the race log.

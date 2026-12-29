@@ -25,6 +25,7 @@ namespace OpenNFS {
         float turbulencePhase{}, turbulenceTurns{}, turbulenceSpeed{}, turbulenceGrowth{};
         glm::vec4 colour{};
         unsigned type{}, remaining{}, lifetime{};
+        float ground{}; // height of the road where it was thrown up
     };
 
     // Fixed 64 Hz motion / 32 Hz effect updates, independent of rendering and

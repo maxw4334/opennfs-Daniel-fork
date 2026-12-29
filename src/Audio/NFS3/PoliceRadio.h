@@ -5,6 +5,7 @@
 #include "../NFS4/CarSpeech.h"
 #include "../NFS4/RegionalSpeech.h"
 #include "../NFS4/AirSupport.h"
+#include "../NFS4/DiscSpeech.h"
 #include "PoliceLocations.h"
 #include "../../Race/PcTrackId.h"
 #include <cstdint>
@@ -12,6 +13,9 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <algorithm>
+#include <memory>
+#include <vector>
 #include <string_view>
 
 namespace OpenNFS::NFS3 {
@@ -54,6 +58,15 @@ namespace OpenNFS::NFS3 {
         bool alternateEmpire{}; // shares only some of its road with the released track
         NearestPlace Place(unsigned row) const {
             if (british) return BritishPlace(britishBank,row);
+            if (disc) {
+                NearestPlace best;
+                for (auto const &p : discPlaces) {
+                    if (row>=p.start && row<=p.end) return {&p,0,true};
+                    unsigned const rows=row<p.start ? p.start-row : row-p.end;
+                    if (rows<=DiscNear && (!best || rows<best.rows)) best={&p,rows,false};
+                }
+                return best;
+            }
             if (!alternateEmpire) return LocatePlace(trackIndex,row);
             int const released=ReleasedEmpireRow(row);
             if (released<0) return {};
@@ -124,6 +137,106 @@ namespace OpenNFS::NFS3 {
             } catch (std::exception const &) {}
         }
         bool british{};
+        // The PlayStation disc's own police, in the language of the place, put on the same slots so replays stay valid.
+        static constexpr unsigned DiscNear=40; // rows within which a place is still "near"
+        std::unique_ptr<NFS4::DiscSpeech> disc;
+        std::string discTrouble;
+        std::vector<PoliceLocation> discPlaces;
+        void DiscDescription(unsigned base, std::string const &paint) {
+            unsigned const colour=NFS4::DiscColour(paint);
+            for (unsigned i=0;i<128;++i) clips[base+i].reset();
+            clips[base]=disc->Say("cars\\sport",{1,0,colour});
+            for (unsigned v=0;v<3;++v) {
+                auto const car=disc->Say("ccars\\sport",{v,1,0,colour});
+                clips[base+16*(1+v)]=NFS4::DiscSpeech::Join(disc->Say("cpursuit",{v,4}),car);   // I'm in pursuit of a red sports car
+                clips[base+16*(1+v)+1]=NFS4::DiscSpeech::Join(disc->Say("crepspdr",{v,4,1}),car); // I have a red sports car
+                clips[base+16*(1+v)+2]=disc->Say("ccars\\sport",{v,0,0,5});                      // the sports car (is in custody)
+            }
+        }
+        bool DiscRadio(std::filesystem::path const &file, std::string_view place) {
+            try {
+                disc=std::make_unique<NFS4::DiscSpeech>(file);
+                std::vector<std::pair<unsigned,std::optional<PcmSample>>> lines;
+                auto add=[&](unsigned slot, std::string const &group, std::initializer_list<unsigned> key, unsigned turn=0) {
+                    lines.emplace_back(slot,disc->Say(group,key,turn));
+                };
+                constexpr char const *Units[]{"20","21","31","37","43","45","46","52"};
+                add(Dispatch+16,"id\\hq",{0,4,0});                                     // headquarters
+                if (!lines.back().second) lines.back().second=disc->Say("id\\hq",{7,5,1}); // this is HQ (English)
+                for (unsigned i=0;i<8;++i) {
+                    std::string const unit=Units[i];
+                    add(Dispatch+20+i,"id\\"+unit,{6,5,1}); // to unit 20
+                    for (unsigned v=0;v<3;++v) add(Officer+128*v+16+i,"cid\\"+unit,{v,4,4,1}); // this is unit 20
+                }
+                add(Dispatch+32,"confirm",{1,0});
+                add(Dispatch+33,"confirm",{1,6});
+                add(Dispatch+60,"confirm",{1,4});
+                for (unsigned i=0;i<3;++i) add(Dispatch+48+i,"bkuprout",{2},i);
+                add(Dispatch+51,"bkuprout",{2},0);
+                for (unsigned i=0;i<2;++i) {
+                    unsigned const strip=0, block=1; // "you have permission for a spike belt" / "for a roadblock"
+                    if (i) { add(Dispatch+53,"rdbkapv",{0,strip}); add(Dispatch+59,"rdbkapv",{0,block}); }
+                    else { add(Dispatch+52,"rdbkapv",{4,strip},1); add(Dispatch+58,"rdbkapv",{4,block},3); }
+                }
+                for (unsigned v=0;v<3;++v) {
+                    unsigned const o=Officer+128*v;
+                    add(o+26,"ccrashp",{v,2});
+                    add(o+27,"ccrashp",{v,2},1);
+                    add(o+32,"cpursls2",{v,2});
+                    add(o+33,"cpurslst",{v,2,2});
+                    add(o+34,"cpurslst",{v,5,2});
+                    add(o+35,"cpursbrk",{v,0});
+                    add(o+36,"cpurscnt",{v,2});
+                    add(o+37,"ccomment",{v,4},0);
+                    add(o+38,"ccomment",{v,4},6);
+                    add(o+39,"cpursuit",{v,5});
+                    for (unsigned i=0;i<4;++i) add(o+40+i,"cbkreqst",{v,4,2},i+1);
+                    for (unsigned i=0;i<4;++i) add(o+44+i,"carrestd",{v,2},i);
+                    add(o+46,"carrestd",{v,3});
+                    add(o+49,"cspbtfld",{v,2});
+                    add(o+50,"crdbkfld",{v,2},2);
+                    for (unsigned i=0;i<2;++i) {
+                        add(o+51+i,"crdbkreq",{v,3},i+1);
+                        add(o+53+i,"crdbkplc",{v},i+1);
+                        add(o+55+i,"cspbtreq",{v,3},i);
+                    }
+                    add(o+58,"cspbtplc",{v,0,2});
+                    add(o+59,"cspbtplc",{v,1,2});
+                    for (unsigned i=0;i<4;++i) add(o+60+i,"crepspdr",{v,5,2}); // driving at dangerous speeds
+                }
+                for (unsigned i=0;i<10;++i) add(i,"cbullhrn",{0},i<8 ? i : i+2);
+                for (unsigned i=0;i<3;++i) {
+                    add(16+i,"carrest",{0,2,1},i==2 ? 3 : i);
+                    add(32+i,"carrest",{0,2,0},i ? 4*i : 2);
+                }
+                add(19,"carrest",{0,2,1},5); // your final warning
+                for (auto const &line : lines)
+                    if (!line.second) throw std::runtime_error("Police speech line "+std::to_string(line.first)+" missing in "+file.string());
+                discPlaces.clear();
+                std::vector<std::string_view> names;
+                for (auto const &p : NFS4::DiscPlaces) {
+                    if (place!=p.track) continue;
+                    auto at=std::find(names.begin(),names.end(),p.name);
+                    unsigned const id=64+unsigned(at-names.begin());
+                    if (at==names.end()) {
+                        names.push_back(p.name);
+                        add(Dispatch+id,"location\\"+std::string(p.name),{2});
+                        add(Dispatch+id+32,"location\\"+std::string(p.name),{3});
+                        for (unsigned v=0;v<3;++v) {
+                            add(Officer+128*v+id,"clocaton\\"+std::string(p.name),{v,2});
+                            add(Officer+128*v+id+32,"clocaton\\"+std::string(p.name),{v,3});
+                        }
+                    }
+                    discPlaces.push_back({p.start,p.end,PoliceLocation::Spot,static_cast<unsigned char>(id)});
+                }
+                for (auto &[slot,sample] : lines) clips[slot]=std::move(sample);
+                return true;
+            } catch (std::exception const &error) {
+                discTrouble=error.what();
+                disc.reset();
+                return false;
+            }
+        }
         unsigned britishBank{};
         void BritishPlaces(std::filesystem::path const &dir, std::string prefix, unsigned base) {
             // Never substitute a legacy track's landmarks for a missing British bank.
@@ -202,6 +315,7 @@ namespace OpenNFS::NFS3 {
         }
         void VehicleSpeech(unsigned base, std::filesystem::path const &root, std::string const &car,
                            std::string const &paint, std::filesystem::path const &extracted) {
+            if (disc) { DiscDescription(base,paint); return; }
             auto accept = [&](auto const &file) {
                 Read(file, base);
                 if (clips[base] && clips[base+16]) return true;
@@ -245,7 +359,8 @@ namespace OpenNFS::NFS3 {
         std::optional<PcmSample> wail, yelp;
         void Load(std::filesystem::path const &root, std::string const &track,
                   std::string const &car={}, std::string const &paint="nc", std::string_view name={},
-                  std::filesystem::path const &extracted={}, std::filesystem::path const &speech={}) {
+                  std::filesystem::path const &extracted={}, std::filesystem::path const &speech={},
+                  std::filesystem::path const &local={}) { // the disc's police speech for this place, if it is to be used
             for (auto file : {"siren.bnk","siren3d.bnk"}) {
                 try {
                     LibOpenNFS::Shared::EaSoundBank bank(root/"sfx"/file);
@@ -264,6 +379,11 @@ namespace OpenNFS::NFS3 {
             // Slot 63 says 180 mph in the Hometown family and 160 elsewhere.
             highestMph = family=="0" ? 180.f : 160.f;
             british=false;
+            disc.reset();
+            if (!local.empty() && DiscRadio(local,name)) {
+                VehicleSpeech(Description,root,car,paint,extracted);
+                return;
+            }
             if (!speech.empty() && NFS4::BritishPolice(std::string(name))) {
                 for (auto folder : NFS4::BritishFolders)
                     if (BritishRadio(speech/folder)) {
@@ -290,6 +410,7 @@ namespace OpenNFS::NFS3 {
         // Keep the replay IDs stable. High Stakes stores warnings at 32..39,
         // the last warning at 40 and arrests at 48..54, separately from PA lines.
         bool LoadWindowSpeech(std::filesystem::path const &file) {
+            if (disc) return true; // came with the rest
             try {
                 LibOpenNFS::Shared::EaSoundBank bank(file);
                 constexpr unsigned from[]{32, 33, 36, 40, 48, 49, 50};
@@ -314,7 +435,9 @@ namespace OpenNFS::NFS3 {
             Say({Pilot,Pilot+slot,place ? AirPlace+place.place->id : None},false,false,0,airGeneration.load());
         }
         bool UsesBritishRadio() const { return british; }
-        bool Ready() const { return wail && (british ? bool(clips[Dispatch+16]) : clips[0] && clips[Dispatch+36]) && clips[Officer+16]; }
+        bool UsesDiscRadio() const { return bool(disc); }
+        std::string const &DiscTrouble() const { return discTrouble; } // why it could not be used
+        bool Ready() const { return wail && (disc ? true : british ? bool(clips[Dispatch+16]) : clips[0] && clips[Dispatch+36]) && clips[Officer+16]; }
 
         bool HasDescription() const { return clips[Description] && clips[Description+16]; }
         static constexpr int TrackIndex(std::string_view track) { return PcTrackIndex(track); }

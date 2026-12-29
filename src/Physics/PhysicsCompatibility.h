@@ -2,6 +2,7 @@
 #include "PhysicsModels.h"
 #include <Common/NFSVersion.h>
 #include <filesystem>
+#include <string>
 
 namespace OpenNFS {
     struct PhysicsCompatibility {
@@ -30,7 +31,9 @@ namespace OpenNFS {
         // NFS III physics reads High Stakes cars (the same CARP fields) and High Stakes roads as well, so any car of either
         // game drives on any of their tracks. High Stakes' own physics needs both from High Stakes.
         bool const nfs3 = model == PhysicsModel::NFS3_PC;
-        bool const stakesDisc = !nfs3 && car == NFSVersion::NFS_4_PS1 && track == NFSVersion::NFS_4_PS1 && StakesCarsInstalled();
+        // PlayStation and PC High Stakes cars and tracks may be mixed freely.
+        auto stakes = [](NFSVersion version) { return version == NFSVersion::NFS_4 || version == NFSVersion::NFS_4_PS1; };
+        bool const stakesDisc = !nfs3 && stakes(car) && stakes(track) && (car == track && car == NFSVersion::NFS_4 ? false : StakesCarsInstalled());
         bool const carMatches = car == NFSVersion::NFS_4 || stakesDisc || (nfs3 && (car == NFSVersion::NFS_3 || (car == NFSVersion::NFS_3_PS1 && NFS3HandlingInstalled()) ||
                                                                          (car == NFSVersion::NFS_4_PS1 && StakesHandlingInstalled())));
         if (!carMatches)
@@ -41,5 +44,23 @@ namespace OpenNFS {
         bool const trackMatches = track == NFSVersion::NFS_4 || stakesDisc || (nfs3 && (track == NFSVersion::NFS_3 || track == NFSVersion::NFS_3_PS1 || track == NFSVersion::NFS_4_PS1));
         if (!trackMatches) return {false, "Original physics requires an NFS III or High Stakes track"};
         return {true, ""};
+    }
+    // The physics a race really runs on, in words, and why it is not High Stakes' own where the player might expect that.
+    inline std::string PhysicsInUse(PhysicsModel model, NFSVersion car, NFSVersion track) {
+        if (model == PhysicsModel::NFS4_PC) return "High Stakes";
+        auto stakes = [](NFSVersion version) { return version == NFSVersion::NFS_4 || version == NFSVersion::NFS_4_PS1; };
+        std::string why;
+        if (CheckPhysicsCompatibility(PhysicsModel::NFS4_PC, car, track).supported || CheckPhysicsCompatibility(PhysicsModel::NFS3_PC, car, track).supported) {
+            if (model == PhysicsModel::BULLET) return "Bullet (chosen in the menu)";
+        } else return std::string("Bullet (") + CheckPhysicsCompatibility(PhysicsModel::NFS3_PC, car, track).reason + ")";
+        if (stakes(car) && stakes(track)) why = " (PC High Stakes cars not found)";
+        else if (stakes(car)) why = " (this track is from NFS III)";
+        else if (stakes(track)) why = " (this car is from NFS III)";
+        return "NFS III" + why;
+    }
+    // The same for the race being driven, shown by the performance overlay.
+    inline std::string &RacePhysics() {
+        static std::string text;
+        return text;
     }
 }

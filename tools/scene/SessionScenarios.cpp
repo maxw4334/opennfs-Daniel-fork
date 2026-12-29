@@ -849,7 +849,7 @@ namespace OpenNFS::Tools {
             }
             for (bool classic : {false, true}) {
                 context.classicMenu = classic;
-                context.menuPage = "mainMenu";
+                context.menuPage = std::getenv("ONFS_MENU_PAGE") ? std::getenv("ONFS_MENU_PAGE") : "mainMenu";
                 context.replayList = false;
                 MainMenuState menu(context);
                 menu.OnEnter();

@@ -45,7 +45,7 @@
       "style": "button",
       "text": "Back to play",
       "onClick": "onBack",
-      "tabOrder": 12
+      "tabOrder": 13
     },
     {
       "type": "textfield",
@@ -205,10 +205,26 @@
     {
       "type": "dropdown",
       "style": "dropdown",
+      "id": "policeRadio",
+      "text": "Police radio: Local",
+      "onClick": "onPoliceRadio",
+      "tabOrder": 7,
+      "position": {
+        "x": 48,
+        "y": -840
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
       "id": "hudInstruments",
       "text": "Gauges: Digital",
       "onClick": "onHudInstruments",
-      "tabOrder": 7,
+      "tabOrder": 8,
       "position": {
         "x": 650,
         "y": -730
@@ -224,7 +240,7 @@
       "id": "rearView",
       "text": "Mirror: On",
       "onClick": "onRearView",
-      "tabOrder": 8,
+      "tabOrder": 9,
       "position": {
         "x": 965,
         "y": -730
@@ -240,7 +256,7 @@
       "text": "Music",
       "value": 0.35,
       "onClick": "onMusicVolume",
-      "tabOrder": 9,
+      "tabOrder": 10,
       "layer": 10,
       "width": 240,
       "height": 30,
@@ -264,7 +280,7 @@
       "text": "Sound effects",
       "value": 1,
       "onClick": "onEffectsVolume",
-      "tabOrder": 10,
+      "tabOrder": 11,
       "layer": 10,
       "width": 240,
       "height": 30,
@@ -304,7 +320,7 @@
       "id": "minimap",
       "text": "Map: NFS3",
       "onClick": "onMinimap",
-      "tabOrder": 11,
+      "tabOrder": 12,
       "position": {
         "x": 965,
         "y": -800

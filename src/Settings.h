@@ -12,6 +12,7 @@ namespace OpenNFS {
     struct AudioSettings {
         double musicVolume{.35};
         float effectsVolume{1.f};
+        bool englishPolice{}; // English on the radio everywhere, instead of French in France and German in Germany
         std::vector<std::string> excludedMenuSongs;
     };
     struct DisplaySettings {

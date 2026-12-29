@@ -69,6 +69,7 @@ namespace OpenNFS {
             VehicleParticle p;
             p.type = type; p.remaining = p.lifetime = d.lifetime;
             p.position = wheel.position;
+            p.ground = wheel.position.y;
             p.velocity = glm::vec3(0, variation(d.lift) * strength, 0);
             p.velocity += right * variation(d.sideSpeed) * strength + direction * variation(d.outwardSpeed) * strength;
             p.velocity += wheel.velocity * (.5f * d.velocityInheritance);

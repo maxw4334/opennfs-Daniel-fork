@@ -55,7 +55,10 @@ namespace OpenNFS {
             auto const y = (up * std::cos(angle) - right * std::sin(angle)) * half;
             auto tint = p->colour;
             if (solid) tint.a *= std::min(1.f, float(p->remaining) / 16.f);
-            glm::vec3 const corners[]{p->position - x + y, p->position - x - y, p->position + x - y, p->position + x + y};
+            // Smoke and dust rest on the road: sunk into it, their pictures end in a hard straight line.
+            auto centre = p->position;
+            if (!solid) centre.y = std::max(centre.y, p->ground + std::abs(x.y) + std::abs(y.y));
+            glm::vec3 const corners[]{centre - x + y, centre - x - y, centre + x - y, centre + x + y};
             glm::vec2 const uv[]{{0,0},{0,1},{1,1},{1,0}};
             for (unsigned i : {0u,1u,2u,0u,2u,3u})
                 vertices.push_back({corners[i], {uv[i], float(p->type)}, tint, system.Assets().definitions[p->type].additive ? 1.f : 0.f});

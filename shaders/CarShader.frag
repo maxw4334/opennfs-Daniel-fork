@@ -203,7 +203,11 @@ void main(){
         return;
     }
 
-    float fill = length(lightColour[0].rgb) > .001 ? .32 : .18 * mix(1.0, sceneLight, 0.6);
+    // Daylight comes from the whole sky, more of it from above: without it the shaded side of a dark car, the one the
+    // chase camera sees, is black.
+    bool daylight = length(lightColour[0].rgb) > .001;
+    float fill = daylight ? .5 + .1 * unitNormal.y : .18 * mix(1.0, sceneLight, 0.6);
+    if (daylight) totalDiffuse *= .85;
     vec3 beams = HeadlightContribution(fragPosWorldSpace, unitNormal);
     vec3 lighting = (vec3(fill) + totalDiffuse + beams) * carTexColor.rgb + totalSpecular
                   + envReflectivity * envTexColor.rgb * .2 * sceneLight;

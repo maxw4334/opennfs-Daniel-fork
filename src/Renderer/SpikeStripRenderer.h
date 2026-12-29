@@ -3,13 +3,16 @@
 #include "../Race/PursuitSupport.h"
 #include "Shaders/BaseShader.h"
 #include <GL/glew.h>
+#include <algorithm>
 #include <glm/gtc/type_ptr.hpp>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <vector>
 
 namespace OpenNFS {
-    // The police spike strip: a flat dark belt across the lane with rows of steel points and a yellow edge.
+    // The police spike strip: a belt across the lane in hazard yellow and black with rows of steel points,
+    // and a cone at either end, so a driver can tell from afar where it stops.
     class SpikeStripRenderer {
         struct Shader final : BaseShader {
             GLint viewProjection{}, view{};
@@ -42,8 +45,8 @@ namespace OpenNFS {
         SpikeStripRenderer &operator=(SpikeStripRenderer const &) = delete;
 
         static std::vector<Vertex> Build(SpikeStrip const &strip) {
-            constexpr float HalfDepth = .5f, Belt = .04f, Height = .15f, Spacing = .2f;
-            constexpr glm::vec3 Rubber{.09f, .09f, .1f}, Edge{.85f, .68f, .1f}, Steel{.72f, .74f, .78f};
+            constexpr float HalfDepth = .7f, Belt = .05f, Height = .15f, Spacing = .2f, Stripe = .8f;
+            constexpr glm::vec3 Rubber{.09f, .09f, .1f}, Yellow{.95f, .74f, .06f}, Orange{1.f, .32f, .04f}, White{.95f, .95f, .92f}, Steel{.72f, .74f, .78f};
             std::vector<Vertex> out;
             auto at = [&](float across, float along, float up) { return strip.centre + strip.right * across + strip.forward * along + strip.up * up; };
             auto triangle = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 colour) {
@@ -52,10 +55,28 @@ namespace OpenNFS {
                 for (auto const &p : {a, b, c}) out.push_back({p, normal, colour});
             };
             auto quad = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec3 colour) { triangle(a, b, c, colour); triangle(a, c, d, colour); };
-            quad(at(strip.from, -HalfDepth, Belt), at(strip.to, -HalfDepth, Belt), at(strip.to, HalfDepth, Belt), at(strip.from, HalfDepth, Belt), Rubber);
-            for (float const side : {-1.f, 1.f})
-                quad(at(strip.from, side * HalfDepth, Belt + .005f), at(strip.to, side * HalfDepth, Belt + .005f),
-                     at(strip.to, side * (HalfDepth - .14f), Belt + .005f), at(strip.from, side * (HalfDepth - .14f), Belt + .005f), Edge);
+            int const stripes = std::max(2, int(strip.Length() / Stripe));
+            for (int i = 0; i < stripes; ++i) {
+                float const step = strip.Length() / float(stripes), left = strip.from + step * float(i), right = left + step;
+                quad(at(left, -HalfDepth, Belt), at(right, -HalfDepth, Belt), at(right, HalfDepth, Belt), at(left, HalfDepth, Belt), i % 2 ? Rubber : Yellow);
+            }
+            auto cone = [&](float across) {
+                constexpr int Sides = 8;
+                struct Band { float low, high, wide, narrow; glm::vec3 colour; };
+                constexpr float Foot = .24f;
+                quad(at(across - Foot, -HalfDepth - Foot, .03f), at(across + Foot, -HalfDepth - Foot, .03f), at(across + Foot, -HalfDepth + Foot, .03f),
+                     at(across - Foot, -HalfDepth + Foot, .03f), Orange);
+                for (auto const &band : {Band{.03f, .32f, .17f, .115f, Orange}, Band{.32f, .52f, .115f, .077f, White}, Band{.52f, .8f, .077f, .025f, Orange}})
+                    for (int k = 0; k < Sides; ++k) {
+                        auto corner = [&](int side, float radius, float up) {
+                            float const angle = float(side) * 6.2831853f / float(Sides);
+                            return at(across + std::cos(angle) * radius, -HalfDepth + std::sin(angle) * radius, up);
+                        };
+                        quad(corner(k, band.wide, band.low), corner(k + 1, band.wide, band.low), corner(k + 1, band.narrow, band.high), corner(k, band.narrow, band.high), band.colour);
+                    }
+            };
+            cone(strip.from);
+            cone(strip.to);
             int const count = int(strip.Length() / Spacing);
             for (int i = 0; i < count; ++i)
                 for (int line = 0; line < 3; ++line) {

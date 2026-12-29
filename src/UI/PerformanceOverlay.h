@@ -1,4 +1,5 @@
 #pragma once
+#include "../Physics/PhysicsCompatibility.h"
 #include "../Util/FrameTrace.h"
 #include <GL/glew.h>
 #include <algorithm>
@@ -189,6 +190,7 @@ namespace OpenNFS {
                     if (now.memoryUsed >= 0) add("VRAM %.1f / %.0f GB", double(now.memoryUsed) / 1024, double(now.memoryTotal) / 1024);
                     if (now.cpu >= 0) add("CPU %d%%", now.cpu);
                     if (!text.empty()) m_lines.push_back(text);
+                    if (!RacePhysics().empty()) m_lines.push_back("Physics: " + RacePhysics());
                     if (auto const &spike = FrameTrace::Get().Spike(); !spike.empty()) m_lines.push_back(spike);
                 }
             }

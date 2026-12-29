@@ -5,6 +5,7 @@
 #include <imgui.h>
 #include <cfloat>
 #include "RaceSession.h"
+#include "../Physics/PhysicsCompatibility.h"
 #include "HighStakesFiles.h"
 #include "PS1StakesCars.h"
 #include "../Preferences.h"
@@ -27,6 +28,9 @@ namespace OpenNFS {
           m_renderer(window, onfsLogger, installedNFS, m_track, m_physicsManager.debugDrawer),
           m_racerManager(m_playerAgent, m_physicsManager, m_track, replay) {
         m_fromFile = replay != nullptr;
+        auto const &driven = *m_playerAgent->vehicle;
+        RacePhysics() = PhysicsInUse(driven.physicsModel, driven.assetData.tag, m_track->Assets().nfsVersion);
+        LOG(INFO) << "Physics in use: " << RacePhysics();
         m_orbitalManager.Configure(m_track->Assets().sky.get(), m_track->Assets().conditions.night, m_track->Assets().conditions.weather);
         bool const pcStart = m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4;
         bool const stakesDisc = m_track->Assets().nfsVersion == NFSVersion::NFS_4_PS1;
@@ -206,16 +210,26 @@ namespace OpenNFS {
                 auto const speech = stakesDisc ? std::filesystem::path(RESOURCE_PATH) / "NFS_4/data/audio/speech" : highStakes ?
                     std::filesystem::path(m_track->Assets().basePath).parent_path().parent_path() / "audio/speech" :
                     std::filesystem::path{};
+                // The PlayStation disc has police of its own for the other places: French on Route Adonf, German on Landstrasse.
+                std::filesystem::path local;
+                auto language = highStakes ? NFS4::LocalRadio(place) : NFS4::RadioLanguage::None;
+                if (language != NFS4::RadioLanguage::None) {
+                    if (Config::get().audio.englishPolice) language = NFS4::RadioLanguage::English;
+                    local = std::filesystem::path(RESOURCE_PATH) / "NFS_4_PS1" / (language == NFS4::RadioLanguage::French ? "zzzzzfre.viv"
+                        : language == NFS4::RadioLanguage::German ? "zzzzzger.viv" : "zzzzzeng.viv");
+                }
                 m_siren->radio.Load(std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio", stakesDisc ? place : m_track->Assets().tag,
                                     m_playerAgent->vehicle->assetPath, NFS3::PaintCode(colour.r,colour.g,colour.b),
-                                    place, speechFolder(*m_playerAgent->vehicle), speech);
+                                    place, speechFolder(*m_playerAgent->vehicle), speech, local);
                 for (std::size_t i = 1; i < first; ++i) {
                     auto const &car = *racers[i]->vehicle;
                     auto const paint = car.vehicleState.colour;
                     m_siren->radio.LoadRival(unsigned(i - 1), std::filesystem::path(RESOURCE_PATH)/"NFS_3/gamedata/audio",
                                              car.assetPath, NFS3::PaintCode(paint.r, paint.g, paint.b), speechFolder(car));
                 }
-                if (highStakes) {
+                if (m_siren->radio.UsesDiscRadio()) LOG(INFO) << "High Stakes police speech: " << place << " -> " << local.string();
+                else if (highStakes) {
+                    if (!local.empty()) LOG(WARNING) << "PlayStation police speech not used: " << m_siren->radio.DiscTrouble();
                     if (NFS4::BritishPolice(place) && !m_siren->radio.UsesBritishRadio())
                         LOG(WARNING) << "British dispatch/officer banks unavailable under " << speech.string();
                     LOG(INFO) << "High Stakes police speech: " << m_track->Assets().name << " (" << place << ")" << " -> "

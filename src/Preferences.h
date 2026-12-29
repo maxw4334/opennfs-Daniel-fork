@@ -68,7 +68,7 @@ namespace OpenNFS::Preferences {
             {"crispHud", settings.graphics.crispHud},
             {"crispParticles", settings.graphics.crispParticles},
             {"automaticTransmission", race.automaticTransmission},
-            {"musicVolume", audio.musicVolume}, {"effectsVolume", audio.effectsVolume},
+            {"musicVolume", audio.musicVolume}, {"effectsVolume", audio.effectsVolume}, {"englishPolice", audio.englishPolice},
             {"excludedMenuSongs", audio.excludedMenuSongs}, {"classicMenu", settings.classicMenu},
             {"hudTheme", int(display.hudTheme)}, {"raceHud", display.raceHud},
             {"analogHud", display.analogHud}, {"metricHud", display.metricHud},
@@ -132,6 +132,7 @@ namespace OpenNFS::Preferences {
         boolean("raceHud", display.raceHud);
         boolean("analogHud", display.analogHud);
         boolean("metricHud", display.metricHud);
+        boolean("englishPolice", audio.englishPolice);
         boolean("rearViewMirror", display.rearViewMirror);
         boolean("legacyMinimap", display.legacyMinimap);
         boolean("debugOverlay", display.debugOverlay);

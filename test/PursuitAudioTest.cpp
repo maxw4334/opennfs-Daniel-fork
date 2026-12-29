@@ -6,6 +6,7 @@ static_assert(OpenNFS::NFS3::BritishPlace(12,65).place->id == 74);
 static_assert(OpenNFS::NFS3::BritishPlace(14,537).place->id == 69);
 static_assert(!OpenNFS::NFS3::BritishPlace(14,538));
 
+#include "../src/Config.h"
 #include "../src/Audio/SirenPlayback.h"
 #include "../src/Audio/SkidPlayback.h"
 #include <fstream>
@@ -30,6 +31,20 @@ int main(int argc, char **argv) {
     using Radio=NFS3::PoliceRadio;
     static_assert(NFS3::SpeechModel("zsdiab")=="diab" && NFS3::SpeechModel("zcorv")=="corv");
     static_assert(NFS3::SpeechModel("zf550").empty() && NFS3::SpeechModel("cout")=="cout");
+    // The PlayStation High Stakes disc's own police, where the files are installed: complete in every language, and
+    // naming the places of its tracks.
+    for (auto [place,language] : {std::pair{"france","fre"},{"germany","ger"},{"coastal","eng"},{"park","eng"},{"snowy","eng"},{"france","eng"}}) {
+        std::filesystem::path const file=std::string(RESOURCE_PATH)+"NFS_4_PS1/zzzzz"+language+".viv";
+        if (!std::filesystem::exists(file) || !std::filesystem::exists(std::string(RESOURCE_PATH)+"NFS_3/gamedata/audio/sfx/siren.bnk")) continue;
+        Radio radio;
+        radio.Load(std::string(RESOURCE_PATH)+"NFS_3/gamedata/audio","",{},"rd",place,{},{},file);
+        if (!radio.UsesDiscRadio() || !radio.Ready() || !radio.HasDescription()) { std::cerr << radio.DiscTrouble() << '\n'; return 40; }
+        unsigned row=0;
+        for (auto const &p : NFS4::DiscPlaces) if (std::string_view(p.track)==place) row=p.start;
+        radio.Update(.1f,1,50,210,0,false,1,false,false,2,row);
+        if (!radio.PlaceReports()) return 41;
+    }
+    static_assert(NFS4::LocalRadio("france")==NFS4::RadioLanguage::French && NFS4::LocalRadio("uk")==NFS4::RadioLanguage::None);
     static_assert(Radio::TrackIndex("ZZZTR03B")==6 && Radio::TrackIndex("zzztr09a")==-1);
     static_assert([] {
         constexpr int expected[]={0,4,1,5,8,8,2,6,3,7};
