@@ -50,12 +50,20 @@ namespace LibOpenNFS::Shared {
         }
     }
 
-    EaSoundBank::EaSoundBank(std::filesystem::path const &path) {
-        auto const size=std::filesystem::file_size(path);
-        if (size<12 || size>128*1024*1024) throw std::runtime_error("Invalid EA sound bank size");
-        m_bytes.resize(static_cast<std::size_t>(size));
-        std::ifstream file(path,std::ios::binary);
-        if (!file.read(reinterpret_cast<char *>(m_bytes.data()),m_bytes.size())) throw std::runtime_error("Cannot read EA sound bank");
+    namespace {
+        std::vector<std::uint8_t> ReadBank(std::filesystem::path const &path) {
+            auto const size=std::filesystem::file_size(path);
+            if (size<12 || size>128*1024*1024) throw std::runtime_error("Invalid EA sound bank size");
+            std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+            std::ifstream file(path,std::ios::binary);
+            if (!file.read(reinterpret_cast<char *>(bytes.data()),bytes.size())) throw std::runtime_error("Cannot read EA sound bank");
+            return bytes;
+        }
+    }
+
+    EaSoundBank::EaSoundBank(std::filesystem::path const &path) : EaSoundBank(ReadBank(path)) {}
+
+    EaSoundBank::EaSoundBank(std::vector<std::uint8_t> bytes) : m_bytes(std::move(bytes)) {
         if (Little(m_bytes,0,4)!=0x6c4b4e42) throw std::runtime_error("Expected little-endian EA sound bank");
         unsigned const version=m_bytes[4];
         std::size_t const table=version==2 ? 12 : 20;

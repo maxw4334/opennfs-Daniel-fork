@@ -1,6 +1,7 @@
 #pragma once
 #include "../Entities/TrackTextureAsset.h"
 #include <map>
+#include <utility>
 
 namespace LibOpenNFS::Shared {
     inline void CentreProp(TrackEntity &object) {
@@ -17,9 +18,41 @@ namespace LibOpenNFS::Shared {
         object.geometry.position += centre;
         object.geometry.initialPosition += centre;
     }
+    // A road sign is a picture and a plain back in the very same place, facing opposite ways: the games draw only the side
+    // turned to the viewer. We draw both sides of everything, so part the two and the nearer one hides the other.
+    inline void PartSignsFromBacks(TrackEntity &object) {
+        constexpr std::size_t Corners = 6;
+        constexpr float Apart = .015f, Same = .002f;
+        auto &geometry = object.geometry;
+        std::size_t const quads = geometry.m_vertices.size() / Corners;
+        if (geometry.m_normals.size() < quads * Corners || geometry.m_textureIndices.size() < quads * Corners) return;
+        auto const original = geometry.m_vertices;
+        auto bounds = [&](std::size_t quad) {
+            auto low = original[quad * Corners], high = low;
+            for (std::size_t i = 1; i < Corners; ++i) {
+                low = glm::min(low, original[quad * Corners + i]);
+                high = glm::max(high, original[quad * Corners + i]);
+            }
+            return std::pair{low, high};
+        };
+        for (std::size_t a = 0; a < quads; ++a)
+            for (std::size_t b = a + 1; b < quads; ++b) {
+                if (geometry.m_textureIndices[a * Corners] == geometry.m_textureIndices[b * Corners]) continue;
+                auto const facing = geometry.m_normals[a * Corners], other = geometry.m_normals[b * Corners];
+                if (glm::dot(facing, other) > -.98f) continue;
+                auto const [lowA, highA] = bounds(a);
+                auto const [lowB, highB] = bounds(b);
+                if (glm::length(lowA - lowB) > Same || glm::length(highA - highB) > Same) continue;
+                for (std::size_t i = 0; i < Corners; ++i) {
+                    geometry.m_vertices[a * Corners + i] = original[a * Corners + i] + facing * Apart;
+                    geometry.m_vertices[b * Corners + i] = original[b * Corners + i] + other * Apart;
+                }
+            }
+    }
     inline void SplitTrackMaterials(std::vector<TrackEntity> &objects, std::map<uint32_t, TrackTextureAsset> const &textures) {
         // Material attachments belong to individual textures, not collision
         // flags. Split mixed meshes so only the emissive polygons blend.
+        for (auto &object : objects) PartSignsFromBacks(object);
         std::vector<TrackEntity> materialObjects;
         for (auto &object : objects) {
             bool opaque = false, additive = false;

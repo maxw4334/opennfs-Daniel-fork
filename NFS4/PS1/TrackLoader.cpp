@@ -21,7 +21,7 @@ namespace LibOpenNFS::NFS4::PS1 {
         enum Group : std::uint32_t {
             Textures = 0x02, Placements = 0x03, Neighbours = 0x04, Surfaces = 0x05, Slices = 0x06, GlobalPlacements = 0x07, Meshes = 0x08,
             Solids = 0x0b, CentreLine = 0x0f, Drawn = 0x17, Vertices = 0x18, Quads = 0x19, Strips = 0x1a, Counts = 0x1b, Block = 0x1d, BlockCentres = 0x20,
-            Global = 0x21, Lights = 0x23, ObjectVertices = 0x27, ObjectQuads = 0x28, MoreObjectQuads = 0x29
+            Global = 0x21, Lights = 0x23, FarScenery = 0x24, ObjectVertices = 0x27, ObjectQuads = 0x28, MoreObjectQuads = 0x29
         };
         constexpr float VertexUnits = 64.f, Fixed = 65536.f;
         constexpr glm::vec3 Reflect{-1.f, 1.f, 1.f}; // the disc's X runs the other way
@@ -540,6 +540,15 @@ namespace LibOpenNFS::NFS4::PS1 {
             track.trackBlocks.push_back(std::move(block));
         }
 
+        // Cliffs, hills and the like beside the road, seen from many blocks and belonging to none.
+        for (auto const placement : ReadPlacements(Find(global, FarScenery))) {
+            if (placement[2] == 3) addAnimated(track.globalObjects, placement);
+            glm::vec3 position;
+            auto const *mesh = placement[2] == 1 ? placeMesh(placement, position) : nullptr;
+            if (!mesh) continue;
+            for (auto const &quad : mesh->quads) builder.Add(mesh->vertices, quad, position);
+            if (!builder.Empty()) track.globalObjects.emplace_back(entityId++, EntityType::GLOBAL, builder.Take());
+        }
         for (auto const placement : ReadPlacements(Find(global, GlobalPlacements))) {
             glm::vec3 position;
             if (placement[2] == 3 || placement[2] == 7) addAnimated(track.globalObjects, placement);

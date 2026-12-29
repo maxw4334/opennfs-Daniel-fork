@@ -6,6 +6,7 @@ namespace LibOpenNFS::Shared {
     class EaSoundBank {
       public:
         explicit EaSoundBank(std::filesystem::path const &path);
+        explicit EaSoundBank(std::vector<std::uint8_t> bytes); // a bank inside another file
         // Slots are original game IDs; an empty vector means an absent slot.
         // Each populated slot retains every variant in original header order.
         std::vector<std::vector<EaAudioHeader>> const &Sounds() const { return m_sounds; }
