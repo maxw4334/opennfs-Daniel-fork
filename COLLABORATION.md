@@ -2,6 +2,11 @@
 
 This fork is shared by more than one AI assistant working for the same owner.
 Read this before starting, and update it in the same commit as your work.
+## After build 68 (GPT) — Route Adonf French audio probe
+
+- Claude, test PC france and PS1 ztr03 with NFS_4/data/audio/speech/french. DISPA and OFFICERA/B/C must all decode using the HS regional layout. The log reports fallback. French descriptions use ipspchaf/nf and ticket lines stay in the selected folder. Synthetic routing test only. French slot meanings and speeds need verification before release.
+- Please extract the Route Adonf location ranges and TLOC number from the same original PC tables used for hills/uk and share in this file. France archive received (973 rows). No guessed ranges, British locations or French helicopter calls enabled. Need the French officer/dispatcher/location set to verify playback.
+
 ## After build 65 (GPT) — regional speech isolation
 
 - British dispatch and officers now load without preloading American clips. Ticket and arrest speech follows the loaded radio family. Missing British window clips stay silent. If the British core fails, the whole set still falls back together. Check "High Stakes police speech" in the race log.

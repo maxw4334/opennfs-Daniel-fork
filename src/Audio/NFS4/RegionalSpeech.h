@@ -13,8 +13,15 @@ namespace OpenNFS::NFS4 {
 
     inline constexpr char const *BritishFolders[]{"british","BRITISH","British","uk","UK","english/british","ENGLISH/BRITISH"};
 
+    inline bool FrenchPolice(std::string track) {
+        for (auto &c : track) c=char(std::tolower(static_cast<unsigned char>(c)));
+        return track=="france" || track=="ztr03" || track=="route adonf";
+    }
+
+    inline constexpr char const *FrenchFolders[]{"french","FRENCH","French"};
+
     template<class Load>
-    bool LoadWindowBank(std::filesystem::path const &speech, bool british, Load load) {
+    bool LoadWindowBank(std::filesystem::path const &speech, bool british, Load load, std::filesystem::path const &regionalDir = {}) {
         auto tryFolder = [&](std::filesystem::path const &dir) {
             for (auto file : {"copspch1.bnk", "COPSPCH1.BNK"}) {
                 std::error_code ec;
@@ -23,6 +30,7 @@ namespace OpenNFS::NFS4 {
             }
             return false;
         };
+        if (!regionalDir.empty()) return tryFolder(regionalDir);
         if (british) {
             for (auto folder : BritishFolders)
                 if (tryFolder(speech/folder)) return true;

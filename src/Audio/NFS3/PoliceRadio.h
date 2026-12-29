@@ -53,6 +53,7 @@ namespace OpenNFS::NFS3 {
         bool clocked{};
         bool alternateEmpire{}; // shares only some of its road with the released track
         NearestPlace Place(unsigned row) const {
+            if (french) return {}; // No verified Route Adonf ranges yet.
             if (british) return BritishPlace(britishBank,row);
             if (!alternateEmpire) return LocatePlace(trackIndex,row);
             int const released=ReleasedEmpireRow(row);
@@ -123,7 +124,8 @@ namespace OpenNFS::NFS3 {
                 }
             } catch (std::exception const &) {}
         }
-        bool british{};
+        bool british{}, french{};
+        std::filesystem::path regionalDir;
         unsigned britishBank{};
         void BritishPlaces(std::filesystem::path const &dir, std::string prefix, unsigned base) {
             // Never substitute a legacy track's landmarks for a missing British bank.
@@ -145,7 +147,7 @@ namespace OpenNFS::NFS3 {
         }
         // Map verified HS lines onto existing replay IDs. Commit the regional
         // set together so a missing officer cannot leave mismatched unit IDs.
-        bool BritishRadio(std::filesystem::path const &dir) {
+        bool RegionalRadio(std::filesystem::path const &dir) {
             try {
                 std::vector<std::pair<unsigned,PcmSample>> pending;
                 auto read = [&](std::string name, unsigned base, auto const &map) {
@@ -177,7 +179,7 @@ namespace OpenNFS::NFS3 {
             } catch (std::exception const &) { return false; }
         }
         unsigned SpeedReport(float kmh) const {
-            if (british) return kmh>240 ? 63 : kmh>220 ? 62 : kmh>180 ? 61 : kmh>160 ? 60 : 0;
+            if (british || french) return kmh>240 ? 63 : kmh>220 ? 62 : kmh>180 ? 61 : kmh>160 ? 60 : 0;
             float const mph=kmh/1.609344f;
             return mph>highestMph ? 63 : mph>140 ? 62 : mph>120 ? 61 : mph>100 ? 60 : 0;
         }
@@ -213,6 +215,15 @@ namespace OpenNFS::NFS3 {
                 catch (std::exception const &) { return false; }
             };
             auto const stakes = root.parent_path().parent_path().parent_path()/"NFS_4/data";
+            if (french) {
+                if (!extracted.empty())
+                    for (auto const &dir : {extracted, stakes/"cars"/extracted.filename()})
+                        for (auto file : {"ipspchaf.viv","IPSPCHAF.VIV","ipspchnf.viv","IPSPCHNF.VIV"})
+                            if (HighStakesSpeech(base,dir/file,paint)) return;
+                for (auto file : {"ipspchnf.viv","IPSPCHNF.VIV"})
+                    if (HighStakesSpeech(base,stakes/"audio/sfx"/file,paint)) return;
+                return;
+            }
             if (british) {
                 // High Stakes recorded its British officers per car (by make in one file, by model in the other) and
                 // once for any "sports car". ipspchb.viv beside that one is the American file under a British name.
@@ -263,10 +274,20 @@ namespace OpenNFS::NFS3 {
             std::string family = std::to_string(RegionOrDefault(trackIndex).radio);
             // Slot 63 says 180 mph in the Hometown family and 160 elsewhere.
             highestMph = family=="0" ? 180.f : 160.f;
-            british=false;
+            british=french=false;
+            regionalDir.clear();
+            if (!speech.empty() && NFS4::FrenchPolice(name.empty() ? track : std::string(name))) {
+                for (auto folder : NFS4::FrenchFolders)
+                    if (RegionalRadio(speech/folder)) {
+                        french=true;
+                        regionalDir=speech/folder;
+                        break;
+                    }
+            }
             if (!speech.empty() && NFS4::BritishPolice(std::string(name))) {
                 for (auto folder : NFS4::BritishFolders)
-                    if (BritishRadio(speech/folder)) {
+                    if (RegionalRadio(speech/folder)) {
+                        regionalDir=speech/folder;
                         british=true;
                         britishBank=NFS4::OriginalTrackIndex(std::string(name))==0 ? 12 : 14;
                         BritishPlaces(speech/folder,"DPTLOC",Dispatch);
@@ -279,7 +300,7 @@ namespace OpenNFS::NFS3 {
                     }
             }
             // Select one complete family before loading any fallback speech.
-            if (!british) {
+            if (!british && !french) {
                 Read(dir/"copspch.bnk",0);
                 Read(dir/("disp0"+family+".bnk"), Dispatch);
                 for (unsigned i=0;i<3;++i)
@@ -313,8 +334,10 @@ namespace OpenNFS::NFS3 {
             auto const place=event==NFS4::AirEvent::Contact ? BritishPlace(britishBank,row) : NearestPlace{};
             Say({Pilot,Pilot+slot,place ? AirPlace+place.place->id : None},false,false,0,airGeneration.load());
         }
+        bool UsesFrenchRadio() const { return french; }
+        std::filesystem::path const &RegionalDirectory() const { return regionalDir; }
         bool UsesBritishRadio() const { return british; }
-        bool Ready() const { return wail && (british ? bool(clips[Dispatch+16]) : clips[0] && clips[Dispatch+36]) && clips[Officer+16]; }
+        bool Ready() const { return wail && ((british || french) ? bool(clips[Dispatch+16]) : clips[0] && clips[Dispatch+36]) && clips[Officer+16]; }
 
         bool HasDescription() const { return clips[Description] && clips[Description+16]; }
         static constexpr int TrackIndex(std::string_view track) { return PcTrackIndex(track); }
@@ -434,7 +457,7 @@ namespace OpenNFS::NFS3 {
             if (hit && drop>=18.f) {
                 Say({voice+26+serial++%2,Dispatch+32});
                 horn=false;
-            } else if (metres<=HornRange && hornDelay<=0 && !british) { // no British loudhailer lines were recorded
+            } else if (metres<=HornRange && hornDelay<=0 && !british && !french) { // no British loudhailer lines were recorded
                 ++hornGeneration;
                 hornUnit=cop;
                 Say({serial++%10},true);

@@ -13,7 +13,44 @@ static_assert(!OpenNFS::NFS3::BritishPlace(14,538));
 #include "../src/Race/PursuitSight.h"
 #include <Entities/TrackVRoad.h>
 
+static bool FrenchRouting() {
+    namespace fs=std::filesystem;
+    using namespace OpenNFS;
+    // Use a private directory. The synthetic slots all point to one silent ADPCM block.
+    fs::path root=fs::temp_directory_path()/("opennfs-radio-"+std::to_string(std::random_device{}()));
+    if (!fs::create_directory(root)) return false;
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() { std::error_code ec; fs::remove_all(path,ec); }
+    } cleanup{root};
+    fs::path dir=root/"FRENCH";
+    fs::create_directories(dir);
+    fs::create_directories(root/"english");
+    auto bank=[](fs::path path){
+        std::vector<unsigned char> b{'B','N','K','l',2,0,108,0,0,0,0,0};
+        for(int i=108;i;i--) b.insert(b.end(),{(unsigned char)(4*i),(unsigned char)(4*i>>8),0,0});
+        b.insert(b.end(),{'P','T',1,0,0x84,2,0x56,0x22,0x85,1,28,0x88,2,2,0,0xff});
+        b.resize(528);
+        std::ofstream(path,std::ios::binary).write((char*)b.data(),b.size());
+    };
+    for(auto name:{"DISPA.BNK","OFFICERA.BNK","OFFICERB.BNK","OFFICERC.BNK"}) bank(dir/name);
+    bank(root/"english/copspch1.bnk");
+    NFS3::PoliceRadio r;
+    auto window=[&]{return NFS4::LoadWindowBank(root,r.UsesBritishRadio(),[&](auto file){return r.LoadWindowSpeech(file);},r.RegionalDirectory());};
+    for(auto name:{"france","ZTR03","Route Adonf"}){
+        r.Load(root,name,{},"nc",{}, {},root);
+        if (!(r.UsesFrenchRadio() && !r.UsesBritishRadio() && !window())) return false;
+    }
+    bank(dir/"COPSPCH1.BNK");
+    if (!(window())) return false;
+    fs::remove(dir/"OFFICERC.BNK");
+    r.Load(root,"ztr03",{},"nc","france",{},root);
+    if (!(!r.UsesFrenchRadio() && r.RegionalDirectory().empty() && window())) return false;
+    return true;
+}
+
 int main(int argc, char **argv) {
+    if (!FrenchRouting()) return 48;
     using namespace OpenNFS;
     auto render=[](AudioSource &source,int blocks) {
         float peak=0;
